@@ -7,11 +7,13 @@ add_library(native_audio_output SHARED native_audio_output.cpp)
 target_compile_features(native_audio_output PRIVATE cxx_std_17)
 target_compile_options(native_audio_output PRIVATE -O3 -fvisibility=hidden)
 target_link_libraries(native_audio_output oboe::oboe)
+target_link_options(native_audio_output PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,-z,common-page-size=16384")
 
 add_library(netease_log_policy SHARED netease_log_policy.c)
 
 find_library(log_lib log)
 target_link_libraries(netease_log_policy ${log_lib})
+target_link_options(netease_log_policy PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,-z,common-page-size=16384")
 
 add_library(beatnet_native SHARED beatnet_native.cpp beatnet_weights.S jni_bridge.cpp)
 set_property(SOURCE beatnet_weights.S PROPERTY OBJECT_DEPENDS
@@ -21,6 +23,7 @@ target_compile_options(beatnet_native PRIVATE
     -O3 -ffast-math -fvisibility=hidden -fdata-sections -ffunction-sections)
 target_include_directories(beatnet_native PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_options(beatnet_native PRIVATE -Wl,--gc-sections -Wl,--exclude-libs,ALL)
+target_link_options(beatnet_native PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,-z,common-page-size=16384")
 set_target_properties(beatnet_native PROPERTIES
     CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN YES)
 add_custom_command(TARGET beatnet_native POST_BUILD
