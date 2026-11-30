@@ -1,5 +1,25 @@
 package com.ljyh.mei.ui.screen.setting
 
+import android.os.Build
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.LayoutDirection
+import com.ljyh.mei.LocalMusicUiStyle
+import com.ljyh.mei.MusicUiStyle
+import com.ljyh.mei.ui.style.MusicNativeCard
+import com.ljyh.mei.ui.style.MusicText
+import io.github.neoruaa.glasmio.core.LocalGlasmioHorizontalSafeAreaEnabled
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import com.ljyh.mei.ui.navigation.meiloxHeaderAction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,8 +63,8 @@ import com.ljyh.mei.di.AppDatabase
 import com.ljyh.mei.ui.component.globalProfileHeaderAction
 import io.github.neoruaa.glasmio.ui.GlasmioCard
 import io.github.neoruaa.glasmio.glass.GlassEmphasis
-import io.github.neoruaa.glasmio.ui.GlasmioIconButton
-import io.github.neoruaa.glasmio.ui.GlasmioListRow
+import com.ljyh.mei.ui.coui.CouiIconButton as GlasmioIconButton
+import com.ljyh.mei.ui.coui.CouiListRow as GlasmioListRow
 import com.ljyh.mei.ui.navigation.MeiloXPinnedListPage
 import io.github.neoruaa.glasmio.ui.GlasmioScrollableTabRow
 import io.github.neoruaa.glasmio.icons.SfIcon
@@ -120,7 +140,7 @@ fun DownloadManageScreen(
         },
     ) {
         item(key = "download-filters") {
-            GlasmioScrollableTabRow(
+            DownloadFilterTabs(
                 items = DownloadFilter.entries.map { it to "${stringResource(it.titleRes)} ${taskAggregation.counts.getValue(it)}" },
                 selected = selectedFilter,
                 onSelected = { selectedFilter = it },
@@ -228,5 +248,125 @@ private fun DownloadTaskItem(
             }
             }
         },
+    )
+}
+
+@Composable
+private fun <T> DownloadFilterTabs(
+    items: List<Pair<T, String>>,
+    selected: T,
+    onSelected: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+) {
+    if (LocalMusicUiStyle.current == MusicUiStyle.Glass) {
+        GlasmioScrollableTabRow(items, selected, onSelected, modifier, contentPadding)
+        return
+    }
+    val isCoui = LocalMusicUiStyle.current == MusicUiStyle.COUI
+    val colors = if (isCoui) io.github.suqi8.coui.kmp.basic.SegmentButtonDefaults.segmentButtonColors() else null
+    val trackColor = colors?.backgroundColor ?: MiuixTheme.colorScheme.surface
+    val indicatorColor = colors?.indicatorColor ?: MiuixTheme.colorScheme.surfaceContainer
+    val selectedText = colors?.selectedTextColor ?: MiuixTheme.colorScheme.onBackground
+    val unselectedText = colors?.unselectedTextColor ?: MiuixTheme.colorScheme.onSurfaceVariantSummary
+    LazyRow(
+        modifier = modifier.downloadFilterEdgeToEdge(),
+        contentPadding = downloadFilterContentPadding(contentPadding),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(items, key = { it.first.toString() }) { (value, label) ->
+            val isSelected = value == selected
+            MusicNativeCard(
+                color = if (isSelected) indicatorColor else trackColor,
+                cornerRadius = if (isCoui) 50.dp else top.yukonga.miuix.kmp.basic.TabRowDefaults.TabRowCornerRadius,
+            ) {
+                MusicText(
+                    text = label,
+                    color = if (isSelected) selectedText else unselectedText,
+                    style = if (isCoui) COUITheme.textStyles.buttonM else MiuixTheme.textStyles.button,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    modifier = Modifier
+                        .clickable(interactionSource = null, indication = null, role = Role.Tab) { onSelected(value) }
+                        .padding(horizontal = 15.dp, vertical = 7.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Modifier.downloadFilterEdgeToEdge(
+    insets: WindowInsets = WindowInsets.safeDrawing,
+): Modifier {
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val (left, right) = resolveDownloadFilterInsets(insets, density, layoutDirection)
+    if (left == 0 && right == 0) return this
+
+    val extraWidth = (left.toLong() + right.toLong()).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    fun plusClamped(value: Int): Int =
+        if (value > Int.MAX_VALUE - extraWidth) Int.MAX_VALUE else value + extraWidth
+    return layout { measurable, constraints ->
+        val expandedConstraints = constraints.copy(
+            minWidth = plusClamped(constraints.minWidth),
+            maxWidth = if (constraints.hasBoundedWidth) plusClamped(constraints.maxWidth) else Constraints.Infinity,
+        )
+        val placeable = measurable.measure(expandedConstraints)
+        val width = (placeable.width - extraWidth).coerceIn(constraints.minWidth, constraints.maxWidth)
+        layout(width, placeable.height) {
+            // Insets are physical pixels; keep the viewport extension physical in RTL too.
+            placeable.place(-left, 0)
+        }
+    }
+}
+
+/** Adds the horizontal safe-area insets to existing scrolling content padding. */
+@Composable
+private fun downloadFilterContentPadding(
+    contentPadding: PaddingValues = PaddingValues(),
+    insets: WindowInsets = WindowInsets.safeDrawing,
+): PaddingValues {
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val (left, right) = resolveDownloadFilterInsets(insets, density, layoutDirection)
+    val startInset = with(density) {
+        if (layoutDirection == LayoutDirection.Ltr) left.toDp() else right.toDp()
+    }
+    val endInset = with(density) {
+        if (layoutDirection == LayoutDirection.Ltr) right.toDp() else left.toDp()
+    }
+    return PaddingValues(
+        start = contentPadding.calculateStartPadding(layoutDirection) +
+            startInset,
+        top = contentPadding.calculateTopPadding(),
+        end = contentPadding.calculateEndPadding(layoutDirection) +
+            endInset,
+        bottom = contentPadding.calculateBottomPadding(),
+    )
+}
+
+private data class DownloadFilterInsets(val left: Int, val right: Int)
+
+@Composable
+private fun resolveDownloadFilterInsets(
+    insets: WindowInsets,
+    density: androidx.compose.ui.unit.Density,
+    layoutDirection: LayoutDirection,
+): DownloadFilterInsets {
+    if (!LocalGlasmioHorizontalSafeAreaEnabled.current) return DownloadFilterInsets(0, 0)
+    val left = insets.getLeft(density, layoutDirection)
+    val right = insets.getRight(density, layoutDirection)
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return DownloadFilterInsets(left, right)
+
+    // Descendant WindowInsets may already be consumed by the page shell. Keep the platform root
+    // as a fallback so horizontal scrollers still reach the physical display edge.
+    val rootInsets = LocalView.current.rootWindowInsets
+    val systemInsets = rootInsets?.getInsetsIgnoringVisibility(
+        android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout(),
+    )
+    val cutout = rootInsets?.displayCutout
+    return DownloadFilterInsets(
+        left = maxOf(left, systemInsets?.left ?: 0, cutout?.safeInsetLeft ?: 0),
+        right = maxOf(right, systemInsets?.right ?: 0, cutout?.safeInsetRight ?: 0),
     )
 }

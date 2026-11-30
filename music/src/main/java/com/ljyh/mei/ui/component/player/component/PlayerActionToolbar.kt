@@ -329,6 +329,10 @@ fun ShadowedIconButton(
     dimOnPress: Boolean = true,
     content: @Composable () -> Unit
 ) {
+    if (com.ljyh.mei.ui.coui.isCoui) {
+        com.ljyh.mei.ui.coui.CouiIconButton(onClick, modifier.size(48.dp), enabled = enabled) { content() }
+        return
+    }
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     Box(

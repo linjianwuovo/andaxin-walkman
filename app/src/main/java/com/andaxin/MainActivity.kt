@@ -5,20 +5,27 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.andaxin.app.LocalAppGraph
 import com.andaxin.core.design.AndaXinTheme
 import com.andaxin.core.settings.Appearance
+import com.andaxin.core.settings.AndroidRomDetector
 import com.andaxin.core.settings.BarMaterial
+import com.andaxin.core.settings.resolveAppearanceStyle
 import com.andaxin.shell.RootShell
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.neoruaa.glasmio.glass.render.configureGlassDynamicRange
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -46,18 +53,32 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             // 读坏了也得有一份能画的：首选项读失败就退回出厂外观，绝不能让这一屏永远不 setContent
             val initial = runCatching { graph.appearance.state.first() }.getOrDefault(Appearance())
+            val rom = withContext(Dispatchers.IO) { AndroidRomDetector().snapshot() }
             applyGlassDynamicRange(initial)
             setContent {
                 // 明暗在根上决定：底栏那层玻璃和整屏必须同一套色，否则暗色下栏体还是白的
                 val appearance by graph.appearance.state
                     .collectAsStateWithLifecycle(initialValue = initial)
+                val appDark = when (appearance.dayNight) {
+                    com.andaxin.core.settings.DayNight.System -> isSystemInDarkTheme()
+                    com.andaxin.core.settings.DayNight.Light -> false
+                    com.andaxin.core.settings.DayNight.Dark -> true
+                }
+                SideEffect {
+                    WindowCompat.getInsetsController(window, window.decorView)
+                        .isAppearanceLightStatusBars = !appDark
+                }
                 // 这一档改了就得重建 Activity：色彩模式是窗口级的，改完不重建等于没改。
                 // key 用推导出来的那个布尔而不是 hdr/material 两个原始值：只改实心档
                 // 在 hdr 关着时不该白闪一次重建。
                 LaunchedEffect(glassHdrOutput(appearance)) {
                     if (glassHdrOutput(appearance) != glassHdrOutput(initial)) recreate()
                 }
-                AndaXinTheme(dayNight = appearance.dayNight, accentHex = appearance.accent) {
+                AndaXinTheme(
+                    dayNight = appearance.dayNight,
+                    accentHex = appearance.accent,
+                    style = resolveAppearanceStyle(appearance.style, rom),
+                ) {
                     CompositionLocalProvider(LocalAppGraph provides graph) {
                         RootShell()
                     }

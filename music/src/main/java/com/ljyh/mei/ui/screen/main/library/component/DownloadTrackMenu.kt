@@ -9,7 +9,7 @@ import com.ljyh.mei.data.model.room.DownloadTask
 import com.ljyh.mei.data.model.room.Song
 import com.ljyh.mei.data.model.room.SourceType
 import io.github.neoruaa.glasmio.glass.GlasmioMenuAnchorState
-import io.github.neoruaa.glasmio.ui.GlasmioCascadingMenu
+import com.ljyh.mei.ui.coui.CouiCascadingMenu as GlasmioCascadingMenu
 import io.github.neoruaa.glasmio.ui.GlasmioCascadingMenuItem
 import com.ljyh.mei.utils.setClipboard
 

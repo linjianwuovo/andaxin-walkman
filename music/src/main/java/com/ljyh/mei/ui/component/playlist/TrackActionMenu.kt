@@ -15,7 +15,7 @@ import com.ljyh.mei.constants.MusicQuality
 import com.ljyh.mei.data.model.MediaMetadata
 import com.ljyh.mei.data.model.toMediaItem
 import io.github.neoruaa.glasmio.glass.GlasmioMenuAnchorState
-import io.github.neoruaa.glasmio.ui.GlasmioCascadingMenu
+import com.ljyh.mei.ui.coui.CouiCascadingMenu as GlasmioCascadingMenu
 import io.github.neoruaa.glasmio.ui.GlasmioCascadingMenuItem
 import com.ljyh.mei.ui.local.LocalPlayerConnection
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel

@@ -23,7 +23,7 @@ import com.ljyh.mei.ui.navigation.MeiloXPinnedPage
 import com.ljyh.mei.ui.navigation.MeiloXPageHeaders
 import com.ljyh.mei.ui.navigation.MeiloXPageEntry
 import com.ljyh.mei.ui.navigation.MeiRoute
-import io.github.neoruaa.glasmio.scaffold.GlasmioNavigationScaffold
+import com.ljyh.mei.ui.coui.CouiNavigationScaffold as GlasmioNavigationScaffold
 import io.github.neoruaa.glasmio.scaffold.navigation.GlasmioNavHeaderMotion
 import androidx.compose.ui.platform.LocalDensity
 import io.github.neoruaa.glasmio.core.LocalGlassColors

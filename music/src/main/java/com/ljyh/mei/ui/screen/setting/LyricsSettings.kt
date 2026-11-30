@@ -39,15 +39,15 @@ import com.ljyh.mei.constants.LyricTranslationEnabledKey
 import com.ljyh.mei.constants.FloatingLyricsTranslationKey
 import com.ljyh.mei.constants.FloatingLyricsNextLineKey
 import com.ljyh.mei.constants.FloatingLyricsFontScaleKey
-import com.ljyh.mei.ui.component.MeiloXSwitch
-import io.github.neoruaa.glasmio.ui.GlasmioSlider
-import com.ljyh.mei.ui.navigation.MeiloXPinnedListPage
+import com.ljyh.mei.ui.miuix.MiuixSwitch as MeiloXSwitch
+import com.ljyh.mei.ui.miuix.MiuixSlider as GlasmioSlider
+import com.ljyh.mei.ui.miuix.MiuixPinnedListPage as MeiloXPinnedListPage
 import io.github.neoruaa.glasmio.icons.SfIcon
 import io.github.neoruaa.glasmio.icons.SfSymbol
 import com.ljyh.mei.ui.local.LocalNavController
 import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonRole
 import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonSpec
-import io.github.neoruaa.glasmio.ui.GlasmioAlertDialog
+import com.ljyh.mei.ui.coui.CouiAlertDialog as GlasmioAlertDialog
 import com.ljyh.mei.ui.local.LocalPlayerAwareWindowInsets
 import com.ljyh.mei.utils.rememberPreference
 import com.ljyh.mei.utils.FlymeSystem

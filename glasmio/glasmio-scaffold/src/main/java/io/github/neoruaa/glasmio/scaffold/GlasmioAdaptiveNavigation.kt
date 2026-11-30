@@ -195,6 +195,7 @@ fun GlasmioAdaptiveNavigationScaffold(
     sidebarTransition: GlasmioSidebarTransition = GlasmioSidebarTransition.Automatic,
     extendContentUnderSidebar: Boolean = false,
     contentBackdrop: LayerBackdrop? = null,
+    sidebarSurfaceColor: Color? = null,
     overlay: @Composable BoxScope.() -> Unit = {},
     content: @Composable BoxScope.() -> Unit,
 ) {
@@ -322,6 +323,7 @@ fun GlasmioAdaptiveNavigationScaffold(
                 .onFocusChanged { sidebarHasFocus = it.hasFocus }.focusGroup()
                 .then(if ((if (usesTabMorph) native.expanded else open) && !blocked) Modifier else Modifier.clearAndSetSemantics {})) {
                 GlasmioSidebar(
+                    surfaceColor = sidebarSurfaceColor,
                     backdrop = sidebarBackdrop,
                     backgroundAlpha = { if (usesTabMorph && native.running) 0f else 1f },
                     pressResetKey = if (usesTabMorph) native.running to native.expanded else open,

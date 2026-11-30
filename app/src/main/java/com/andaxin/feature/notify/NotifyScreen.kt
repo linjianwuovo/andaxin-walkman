@@ -36,7 +36,7 @@ import com.andaxin.shell.Hairline
 import com.andaxin.shell.RowLine
 import com.andaxin.shell.Sheet
 import kotlinx.coroutines.launch
-import io.github.neoruaa.glasmio.ui.GlasmioSwitch
+import com.andaxin.core.design.SecondarySwitch
 
 /*
  * 通知这一屏：凡是"要不要响、响在哪、系统让不让响"的设置都归在这儿。
@@ -132,7 +132,7 @@ private fun ClassReminderRow() {
         }
         // ios 分支：这颗开关换成 Glasmio 的（iOS 原生绿 0x34C759/0x30D158 由库自己管,
         // 不再需要压 Miuix 那档青绿轨道色的补丁——那条老注释说的病根在换件之后不存在了）。
-        GlasmioSwitch(checked = on, onCheckedChange = { write(it, lead) })
+        SecondarySwitch(checked = on, onCheckedChange = { write(it, lead) })
     }
     if (on) {
         Row(

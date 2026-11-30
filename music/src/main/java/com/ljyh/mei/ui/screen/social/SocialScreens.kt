@@ -1,5 +1,14 @@
 package com.ljyh.mei.ui.screen.social
 
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.ui.graphics.Shape
+import com.ljyh.mei.LocalMusicUiStyle
+import com.ljyh.mei.MusicUiStyle
+import com.ljyh.mei.ui.style.MusicNativeCard
+import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
+import io.github.neoruaa.glasmio.glass.LocalGlassSurfaceStyle
+import io.github.neoruaa.glasmio.glass.render.Backdrop
+
 import io.github.neoruaa.glasmio.glass.render.backdrops.layerBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberCanvasBackdrop
@@ -33,7 +42,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.CircularProgressIndicator
+import com.ljyh.mei.ui.style.MusicCircularProgressIndicator as CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.derivedStateOf
@@ -70,14 +79,14 @@ import com.ljyh.mei.source.shared.SourceShareResource as ShareResource
 import com.ljyh.mei.data.model.melox.ShareResourceKind
 import com.ljyh.mei.data.model.toMediaItem
 import com.ljyh.mei.playback.queue.ListQueue
-import io.github.neoruaa.glasmio.ui.GlasmioButton
+import com.ljyh.mei.ui.coui.CouiButton as GlasmioButton
 import io.github.neoruaa.glasmio.glass.GlassEmphasis
-import io.github.neoruaa.glasmio.ui.GlasmioIconButton
+import com.ljyh.mei.ui.coui.CouiIconButton as GlasmioIconButton
 import io.github.neoruaa.glasmio.glass.GlassSurface
 import io.github.neoruaa.glasmio.glass.GlassSurfaceStyle
 import io.github.neoruaa.glasmio.glass.rememberSharedGlassBackdrop
 import io.github.neoruaa.glasmio.glass.trackBackdropPosition
-import io.github.neoruaa.glasmio.ui.GlasmioListRow
+import com.ljyh.mei.ui.coui.CouiListRow as GlasmioListRow
 import io.github.neoruaa.glasmio.ui.GlasmioCascadingMenuItem
 import io.github.neoruaa.glasmio.ui.GlasmioMessageContextMenu
 import io.github.neoruaa.glasmio.ui.GlasmioMessageBubble
@@ -341,7 +350,7 @@ fun MessageContactsScreen(viewModel: MessageContactsViewModel = hiltViewModel(),
         },
     ) {
         item {
-            GlassSurface(Modifier.fillMaxWidth().padding(top = 10.dp), shape = ContinuousRoundedRectangle(50)) {
+            SocialInputSurface(Modifier.fillMaxWidth().padding(top = 10.dp), shape = ContinuousRoundedRectangle(50)) {
                 BasicTextField(
                     value = query,
                     onValueChange = { query = it },
@@ -556,7 +565,7 @@ fun ConversationScreen(userId: String, viewModel: ConversationViewModel = hiltVi
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            GlassSurface(
+            SocialInputSurface(
                 modifier = Modifier.weight(1f),
                 shape = Capsule(),
                 style = GlassSurfaceStyle.Navigation,
@@ -590,6 +599,23 @@ fun ConversationScreen(userId: String, viewModel: ConversationViewModel = hiltVi
             ) {
                 Text(stringResource(R.string.send))
             }
+        }
+    }
+}
+
+@Composable
+private fun SocialInputSurface(
+    modifier: Modifier,
+    shape: Shape,
+    style: GlassSurfaceStyle = LocalGlassSurfaceStyle.current,
+    backdrop: Backdrop = LocalGlassBackdrop.current,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    if (LocalMusicUiStyle.current == MusicUiStyle.Glass) {
+        GlassSurface(modifier = modifier, shape = shape, style = style, backdrop = backdrop, content = content)
+    } else {
+        MusicNativeCard(modifier = modifier) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center, content = content)
         }
     }
 }

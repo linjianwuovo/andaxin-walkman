@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.CircularProgressIndicator
+import com.ljyh.mei.ui.style.MusicCircularProgressIndicator as CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,9 +26,9 @@ import com.ljyh.mei.source.api.*
 import com.ljyh.mei.ui.screen.source.SourceContentViewModel
 import com.ljyh.mei.ui.screen.source.SourceContentRequest
 import com.ljyh.mei.ui.screen.source.sourceErrorMessage
-import io.github.neoruaa.glasmio.ui.GlasmioButton
-import io.github.neoruaa.glasmio.ui.GlasmioGroupedList
-import io.github.neoruaa.glasmio.ui.GlasmioListRow
+import com.ljyh.mei.ui.coui.CouiButton as GlasmioButton
+import com.ljyh.mei.ui.coui.CouiGroupedList as GlasmioGroupedList
+import com.ljyh.mei.ui.coui.CouiListRow as GlasmioListRow
 import com.ljyh.mei.ui.navigation.MeiloXPinnedListPage
 import io.github.neoruaa.glasmio.core.IosTypography
 import io.github.neoruaa.glasmio.core.LocalGlassColors

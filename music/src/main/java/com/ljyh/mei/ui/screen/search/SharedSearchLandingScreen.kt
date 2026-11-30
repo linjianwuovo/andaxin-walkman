@@ -25,7 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.CircularProgressIndicator
+import com.ljyh.mei.ui.style.MusicCircularProgressIndicator as CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -60,10 +60,10 @@ import com.ljyh.mei.constants.PodcastsEnabledKey
 import com.ljyh.mei.constants.HomeRowHorizontalPadding
 import com.ljyh.mei.constants.homeCardSpacing
 import com.ljyh.mei.constants.homePlaylistCardSize
-import io.github.neoruaa.glasmio.ui.GlasmioButton
+import com.ljyh.mei.ui.coui.CouiButton as GlasmioButton
 import io.github.neoruaa.glasmio.glass.GlassSurfaceStyle
-import io.github.neoruaa.glasmio.ui.GlasmioGroupedList
-import io.github.neoruaa.glasmio.ui.GlasmioListRow
+import com.ljyh.mei.ui.coui.CouiGroupedList as GlasmioGroupedList
+import com.ljyh.mei.ui.coui.CouiListRow as GlasmioListRow
 import com.ljyh.mei.ui.navigation.MeiloXPinnedListPage
 import io.github.neoruaa.glasmio.scaffold.GlasmioHeaderAction
 import io.github.neoruaa.glasmio.core.IosTypography

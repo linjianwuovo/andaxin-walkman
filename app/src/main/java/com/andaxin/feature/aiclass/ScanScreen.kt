@@ -59,6 +59,12 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.andaxin.shell.pressClick
 import kotlin.math.roundToInt
+import com.andaxin.core.design.AppearanceButton
+import com.andaxin.core.design.SecondarySelectionSurface
+import com.andaxin.core.design.LocalAppearanceStyle
+import com.andaxin.core.settings.AppearanceStyle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import com.andaxin.core.design.Gap
 import com.andaxin.core.design.GlassBackButton
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -86,6 +92,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 fun ScanScreen(onBack: () -> Unit, onSignUrl: (String) -> Unit = {}) {
     val context = LocalContext.current
     val ink = LocalInk.current
+    val glass = LocalAppearanceStyle.current == AppearanceStyle.Glass
     var granted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
     }
@@ -148,17 +155,13 @@ fun ScanScreen(onBack: () -> Unit, onSignUrl: (String) -> Unit = {}) {
                         )
                         Text("允许相机访问后，即可扫描课堂二维码", fontSize = Type.meta, lineHeight = Type.metaLine, color = Color.White.copy(alpha = 0.72f), textAlign = TextAlign.Center)
                         if (denied) {
-                            Text(
-                                "重新授权",
-                                fontSize = Type.body,
-                                fontWeight = FontWeight.Medium,
-                                color = Color.White,
-                                modifier = Modifier.clip(Radius.pill)
-                                    .background(Color.White.copy(alpha = 0.16f))
-                                    .pressClick { ask.launch(Manifest.permission.CAMERA) }
-                                    .heightIn(min = 48.dp)
-                                    .padding(horizontal = Gap.lg, vertical = Gap.md),
-                            )
+                            AppearanceButton(
+                                onClick = { ask.launch(Manifest.permission.CAMERA) },
+                                sampleBackdrop = false,
+                                navigationSurfaceColor = if (glass) Color(0xFF343A42) else null,
+                            ) {
+                                Text("重新授权", fontSize = Type.body, fontWeight = FontWeight.Medium, color = if (glass) Color.White else ink.strong)
+                            }
                         }
                     }
                 }
@@ -224,6 +227,8 @@ private fun ScanViewfinder() {
 
 @Composable
 private fun CameraPreview(onCode: (String) -> Unit) {
+    val ink = LocalInk.current
+    val glass = LocalAppearanceStyle.current == AppearanceStyle.Glass
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current
     val previewView = remember {
@@ -353,7 +358,7 @@ private fun CameraPreview(onCode: (String) -> Unit) {
                 textAlign = TextAlign.Center,
                 modifier = Modifier.align(Alignment.TopCenter)
                     .padding(top = Gap.lg)
-                    .background(Color.Black.copy(alpha = 0.4f), Radius.pill)
+                    .background(Color.Black.copy(alpha = 0.6f), Radius.pill)
                     .padding(horizontal = Gap.lg, vertical = Gap.sm),
             )
             val maxZoom = camera?.cameraInfo?.zoomState?.value?.maxZoomRatio ?: 1f
@@ -368,19 +373,27 @@ private fun CameraPreview(onCode: (String) -> Unit) {
                     val steps = (listOf(1f, 2f, 4f) + maxZoom).distinct().filter { it <= maxZoom }
                     steps.forEach { z ->
                         val selected = kotlin.math.abs(zoom - z) < 0.06f
-                        Text(
-                            text = if (z == maxZoom && z > 4f) "最大" else "${z.roundToInt()}×",
-                            fontSize = Type.meta,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (selected) Color(0xFF10151F) else Color.White,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.clip(CircleShape)
-                                .background(if (selected) Color.White else Color.Black.copy(alpha = 0.5f))
+                        SecondarySelectionSurface(
+                            onClick = { setZoom(z) },
+                            selected = selected,
+                            modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp)
+                                .semantics { this.selected = selected },
+                            glassModifier = Modifier.clip(CircleShape)
+                                .background(if (selected) Color.White else Color.Black.copy(alpha = 0.6f))
                                 .pressClick { setZoom(z) }
                                 .heightIn(min = 48.dp)
                                 .widthIn(min = 48.dp)
+                                .semantics { this.selected = selected }
                                 .padding(horizontal = Gap.md, vertical = Gap.md),
-                        )
+                        ) {
+                            Text(
+                                text = if (z == maxZoom && z > 4f) "最大" else "${z.roundToInt()}×",
+                                fontSize = Type.meta,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (glass) { if (selected) Color(0xFF10151F) else Color.White } else ink.strong,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
                     }
                 }
             }

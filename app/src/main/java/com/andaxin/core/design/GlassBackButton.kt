@@ -29,7 +29,7 @@ import io.github.neoruaa.glasmio.ui.GlasmioIconButton
 @Composable
 fun GlassBackButton(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val ink = LocalInk.current.strong
-    GlasmioIconButton(
+    AppearanceIconButton(
         onClick = onBack,
         modifier = modifier.semantics { contentDescription = "返回" },
         size = 48.dp,

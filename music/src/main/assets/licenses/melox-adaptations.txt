@@ -1,0 +1,49 @@
+Melox presentation adaptations for local AndaXin 0.9.63/202
+
+Reference: Melox fixed commit ecd04c5e8d77993071263a38b4cee5b5ddcec8ba.
+License: GNU GPL version 3; full text in melox-GPL-3.0.txt. Original Melox
+contributors retain their rights. Source files inspected for these adaptations do
+not carry additional file-level copyright notices. This notice does not replace
+the full license or the existing application's notices.
+
+Modified for AndaXin: native Miuix page composition, artwork/cards/list hierarchy,
+mini/full player and settings presentation, rewritten to consume existing
+AndaXin provider data, navigation, preferences, playback container and handlers.
+No Melox backend, branding, donation/update code, cover artwork or fonts adopted.
+Native queue is a view projection of the existing player order and stable entry
+IDs; its actions call the original queue/player APIs. Existing lyric renderer and
+clock remain in use. Glass and COUI layout calls are retained as fallback branches.
+
+Reference files (relative to app/src/main/java/com/melox/player/ui/):
+  component/playback/MiniPlayer.kt
+  screen/home/HomeScreen.kt
+  screen/library/AlbumLibraryScreen.kt
+  screen/library/ArtistLibraryScreen.kt
+  screen/library/FolderLibraryScreen.kt
+  screen/playback/FullPlayerScreen.kt
+  screen/playback/PlayerLayoutSpec.kt
+  screen/playlist/PlaylistDetailScreen.kt
+  screen/playlist/PlaylistLibraryScreen.kt
+  screen/settings/LyricsSettingsScreen.kt
+  screen/settings/SettingsScreen.kt
+  screen/settings/ThemeSettingsScreen.kt
+
+Miuix official 0.9.5-beta04 is an existing external dependency, used through its
+public APIs. No Miuix source or resource files are vendored by this change.
+The dependency's Apache-2.0 license is included as miuix-Apache-2.0.txt; no root
+NOTICE file was present in the fixed official source reviewed for this task.
+
+Corresponding Source: the modified music sources and their build inputs must be
+provided under applicable GPL terms with any later distribution of these
+adaptations. This local-only change does not publish a binary or source archive.
+Exact adopted/reference hashes and changes are in the implementation handoff's
+adopted-code-ledger.json and confined.patch. T6 owns the app's About/License page;
+its notice integration and final package review remain required before release.
+
+Additional adapted region:
+- music/src/main/java/com/ljyh/mei/ui/screen/source/SourceContentScreen.kt,
+  SourceArtistDetail Miuix branch: artist presentation inspired by
+  app/src/main/java/com/melox/player/ui/screen/library/ArtistLibraryScreen.kt
+  at the fixed Melox commit above; rewritten for existing provider data,
+  follow/info/navigation/play/menu callbacks and error/pagination handling.
+  The original non-Miuix branch is retained.

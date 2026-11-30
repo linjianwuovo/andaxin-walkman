@@ -1,6 +1,6 @@
 package com.andaxin.feature.aiclass
 
-import io.github.neoruaa.glasmio.ui.GlasmioButton
+import com.andaxin.core.design.SecondaryActionButton
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -115,7 +115,7 @@ fun QrSignScreen(url: String, onBack: () -> Unit) {
                 lineHeight = Type.metaLine,
             )
             Spacer(Modifier.height(Gap.lg))
-            GlasmioButton(
+            SecondaryActionButton(
                 onClick = { tryNo++ },
                 modifier = Modifier.fillMaxWidth(),
             ) {

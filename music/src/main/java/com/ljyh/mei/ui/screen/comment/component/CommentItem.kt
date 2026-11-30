@@ -1,5 +1,11 @@
 package com.ljyh.mei.ui.screen.comment.component
 
+import com.ljyh.mei.LocalMusicUiStyle
+import com.ljyh.mei.MusicUiStyle
+import com.ljyh.mei.ui.coui.CouiButton as GlasmioButton
+import io.github.neoruaa.glasmio.ui.GlasmioButtonSize
+import androidx.compose.ui.semantics.role
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -16,7 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
+import com.ljyh.mei.ui.style.MusicCircularProgressIndicator as CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -166,40 +172,73 @@ internal fun CommentActions(
         } else {
             Spacer(Modifier.weight(1f))
         }
-        Row(
-            modifier = Modifier
-                .sizeIn(minWidth = 44.dp, minHeight = 44.dp)
-                .graphicsLayer { alpha = if (pressed) 0.45f else 1f }
-                .clickable(
-                    enabled = !isPending,
-                    interactionSource = interactionSource,
-                    indication = null,
-                    role = Role.Button,
-                    onClick = onLike,
-                )
-                .semantics {
+        if (LocalMusicUiStyle.current != MusicUiStyle.Glass) {
+            GlasmioButton(
+                onClick = onLike,
+                enabled = !isPending,
+                size = GlasmioButtonSize.Medium,
+                modifier = Modifier.sizeIn(minWidth = 44.dp, minHeight = 44.dp).semantics {
+                    role = Role.Button
                     contentDescription = likeLabel
                     stateDescription = likeState
                 },
-            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.End),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (isPending) {
-                CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 1.5.dp, color = colors.secondaryContent)
-            } else {
-                SfIcon(
-                    if (state.liked) "heart.fill" else "heart",
-                    contentDescription = null,
-                    size = 16.dp,
-                    tint = if (state.liked) colors.accent else colors.secondaryContent,
-                )
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+                    if (isPending) {
+                        CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 1.5.dp, color = colors.secondaryContent)
+                    } else {
+                        SfIcon(
+                            if (state.liked) "heart.fill" else "heart",
+                            contentDescription = null,
+                            size = 16.dp,
+                            tint = if (state.liked) colors.accent else colors.secondaryContent,
+                        )
+                    }
+                    if (state.count > 0) {
+                        Text(
+                            NumberFormat.getIntegerInstance().format(state.count),
+                            style = IosTypography.caption.copy(fontSize = 12.sp),
+                            color = if (state.liked) colors.accent else colors.secondaryContent,
+                        )
+                    }
+                }
             }
-            if (state.count > 0) {
-                Text(
-                    NumberFormat.getIntegerInstance().format(state.count),
-                    style = IosTypography.caption.copy(fontSize = 12.sp),
-                    color = if (state.liked) colors.accent else colors.secondaryContent,
-                )
+        } else {
+            Row(
+                modifier = Modifier
+                    .sizeIn(minWidth = 44.dp, minHeight = 44.dp)
+                    .graphicsLayer { alpha = if (pressed) 0.45f else 1f }
+                    .clickable(
+                        enabled = !isPending,
+                        interactionSource = interactionSource,
+                        indication = null,
+                        role = Role.Button,
+                        onClick = onLike,
+                    )
+                    .semantics {
+                        contentDescription = likeLabel
+                        stateDescription = likeState
+                    },
+                horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (isPending) {
+                    CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 1.5.dp, color = colors.secondaryContent)
+                } else {
+                    SfIcon(
+                        if (state.liked) "heart.fill" else "heart",
+                        contentDescription = null,
+                        size = 16.dp,
+                        tint = if (state.liked) colors.accent else colors.secondaryContent,
+                    )
+                }
+                if (state.count > 0) {
+                    Text(
+                        NumberFormat.getIntegerInstance().format(state.count),
+                        style = IosTypography.caption.copy(fontSize = 12.sp),
+                        color = if (state.liked) colors.accent else colors.secondaryContent,
+                    )
+                }
             }
         }
     }
@@ -207,6 +246,22 @@ internal fun CommentActions(
 
 @Composable
 internal fun CommentTextAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    if (LocalMusicUiStyle.current != MusicUiStyle.Glass) {
+        GlasmioButton(
+            onClick = onClick,
+            size = GlasmioButtonSize.Medium,
+            modifier = modifier.sizeIn(minWidth = 44.dp, minHeight = 44.dp).semantics { role = Role.Button },
+        ) {
+            Text(
+                text,
+                style = IosTypography.caption.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
+                color = LocalGlassColors.current.secondaryContent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        return
+    }
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     Box(

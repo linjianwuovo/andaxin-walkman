@@ -16,8 +16,45 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.andaxin.shell.pressClick
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateOffsetAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.animation.core.spring
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.produceState
@@ -36,38 +73,11 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlinx.coroutines.delay
 
-/*
- * 首页名字右边那枚会看人的小球。
- *
- * 0.8.64 起这一版是**照 tycoding/grok-ball（MIT）抄的**，不再是我自己画的两个白椭圆 ——
- * 他 01:15 那句「你也别自己乱画，参考他的直接抄就行」。抄的三样：
- * ① 数据：`EB_RINGS.SHAPES.blob.ring`（身体轮廓 96 点）和 `EB_RINGS.EXPRESSIONS[0]`
- *    （默认表情那对眼环，各 48 点）—— 下面那三个 floatArrayOf 一个数都没改；
- * ② 眼睛那套变换：`setEye()` 里的"纵向按开口压扁 + 轮廓贴合钳制，横向经度换算 +
- *    余弦压缩"，连 `EYE_HALF*sy+2`、`hw>=12`、`sin(total)*0.985`、`sqrt(1-dyN²*0.22)`
- *    这些常数都是它原式里的；
- * ③ 眨眼的曲线与节奏：`blink()` 是 `interval 3800ms 内前 dur 200ms` 走一个
- *    `-sin(PI * p/dur)` 的包络（不是"高度突然变 0"），待机那档另叠一个
- *    `sine amp 2.4 / period 2800` 的轻微飘。
- * 身体那颗径向渐变也是它的：`cx 38% cy 32% r 75%`，三档 `shade(+0.22) / 本色 / shade(-0.12)`。
- * ④ 0.8.65 起加上"思考中"那一档（首页按小球取数的时候走它）：抄的是它 `EMOTIONS` 里 id 30
- *    —— `pool: [8, 16, 14, 17, 5]` 五对眼环、`poolMs: [2000, 3600]` 随机跳一档、
- *    跳的时候用**临界阻尼弹簧**（`springStep(…, w = poolSpeed = 6, z = 1)`）把上一环逐点插值到
- *    新一环（`lerpRing`），目光 `lookX` 是 `amp 9 / period 2600` 的正弦巡回，眼睛整体 `y -2 + lookY -6`
- *    上抬，身体 `rotate: -3`。这里的弹簧换成 Compose 的 `spring(stiffness = 6², dampingRatio = 1)`，
- *    物理量一一对得上（ω=6、无阻尼过冲）；差别是它 `_setExpr` 把"正在显示的那一环"冻成起点直接
- *    奔向池里任意一格，这里是沿池子顺序一格一格走过去 —— 跳格时路径不同，形变本身是同一套。
- *    目光那一处是**照他的数改过的**：原式只左右扫，他要"转圈"（10-27 一句「要思考转圈那个思考」），
- *    所以补一个 cos 分量画成椭圆、周期 2600 收到 1800 —— 这两条写在下面 `scanT` / `lookY` 那两处。
- *
- * 没抄的两样，是平台不一样，不是我想省事：它是 DOM+SVG 靠鼠标 `pointermove` 驱动，
- * 我们这边没有鼠标 —— 视线取的是"手指在问候语那一块上的位置"（松手回待机）；
- * 它整套是 SVG 节点属性，这里是 Compose 的一次 `drawPath` + 一个矩阵，
- * 不引 WebView（拿 WebView 养一个常驻动画掉电、还多占一层渲染）。
- *
- * 许可：MIT，作者 tycoding。来源和"哪些是抄的"记在 NOTICE 的「机制参考」那一档。
+/**
+ * 首页小球。轮廓、眼环和球面投影沿用 tycoding/grok-ball（MIT）。
+ * 状态反馈、触摸仲裁及前台生命周期参考 TvTjiesen/wanzai-hyperos 的 AiBall 设计。
+ * 原有几何素材与 MIT 声明保留；Android 交互使用 Compose 实现。
  */
-
 private const val HEAD_C = 114.2705f      // EB_RINGS.HEAD_C
 private const val EYE_HALF = 21f          // EB_RINGS.EYE_HALF
 private const val VIEW = 259f             // viewBox: -15 -15 259 259
@@ -148,158 +158,260 @@ private fun silAt(y: Float): FloatArray {
 val LocalShelfPageActive = staticCompositionLocalOf { true }
 
 @Composable
+internal fun rememberMascotActive(): Boolean {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var started by remember(lifecycle) {
+        mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+    }
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, _ ->
+            started = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    return LocalShelfPageActive.current && started
+}
+
+@Composable
 fun MascotBall(
-    /** 该往哪儿看：x/y 都在 -1..1，(0,0) = 正前方（没人碰它 = 走待机那档的飘）。 */
     gaze: Offset = Offset.Zero,
-    /** true = 正在取数，走它"思考中"那一档；false = 待机。 */
     thinking: Boolean = false,
-    /** 按下去干什么（首页给的是"重新拉一次数据"）。不给就只是一颗会动的球，不装成按钮。 */
     onTap: (() -> Unit)? = null,
     size: Dp = 58.dp,
     modifier: Modifier = Modifier,
     body: Color = MaterialTheme.colorScheme.primary,
     eye: Color = Color.White,
+    state: MascotMood = if (thinking) MascotMood.Thinking else MascotMood.Idle,
+    statusText: String = state.description,
 ) {
-    // 三条慢相位（眨眼 3800ms / 待机飘 2800ms / 思考扫视 1800ms）原先各挂一条
-    // rememberInfiniteTransition。那东西一进组合就每帧推进，静止时也把整帧时钟占满 ——
-    // 真机（Mi11）静置实测 120fps 整帧重绘、CPU 183%。注意这不只是重画这颗球：顶栏那块玻璃
-    // 每帧都要重采一次它背后的内容（framestats 实测单帧 GPU 13ms），所以球动一帧 = 整块玻璃重算一次。
-    // 现在只在真正需要新帧的时候醒来：待机时等下一次眨眼，眨眼那 200ms 里按帧推进；
-    // "思考中"才是连续动画。页不在当前那格时（翻页器把相邻页也留在组合里）整条表停掉。
-    // 读值放在 Canvas 的 draw 里，只失效绘制、不失效组合。
-    val active = LocalShelfPageActive.current || thinking
-    val clock = produceState(0f, active, thinking) {
+    val active = rememberMascotActive()
+    val scope = rememberCoroutineScope()
+    val motionEnabled = (scope.coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f) > 0f
+    val working = state == MascotMood.Loading || state == MascotMood.Searching || state == MascotMood.Thinking
+    val currentTap by rememberUpdatedState(onTap)
+    val density = LocalDensity.current
+    val accessibility = LocalAccessibilityManager.current
+    val dragLimit = with(density) { 12.dp.toPx() }
+    var touchGaze by remember { mutableStateOf(Offset.Zero) }
+    var dragOffset by remember { mutableStateOf(Offset.Zero) }
+    var dragging by remember { mutableStateOf(false) }
+    var statusOpen by remember { mutableStateOf(false) }
+    var spinRequest by remember { mutableIntStateOf(0) }
+    var handledSpin by remember { mutableIntStateOf(0) }
+    var gazeRequest by remember { mutableIntStateOf(0) }
+    val spin = remember { Animatable(0f) }
+    val returnOffset = animateOffsetAsState(
+        targetValue = if (active) dragOffset else Offset.Zero,
+        animationSpec = if (dragging || !active || !motionEnabled) snap() else spring(dampingRatio = 0.65f, stiffness = 240f),
+        label = "mascot-return",
+    )
+    LaunchedEffect(active) {
         if (!active) {
+            dragging = false
+            dragOffset = Offset.Zero
+            touchGaze = Offset.Zero
+            statusOpen = false
+        }
+    }
+    LaunchedEffect(active, motionEnabled, spinRequest) {
+        spin.snapTo(0f)
+        val requested = spinRequest > handledSpin
+        handledSpin = spinRequest
+        if (active && motionEnabled && requested) {
+            spin.animateTo(2f * PI.toFloat(), spring(dampingRatio = 0.62f, stiffness = 62f))
+            spin.snapTo(0f)
+        }
+    }
+    LaunchedEffect(active, gazeRequest) {
+        if (active && gazeRequest > 0) {
+            delay(900)
+            if (!dragging) touchGaze = Offset.Zero
+        }
+    }
+    LaunchedEffect(active, statusOpen) {
+        if (active && statusOpen) {
+            delay(accessibility?.calculateRecommendedTimeoutMillis(3_600L, containsText = true, containsIcons = false, containsControls = false) ?: 3_600L)
+            statusOpen = false
+        }
+    }
+    val playfulIdle = !working && state != MascotMood.Sleep
+    val clock = produceState(0f, active, motionEnabled, working, playfulIdle) {
+        if (!active || !motionEnabled) {
             value = 0f
             return@produceState
         }
-        // 无障碍"移除动画"（animator scale = 0）下保持静止，与原来 infinite transition 一致
         val scale = currentCoroutineContext()[MotionDurationScale]?.scaleFactor ?: 1f
-        if (scale == 0f) {
-            value = 0f
-            return@produceState
-        }
-        val blinkPeriod = 3.8f
-        val blinkSpan = 200f
-        var elapsed = 0f
+        val period = if (playfulIdle) MascotIdleCycleSeconds else 3.8f
+        val moving = if (playfulIdle) MascotIdleMotionSeconds else 0.2f
+        var elapsed = if (playfulIdle) 0f else 0.2f
         var last = -1L
         while (true) {
-            if (thinking) {
-                // 思考扫视是连续转动，按帧推进
+            if (working || elapsed % period < moving) {
                 withFrameNanos { now ->
-                    if (last < 0L) last = now
-                    elapsed += (now - last) / 1_000_000_000f * scale
-                    last = now
-                    value = elapsed
-                }
-                continue
-            }
-            val phase = (elapsed % blinkPeriod) * 1_000f
-            if (phase < blinkSpan) {
-                withFrameNanos { now ->
-                    if (last < 0L) last = now
-                    elapsed += (now - last) / 1_000_000_000f * scale
+                    if (last >= 0L) elapsed += (now - last) / 1_000_000_000f / scale.coerceAtLeast(0.01f)
                     last = now
                     value = elapsed
                 }
             } else {
-                // 睡到下一次眨眼前一点点；待机飘的相位也跟着这一步走（每 3.8s 挪一档，
-                // 落在眨眼那一刻，肉眼看不出来），不再为了 1px 的飘持续烧帧。
-                val wait = ((blinkPeriod - elapsed % blinkPeriod) * 1_000f - 16f).toLong().coerceAtLeast(1L)
+                val wait = ((period - elapsed % period) * 1_000f * scale).toLong().coerceAtLeast(1L)
                 delay(wait)
-                elapsed += wait / 1_000f * scale
+                elapsed += wait / 1_000f / scale.coerceAtLeast(0.01f)
                 last = -1L
                 value = elapsed
             }
         }
     }
-    // 它"思考中"的目光：原式是 `lookX sine amp 9 / period 2600`（只左右扫）。
-    // 他 10-27 要的是**转圈**："那个小球加载动画要思考转圈那个思考" —— 所以同一对振幅
-    // 补一个 cos 分量（纵向 6.5，球面上下比左右窄，给到 9 就要顶到轮廓钳制线），
-    // 周期从 2600 收到 1800：一次典型刷新是 1~2 秒，2600 那一圈他看不到一半就结束了。
-    // 思考扫视的周期还是 1800ms，见下面取相位的式子。
-    /*
-     * 眼环池：`seq[0]` = 待机（它的 `EXPRESSIONS[0]`），`seq[1..5]` = "思考中"那五对
-     * （`pool: [8, 16, 14, 17, 5]`）。`ringStep` 是池里的格号，`ringPos` 是弹簧追过去的位置，
-     * 中间那段小数就是它 `lerpRing(a, b, t)` 里的 t —— 换档是形变过去，不是硬切。
-     */
     val seq = remember { arrayOf(arrayOf(EYE_RING_L, EYE_RING_R)) + THINK_EYES }
     var ringStep by remember { mutableIntStateOf(0) }
-    LaunchedEffect(thinking) {
-        if (!thinking) {
-            ringStep = 0
-            return@LaunchedEffect
-        }
-        ringStep = 1
-        while (true) {
-            // 它 rand(poolMs[0], poolMs[1]) = 2000~3600ms 跳一格
-            delay(2_000L + Random.nextLong(1_600L))
-            ringStep = if (ringStep >= seq.size - 1) 1 else ringStep + 1
+    LaunchedEffect(active, motionEnabled, working, state) {
+        ringStep = if (working) state.ringIndex.coerceIn(seq.indices) else 0
+        if (active && motionEnabled && working) {
+            while (true) {
+                delay(2_000L + Random.nextLong(1_600L))
+                ringStep = if (ringStep >= seq.lastIndex) 1 else ringStep + 1
+            }
         }
     }
-    // 它 springStep(…, w = poolSpeed = 6, z = 1)：临界阻尼、不过冲。Compose 的 stiffness 就是 ω²。
-    val ringPos by animateFloatAsState(
+    val ringPos = animateFloatAsState(
         targetValue = ringStep.toFloat(),
-        animationSpec = spring(stiffness = 36f, dampingRatio = 1f),
-        label = "pool",
+        animationSpec = if (active && motionEnabled) spring(stiffness = 36f, dampingRatio = 1f) else snap(),
+        label = "mascot-expression",
     )
     val head = remember { ringPath(HEAD_RING) }
-
-    Canvas(
-        if (onTap == null) modifier.size(size)
-        else modifier.size(size).pressClick(shrink = false, onClick = onTap)
-    ) {
-        val k = this.size.width / VIEW
-        val top = shade(body, 0.22f)
-        val bottom = shade(body, -0.12f)
-        withTransform({
-            scale(k, k, Offset.Zero)
-            translate(VIEW_MIN * k, VIEW_MIN * k)
-        }) {
-            drawPath(
-                head,
-                Brush.radialGradient(
-                    colorStops = arrayOf(0f to top, 0.62f to body, 1f to bottom),
-                    center = Offset(-15f + 0.38f * VIEW, -15f + 0.32f * VIEW),
-                    radius = 0.75f * VIEW,
-                ),
-            )
-            /*
-             * 它 blink()：`p = t % interval`，`p < dur` 那一段里
-             * `open += -depth * sin(PI * p/dur)`，depth 默认 1 → 闭到底再张回来。
-             */
-            // 秒数只在绘制里读，时钟推进只会失效绘制，不会把整棵组合重算一遍
-            val t = clock.value
-            val p = (t % 3.8f) * 1_000f
-            val open = if (p < 200f) 1f - sin(PI.toFloat() * (p / 200f)) else 1f
-            // 当前显示的那一环 = 池里相邻两格逐点插值出来的（它 lerpRing 原式）
-            val i = floor(ringPos).toInt().coerceIn(0, seq.size - 1)
-            val j = min(i + 1, seq.size - 1)
-            val l = blendRing(seq[i][0], seq[j][0], (ringPos - i).coerceIn(0f, 1f))
-            val r = blendRing(seq[i][1], seq[j][1], (ringPos - i).coerceIn(0f, 1f))
-            val lookX =
-                if (thinking) 9f * sin(2f * PI.toFloat() * (t / 1.8f)) + gaze.x * 8f
-                else gaze.x * 14f + 2.4f * sin(2f * PI.toFloat() * (t / 2.8f))
-            // 它"思考中" eyes.both 的 `y: -2` + `lookY: -6` = 整体抬 8；待机就跟着手指走
-            val lookY =
-                if (thinking) -8f + 6.5f * cos(2f * PI.toFloat() * (t / 1.8f))
-                else gaze.y * 9f
-            if (thinking) {
-                // 它 body 的 `rotate: -3`：歪的是整个人那一格，眼睛跟着一起歪
-                withTransform({ rotate(THINK_TILT, pivot = Offset(HEAD_C, HEAD_C)) }) {
-                    drawEye(ringPath(l), centroid(l), open, lookX, lookY, eye)
-                    drawEye(ringPath(r), centroid(r), open, lookX, lookY, eye)
+    val originalConfiguration = LocalViewConfiguration.current
+    val configuration = remember(originalConfiguration) {
+        object : ViewConfiguration by originalConfiguration {
+            override val longPressTimeoutMillis: Long = 450L
+        }
+    }
+    fun lookAt(position: Offset) {
+        val width = with(density) { size.toPx() }.coerceAtLeast(1f)
+        touchGaze = Offset((position.x / width * 2f - 1f).coerceIn(-1f, 1f), (position.y / width * 2f - 1f).coerceIn(-1f, 1f))
+    }
+    CompositionLocalProvider(LocalViewConfiguration provides configuration) {
+        Box(modifier.size(size)) {
+            Canvas(
+                Modifier.size(size)
+                    .semantics {
+                        contentDescription = "首页小球"
+                        stateDescription = statusText
+                        role = Role.Button
+                        onClick("刷新首页") {
+                            if (active) currentTap?.invoke()
+                            active
+                        }
+                        onLongClick("查看小球状态") {
+                            statusOpen = active
+                            active
+                        }
+                        customActions = listOf(CustomAccessibilityAction("旋转小球") {
+                            if (active) spinRequest++
+                            active
+                        })
+                    }
+                    .pointerInput(active) {
+                        if (!active) return@pointerInput
+                        detectTapGestures(
+                            onTap = { position ->
+                                lookAt(position)
+                                gazeRequest++
+                                currentTap?.invoke()
+                            },
+                            onDoubleTap = { position ->
+                                lookAt(position)
+                                gazeRequest++
+                                spinRequest++
+                            },
+                            onLongPress = { position ->
+                                lookAt(position)
+                                statusOpen = true
+                            },
+                        )
+                    }
+                    .pointerInput(active, dragLimit) {
+                        if (!active) return@pointerInput
+                        detectDragGestures(
+                            onDragStart = { position ->
+                                dragging = true
+                                statusOpen = false
+                                lookAt(position)
+                            },
+                            onDragEnd = {
+                                dragging = false
+                                dragOffset = Offset.Zero
+                                touchGaze = Offset.Zero
+                            },
+                            onDragCancel = {
+                                dragging = false
+                                dragOffset = Offset.Zero
+                                touchGaze = Offset.Zero
+                            },
+                            onDrag = { change, amount ->
+                                change.consume()
+                                val next = dragOffset + amount
+                                val distance = next.getDistance()
+                                dragOffset = if (distance > dragLimit) next * (dragLimit / distance) else next
+                                lookAt(change.position)
+                            },
+                        )
+                    }
+                    .graphicsLayer {
+                        translationX = returnOffset.value.x
+                        translationY = returnOffset.value.y
+                    },
+            ) {
+                val k = this.size.width / VIEW
+                val t = clock.value
+                val phase = (t % 3.8f) * 1_000f
+                val idle = mascotIdlePose(
+                    seconds = t,
+                    enabled = active && motionEnabled && playfulIdle && !dragging && !statusOpen &&
+                        touchGaze == Offset.Zero && spin.value == 0f && returnOffset.value.getDistance() < 0.5f,
+                )
+                val blink = if (playfulIdle) idle.blink else if (active && motionEnabled && phase < 200f) {
+                    1f - sin(PI.toFloat() * phase / 200f)
+                } else 1f
+                val open = (if (playfulIdle) state.eyeOpen.coerceAtLeast(0.9f) else state.eyeOpen) * blink
+                val pos = ringPos.value
+                val i = floor(pos).toInt().coerceIn(seq.indices)
+                val j = min(i + 1, seq.lastIndex)
+                val l = blendRing(seq[i][0], seq[j][0], (pos - i).coerceIn(0f, 1f))
+                val r = blendRing(seq[i][1], seq[j][1], (pos - i).coerceIn(0f, 1f))
+                val look = if (touchGaze != Offset.Zero) touchGaze else gaze
+                val lookX = look.x * 14f + idle.gazeX + if (working && motionEnabled) 9f * sin(2f * PI.toFloat() * t / 1.8f) else 0f
+                val lookY = look.y * 9f + idle.gazeY + if (working && motionEnabled) -8f + 6.5f * cos(2f * PI.toFloat() * t / 1.8f) else 0f
+                withTransform({
+                    scale(k, k, Offset.Zero)
+                    translate(-VIEW_MIN, -VIEW_MIN)
+                    translate(0f, idle.lift)
+                    rotate(state.tilt + idle.tilt, pivot = Offset(HEAD_C, HEAD_C))
+                    scale(idle.scaleX, idle.scaleY, pivot = Offset(HEAD_C, HEAD_C))
+                }) {
+                    drawPath(head, Brush.radialGradient(
+                        colorStops = arrayOf(0f to shade(body, 0.22f), 0.62f to body, 1f to shade(body, -0.12f)),
+                        center = Offset(-15f + 0.38f * VIEW, -15f + 0.32f * VIEW),
+                        radius = 0.75f * VIEW,
+                    ))
+                    drawEye(ringPath(l), centroid(l), open, lookX, lookY, eye, spin.value)
+                    drawEye(ringPath(r), centroid(r), open, lookX, lookY, eye, spin.value)
                 }
-            } else {
-                drawEye(ringPath(l), centroid(l), open, lookX, lookY, eye)
-                drawEye(ringPath(r), centroid(r), open, lookX, lookY, eye)
+            }
+            if (statusOpen && active) {
+                Popup(
+                    alignment = Alignment.BottomEnd,
+                    offset = IntOffset(0, with(density) { (size + 12.dp).roundToPx() }),
+                    onDismissRequest = { statusOpen = false },
+                    properties = PopupProperties(focusable = false),
+                ) {
+                    Surface(shape = RoundedCornerShape(12.dp), tonalElevation = 2.dp, shadowElevation = 4.dp) {
+                        Text(statusText, Modifier.widthIn(max = 260.dp).padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
             }
         }
     }
 }
-
-/** 它 "思考中"（id 30）那档的 `body: { rotate: -3 }`。 */
-private const val THINK_TILT = -3f
 
 /** 它 `lerpRing(a, b, t)`：两组眼环逐点插值（都是 48 点，点对点）。 */
 private fun blendRing(a: FloatArray, b: FloatArray, t: Float): FloatArray {
@@ -328,6 +440,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawEye(
     lookX: Float,
     lookY: Float,
     color: Color,
+    yaw: Float = 0f,
 ) {
     val (minY, maxY, _) = SIL
     val o = open.coerceIn(0.02f, 2.4f)
@@ -339,7 +452,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawEye(
     val cx0 = (sil[0] + sil[1]) / 2f
     val hw = max((sil[1] - sil[0]) / 2f, 12f)
     val ox = (base[0] - HEAD_C) + lookX
-    val theta = (ox / hw).coerceIn(-1.15f, 1.15f)
+    val theta = (ox / hw).coerceIn(-1.15f, 1.15f) + yaw
     val cn = cos(theta)
     if (cn <= 0.02f) return
     val ex = cx0 + hw * sin(theta) * 0.985f

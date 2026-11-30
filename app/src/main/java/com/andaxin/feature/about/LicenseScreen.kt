@@ -25,41 +25,25 @@ import com.andaxin.shell.Sheet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/*
- * 开源许可。
- *
- * 这一屏是 GPLv3 逼出来的，不是顺手加的"关于"页：
- *  - §5(d) 要求交互界面里能方便、显眼地看到版权声明、无担保声明、许可全文和怎么拿副本；
- *  - 光在仓库根放一份 LICENSE 不够 —— 装到手机上的人打不开仓库。
- * 所以版权与无担保写在最上面（打开就能看见，不用先滚 674 行），全文跟在后面，可以长按复制。
- *
- * 两份文本都不编译进代码，放 assets/licenses/：正文 674 行 + 第三方清单，
- * 塞进 Kotlin 字符串既没法读，也没法跟仓库根的 LICENSE 对 diff。
- * 读失败必须在屏上显示一行明确的错，不许留白 —— 一屏空白会被当成"这版没有许可"。
- */
 private const val LICENSE_ASSET = "licenses/GPL-3.0.txt"
 private const val NOTICES_ASSET = "licenses/THIRD_PARTY.md"
+private const val MELOX_NOTICE_ASSET = "licenses/melox-adaptations.txt"
+private const val MELOX_LICENSE_ASSET = "licenses/melox-GPL-3.0.txt"
+private const val APACHE_LICENSE_ASSET = "licenses/miuix-Apache-2.0.txt"
+private const val COUI_LICENSE_ASSET = "licenses/coui-Apache-2.0.txt"
+private const val SOFTGLASS_LICENSE_ASSET = "licenses/softglass-Apache-2.0.txt"
+private const val SYSTEM_UI_NOTICES_ASSET = "licenses/system-ui-notices.txt"
 
 @Composable
 fun LicenseScreen(onBack: () -> Unit) {
     val ink = LocalInk.current
     val context = LocalContext.current
-    // 两个 null = 还在读；失败单独落在 loadError 上。
-    // 不共用同一份状态："读完了但内容是空串"和"压根没读成"是两回事，混在一起就没法如实报错。
-    var license by remember { mutableStateOf<String?>(null) }
-    var notices by remember { mutableStateOf<String?>(null) }
-    var loadError by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(Unit) {
-        // assets 里是几十到上百 KB，必须在 IO 线程读；主线程读会在大文件上卡出一帧
-        val result = withContext(Dispatchers.IO) {
-            runCatching { readAsset(context, LICENSE_ASSET) to readAsset(context, NOTICES_ASSET) }
+    val assets = listOf(LICENSE_ASSET, NOTICES_ASSET, MELOX_NOTICE_ASSET, MELOX_LICENSE_ASSET, APACHE_LICENSE_ASSET, COUI_LICENSE_ASSET, SOFTGLASS_LICENSE_ASSET, SYSTEM_UI_NOTICES_ASSET)
+    var texts by remember { mutableStateOf<Map<String, Result<String>>>(emptyMap()) }
+    LaunchedEffect(context) {
+        texts = withContext(Dispatchers.IO) {
+            assets.associateWith { path -> runCatching { readAsset(context, path).also { require(it.isNotBlank()) { "Empty asset: $path" } } } }
         }
-        result.onSuccess { (l, n) ->
-            license = l
-            notices = n
-        }
-        result.onFailure { loadError = it.message ?: it::class.java.simpleName }
     }
 
     ScaffoldPage(title = "开源许可", onBack = onBack) {
@@ -91,8 +75,8 @@ fun LicenseScreen(onBack: () -> Unit) {
             )
             Spacer(Modifier.height(Gap.xs))
             Text(
-                "本程序是 NEORUAA/MeiloX 1.55.1 的修改版本，改动自提交 c1fd1cd（2026-11-10）起。" +
-                    "发布哪个版本的二进制，对应源码就是同名的 git tag。",
+                "本应用的第三方和上游来源列于下方；播放器界面的部分布局与交互改编自 Melox，" +
+                    "对应修改说明和完整许可副本可在本页查看。",
                 fontSize = Type.micro,
                 lineHeight = Type.microLine,
                 color = ink.muted,
@@ -101,12 +85,59 @@ fun LicenseScreen(onBack: () -> Unit) {
 
         Spacer(Modifier.height(Gap.lg))
 
+        Sheet {
+            SectionHeading("Melox 界面改编 · GPL-3.0-only")
+            Spacer(Modifier.height(Gap.xs))
+            Text(
+                "音乐界面的部分布局与交互改编自 Inefy-03/Melox 及其贡献者，而非小米系统源码。" +
+                    "上游：https://github.com/Inefy-03/Melox，提交 ecd04c5e8d77993071263a38b4cee5b5ddcec8ba。" +
+                    "安大信改为使用现有业务数据与操作；未采用上游品牌、图像、图标或字体。" +
+                    "本改编按 GPL 第 3 版提供，不带任何担保；以下为完整修改说明和许可副本。",
+                fontSize = Type.micro, lineHeight = Type.microLine, color = ink.body,
+            )
+            Spacer(Modifier.height(Gap.sm))
+            LicenseAsset(texts[MELOX_NOTICE_ASSET], "Melox 修改与来源说明")
+            Spacer(Modifier.height(Gap.sm))
+            SectionHeading("Melox · GNU GPL 第 3 版全文")
+            LicenseAsset(texts[MELOX_LICENSE_ASSET], "Melox GPL 全文")
+        }
+        Spacer(Modifier.height(Gap.lg))
+        Sheet {
+            SectionHeading("Miuix · Apache License 2.0")
+            Spacer(Modifier.height(Gap.xs))
+            Text(
+                "官方组件 Miuix 0.9.5-beta04，compose-miuix-ui/miuix 及其贡献者。" +
+                    "上游：https://github.com/compose-miuix-ui/miuix，提交 3c560868758f80cd97bbdab2f8e53612ad1c56be。" +
+                    "本项目调用公开 API；构建时对 Miuix 的 MCU6 引用及私有 namespace 做了 ABI 隔离重写，具体修改和实际版权见下方清单。冻结上游全树无 NOTICE。",
+                fontSize = Type.micro, lineHeight = Type.microLine, color = ink.body,
+            )
+            Spacer(Modifier.height(Gap.sm))
+            SectionHeading("Apache License 2.0 全文")
+            LicenseAsset(texts[APACHE_LICENSE_ASSET], "Apache 2.0 全文")
+        }
+        Spacer(Modifier.height(Gap.lg))
+
+        Sheet {
+            SectionHeading("COUI / SoftGlass 来源与许可")
+            Spacer(Modifier.height(Gap.xs))
+            LicenseAsset(texts[SYSTEM_UI_NOTICES_ASSET], "系统 UI 组件来源与归属说明")
+            Spacer(Modifier.height(Gap.sm))
+            SectionHeading("COUI 2.1.0 · Apache License 2.0 全文")
+            LicenseAsset(texts[COUI_LICENSE_ASSET], "COUI Apache 2.0 全文")
+            Spacer(Modifier.height(Gap.sm))
+            SectionHeading("SoftGlass 0.1.4 · Apache License 2.0 全文")
+            LicenseAsset(texts[SOFTGLASS_LICENSE_ASSET], "SoftGlass Apache 2.0 全文")
+        }
+        Spacer(Modifier.height(Gap.lg))
+
         // 第二节：第三方清单。同样放 assets，跟仓库根 NOTICE 的内容对齐
         Sheet {
             SectionHeading("第三方组件")
             Spacer(Modifier.height(Gap.xs))
+            Text("本版本的对应源码交付方式为：与 APK 一并私下提供同版本 ZIP 源码包。请从本 APK 的提供者或同一私下交付渠道取得；源码包与 APK 的版本、完整性和重建所需内容须在实际交付时核对。", fontSize = Type.micro, lineHeight = Type.microLine, color = ink.muted)
+            Spacer(Modifier.height(Gap.xs))
             Text(
-                "下面这份是仓库根 NOTICE 的摘录，法律效力以 NOTICE 和各自许可原文为准。" +
+                "以下清单已附固定组件来源、实际版权、许可全文及 MCU5/私有 MCU6 的隔离修改声明；5.0.1 与 6.0.0 的确切原文已分别保留；源码归档与发行验收仍须完成。" +
                     "仓里还有几样不是本项目的东西（网易云音乐的专有运行时、SF Pro 与 MiSans 字体、" +
                     "PV Tool 的模板），它们不在 GPLv3 的授权范围内，NOTICE 第七节列了清单。",
                 fontSize = Type.micro,
@@ -114,7 +145,7 @@ fun LicenseScreen(onBack: () -> Unit) {
                 color = ink.muted,
             )
             Spacer(Modifier.height(Gap.sm))
-            AssetText(notices, loadError, "第三方组件清单")
+            LicenseAsset(texts[NOTICES_ASSET], "第三方组件清单")
         }
 
         Spacer(Modifier.height(Gap.lg))
@@ -130,9 +161,14 @@ fun LicenseScreen(onBack: () -> Unit) {
                 color = ink.muted,
             )
             Spacer(Modifier.height(Gap.sm))
-            AssetText(license, loadError, "许可全文")
+            LicenseAsset(texts[LICENSE_ASSET], "许可全文")
         }
     }
+}
+
+@Composable
+private fun LicenseAsset(result: Result<String>?, what: String) {
+    AssetText(result?.getOrNull(), result?.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName }, what)
 }
 
 /** 小节标题：跟关于页其它卡里的小标题同一档字重，不另造样式。 */

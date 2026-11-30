@@ -1,5 +1,8 @@
 package com.ljyh.mei.ui.component.player.component.sheet
 
+import com.ljyh.mei.ui.coui.CouiSheetTopToolbar as GlasmioSheetTopToolbar
+import com.ljyh.mei.ui.coui.CouiSheetToolbarButton as GlasmioSheetToolbarButton
+
 import com.ljyh.mei.ui.component.sheet.MeiloXBottomSheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -8,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,7 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.CircularProgressIndicator
+import com.ljyh.mei.ui.style.MusicCircularProgressIndicator as CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -48,17 +52,18 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.kyant.capsule.ContinuousRoundedRectangle
 import com.ljyh.mei.R
+import com.ljyh.mei.LocalMusicUiStyle
+import com.ljyh.mei.MusicUiStyle
+import com.ljyh.mei.ui.coui.CouiButton
 import com.ljyh.mei.data.model.MediaMetadata
 import com.ljyh.mei.data.network.Resource
 import com.ljyh.mei.ui.component.player.PlayerViewModel
 import io.github.neoruaa.glasmio.ui.GlasmioSheetButton
-import io.github.neoruaa.glasmio.ui.GlasmioGroupedList
+import com.ljyh.mei.ui.coui.CouiGroupedList as GlasmioGroupedList
 import io.github.neoruaa.glasmio.ui.LocalGlasmioSheetContentPadding
 import io.github.neoruaa.glasmio.ui.glasmioGroupedListBackground
 import io.github.neoruaa.glasmio.scaffold.rememberGlasmioHeaderScrollEdge
 import com.ljyh.mei.ui.component.sheet.rememberMeiloXSheetDismissal
-import io.github.neoruaa.glasmio.ui.GlasmioSheetTopToolbar
-import io.github.neoruaa.glasmio.ui.GlasmioSheetToolbarButton
 import io.github.neoruaa.glasmio.ui.GlasmioSheetState
 import io.github.neoruaa.glasmio.ui.rememberGlasmioSheetState
 import io.github.neoruaa.glasmio.core.LocalGlassColors
@@ -243,7 +248,7 @@ private fun LyricTimingControls(
     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(stringResource(R.string.lyric_selection_delay), style = MaterialTheme.typography.titleSmall)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            GlasmioSheetButton(onClick = { onAdjustOffset(-500) }, enabled = enabled) {
+            LyricTimingButton(onClick = { onAdjustOffset(-500) }, enabled = enabled) {
                 Text(stringResource(R.string.lyric_selection_earlier))
             }
             Text(
@@ -253,7 +258,7 @@ private fun LyricTimingControls(
                 style = MaterialTheme.typography.titleMedium,
                 color = colors.content,
             )
-            GlasmioSheetButton(onClick = { onAdjustOffset(500) }, enabled = enabled) {
+            LyricTimingButton(onClick = { onAdjustOffset(500) }, enabled = enabled) {
                 Text(stringResource(R.string.lyric_selection_later))
             }
         }
@@ -263,13 +268,27 @@ private fun LyricTimingControls(
             color = colors.secondaryContent,
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            GlasmioSheetButton(onClick = onResetOffset, enabled = enabled, modifier = Modifier.weight(1f)) {
+            LyricTimingButton(onClick = onResetOffset, enabled = enabled, modifier = Modifier.weight(1f)) {
                 Text(stringResource(R.string.lyric_selection_reset_delay), style = MaterialTheme.typography.labelLarge)
             }
-            GlasmioSheetButton(onClick = onResetSource, enabled = enabled, modifier = Modifier.weight(1f)) {
+            LyricTimingButton(onClick = onResetSource, enabled = enabled, modifier = Modifier.weight(1f)) {
                 Text(stringResource(R.string.lyric_selection_reset_source), style = MaterialTheme.typography.labelLarge)
             }
         }
+    }
+}
+
+@Composable
+private fun LyricTimingButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit,
+) {
+    if (LocalMusicUiStyle.current == MusicUiStyle.Glass) {
+        GlasmioSheetButton(onClick = onClick, modifier = modifier, enabled = enabled, content = content)
+    } else {
+        CouiButton(onClick = onClick, modifier = modifier, enabled = enabled, content = content)
     }
 }
 

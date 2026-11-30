@@ -1,7 +1,7 @@
 package com.andaxin.feature.aiclass
 
-import io.github.neoruaa.glasmio.ui.GlasmioTextField
-import io.github.neoruaa.glasmio.ui.GlasmioButton
+import com.andaxin.core.design.SecondaryTextField
+import com.andaxin.core.design.SecondaryActionButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -499,7 +499,7 @@ fun AiClassListScreen(open: (String) -> Unit, onBack: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(Gap.lg))
-            GlasmioTextField(
+            SecondaryTextField(
                 value = code,
                 onValueChange = { raw ->
                     code = raw.filter { it.isDigit() }.take(6)
@@ -511,7 +511,7 @@ fun AiClassListScreen(open: (String) -> Unit, onBack: () -> Unit) {
             )
             Spacer(Modifier.height(Gap.md))
             val codeReady = !codeBusy && code.length == 6
-            GlasmioButton(
+            SecondaryActionButton(
                 onClick = {
                     codeBusy = true
                     codeMsg = null
@@ -575,7 +575,7 @@ fun AiClassListScreen(open: (String) -> Unit, onBack: () -> Unit) {
                 Spacer(Modifier.height(Gap.xs))
                 LoadWhy(why, wide = false)
                 Spacer(Modifier.height(Gap.sm))
-                GlasmioButton(
+                SecondaryActionButton(
                     onClick = {
                         loading = true
                         why = null

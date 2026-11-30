@@ -32,13 +32,13 @@ import com.ljyh.mei.constants.EqualizerPreampKey
 import com.ljyh.mei.constants.EqualizerPresetKey
 import com.ljyh.mei.playback.EqualizerBand
 import com.ljyh.mei.playback.EqualizerPreset
-import io.github.neoruaa.glasmio.ui.GlasmioButton
+import com.ljyh.mei.ui.coui.CouiButton as GlasmioButton
 import io.github.neoruaa.glasmio.glass.GlassEmphasis
-import io.github.neoruaa.glasmio.ui.GlasmioSlider
+import com.ljyh.mei.ui.miuix.MiuixSlider as GlasmioSlider
 import io.github.neoruaa.glasmio.scaffold.glasmioHorizontalContentPadding
 import io.github.neoruaa.glasmio.scaffold.glasmioHorizontalEdgeToEdge
-import com.ljyh.mei.ui.component.MeiloXSwitch
-import com.ljyh.mei.ui.navigation.MeiloXPinnedListPage
+import com.ljyh.mei.ui.miuix.MiuixSwitch as MeiloXSwitch
+import com.ljyh.mei.ui.miuix.MiuixPinnedListPage as MeiloXPinnedListPage
 import io.github.neoruaa.glasmio.icons.SfIcon
 import io.github.neoruaa.glasmio.icons.SfSymbol
 import com.ljyh.mei.ui.local.LocalNavController

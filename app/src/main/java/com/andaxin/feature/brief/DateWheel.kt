@@ -33,6 +33,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.andaxin.core.design.AppearanceButton
+import com.andaxin.core.design.LocalAppearanceStyle
+import com.andaxin.core.settings.AppearanceStyle
+import top.yukonga.miuix.kmp.basic.NumberPicker as MiuixNumberPicker
+import io.github.suqi8.coui.kmp.basic.NumberPicker as CouiNumberPicker
+import top.yukonga.miuix.kmp.window.WindowDialog as MiuixWindowDialog
+import io.github.suqi8.coui.kmp.window.WindowDialog as CouiWindowDialog
 import com.andaxin.core.design.safeGlassSurface
 import com.andaxin.core.design.glassEdge
 import com.andaxin.core.design.Gap
@@ -72,17 +79,6 @@ internal fun DateWheelDialog(
     val ink = LocalInk.current
     val accent = MaterialTheme.colorScheme.primary
     val wheelRow = wheelRowHeight()
-    // 这个弹窗也在独立窗口里（跟 PickDialog 同一处境）：业务内容在采样层里，
-    // 而 Dialog 开在另一个 window、采的是宿主已经录好的那一页贴图 —— 不构成递归，
-    // 所以要把被顶掉的那层拿回来，它才采得到背后那一页。
-    val pageBackdrop = rememberCrossWindowBackdrop(
-        LocalSamplingBackdrop.current ?: LocalGlassBackdrop.current
-    )
-    val glass = LocalGlassColors.current
-    val sheetShape = RoundedCornerShape(24.dp)
-    val shellTint = glass.elevatedBackground.copy(alpha = if (ink.dark) 0.86f else 0.90f)
-    val blurPx = with(LocalDensity.current) { 24.dp.toPx() }
-
     val today = remember { LocalDate.now() }
     // 打开的起点：这张单子上已经填过的日期，没填过就是今天
     val start = remember(initial) {
@@ -96,6 +92,37 @@ internal fun DateWheelDialog(
     var day by remember { mutableStateOf(start.dayOfMonth) }
     val maxDay = remember(year, month) { YearMonth.of(year, month).lengthOfMonth() }
     val safeDay = day.coerceAtMost(maxDay)
+
+    if (LocalAppearanceStyle.current != AppearanceStyle.Glass) {
+        BriefNativeDialog(onDismiss = onDismiss, title = title) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                Row(Modifier.fillMaxWidth()) {
+                    BriefNumberPicker(year, years.first()..years.last(), { year = it }, Modifier.weight(1.15f)) { "${it}年" }
+                    BriefNumberPicker(month, 1..12, { month = it }, Modifier.weight(1f)) { "${it}月" }
+                    BriefNumberPicker(safeDay, 1..maxDay, { day = it }, Modifier.weight(1f)) { "${it}日" }
+                }
+                Row(Modifier.fillMaxWidth()) {
+                    AppearanceButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("取消") }
+                    AppearanceButton(
+                        onClick = { onPick(String.format(Locale.US, "%04d-%02d-%02d", year, month, safeDay)) },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("完成") }
+                }
+            }
+        }
+        return
+    }
+    // 这个弹窗也在独立窗口里（跟 PickDialog 同一处境）：业务内容在采样层里，
+    // 而 Dialog 开在另一个 window、采的是宿主已经录好的那一页贴图 —— 不构成递归，
+    // 所以要把被顶掉的那层拿回来，它才采得到背后那一页。
+    val pageBackdrop = rememberCrossWindowBackdrop(
+        LocalSamplingBackdrop.current ?: LocalGlassBackdrop.current
+    )
+    val glass = LocalGlassColors.current
+    val sheetShape = RoundedCornerShape(24.dp)
+    val shellTint = glass.elevatedBackground.copy(alpha = if (ink.dark) 0.86f else 0.90f)
+    val blurPx = with(LocalDensity.current) { 24.dp.toPx() }
+
 
     Dialog(onDismissRequest = onDismiss) {
         Column(
@@ -229,5 +256,31 @@ private fun Wheel(
                 )
             }
         }
+    }
+}
+
+@Composable
+internal fun BriefNativeDialog(onDismiss: () -> Unit, title: String? = null, content: @Composable () -> Unit) {
+    when (LocalAppearanceStyle.current) {
+        AppearanceStyle.Xiaomi -> MiuixWindowDialog(show = true, title = title, onDismissRequest = onDismiss, content = content)
+        AppearanceStyle.COUI -> CouiWindowDialog(show = true, title = title, onDismissRequest = onDismiss, content = content)
+        AppearanceStyle.Glass -> error("Glass keeps its existing cross-window overlay")
+        AppearanceStyle.Auto -> error("Appearance style must be resolved at the app boundary")
+    }
+}
+
+@Composable
+private fun BriefNumberPicker(
+    value: Int,
+    range: IntRange,
+    onValueChange: (Int) -> Unit,
+    modifier: Modifier,
+    label: (Int) -> String,
+) {
+    when (LocalAppearanceStyle.current) {
+        AppearanceStyle.Xiaomi -> MiuixNumberPicker(value = value, onValueChange = onValueChange, range = range, label = label, modifier = modifier, itemHeight = wheelRowHeight())
+        AppearanceStyle.COUI -> CouiNumberPicker(value = value, onValueChange = onValueChange, range = range, label = label, modifier = modifier, wrapAround = false, itemHeight = wheelRowHeight())
+        AppearanceStyle.Glass -> error("Glass keeps its existing wheel")
+        AppearanceStyle.Auto -> error("Appearance style must be resolved at the app boundary")
     }
 }

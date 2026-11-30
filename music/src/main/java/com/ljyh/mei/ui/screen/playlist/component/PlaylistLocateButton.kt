@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.material3.CircularProgressIndicator
+import com.ljyh.mei.ui.style.MusicCircularProgressIndicator as CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -47,7 +47,7 @@ import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
 import io.github.neoruaa.glasmio.icons.SfIcon
 import io.github.neoruaa.glasmio.icons.LocalSfToolbarSymbols
 import io.github.neoruaa.glasmio.ui.CompactBottomControlSize
-import io.github.neoruaa.glasmio.ui.GlasmioIconButton
+import com.ljyh.mei.ui.coui.CouiIconButton as GlasmioIconButton
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
@@ -189,7 +189,7 @@ private fun PlaylistLocateButtonChrome(
     navigationVisible: Boolean,
 ) {
     val miniPlayerVerticalOffset = LocalMiniPlayerVerticalOffset.current
-    val searchBounds = LocalMiniPlayerSearchBounds.current
+    val searchBoundsState = LocalMiniPlayerSearchBounds.current
     var buttonBounds by remember(registration) { mutableStateOf<Rect?>(null) }
 
     AnimatedVisibility(
@@ -199,6 +199,7 @@ private fun PlaylistLocateButtonChrome(
         modifier = modifier
             .onGloballyPositioned { buttonBounds = it.boundsInWindow() }
             .offset {
+                val searchBounds = searchBoundsState?.value
                 val x = searchBounds?.right?.minus(buttonBounds?.right ?: searchBounds.right) ?: 0f
                 androidx.compose.ui.unit.IntOffset(
                     x.roundToInt(),

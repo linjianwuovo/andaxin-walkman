@@ -11,8 +11,9 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     api(project(":glasmio-ui"))
     api("androidx.navigation3:navigation3-runtime:1.2.0")
+    api("androidx.navigation3:navigation3-ui:1.2.0")
     api("androidx.navigationevent:navigationevent-compose:1.1.2")
-    api("top.yukonga.miuix.kmp:miuix-navigation3-ui-android:0.9.3")
-    implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.3")
+    api("top.yukonga.miuix.kmp:miuix-nav-android:0.9.5-beta04")
+    implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.5-beta04")
     implementation("androidx.activity:activity-compose:1.13.0")
 }

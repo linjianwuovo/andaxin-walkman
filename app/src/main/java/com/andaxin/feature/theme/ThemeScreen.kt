@@ -2,7 +2,9 @@ package com.andaxin.feature.theme
 
 import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.glass.GlasmioBackdropHost
-import io.github.neoruaa.glasmio.ui.GlasmioSwitch
+import com.andaxin.core.design.AppearanceButton
+import com.andaxin.core.design.SecondarySwitch
+import com.andaxin.core.design.SecondarySelectionSurface
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import com.andaxin.core.design.safeGlassSurface
@@ -64,10 +66,13 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import com.andaxin.core.design.AppIconTile
 import com.andaxin.core.design.Type
 import com.andaxin.core.design.LocalInk
+import com.andaxin.core.design.LocalAppearanceStyle
+import com.andaxin.core.design.displayName
 import com.andaxin.core.design.Radius
 import com.andaxin.core.design.Rhythm
 import com.andaxin.core.launcher.LauncherIcon
 import com.andaxin.core.launcher.LauncherIcons
+import com.andaxin.core.settings.AppearanceStyle
 import com.andaxin.core.settings.Appearance
 import com.andaxin.core.settings.DayNight
 import com.andaxin.core.settings.HeroStyle
@@ -107,6 +112,25 @@ fun ThemeScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         Text("主题", fontSize = Type.display, fontWeight = FontWeight.SemiBold, color = ink.strong)
 
         Spacer(Modifier.height(Gap.xl))
+        GroupTitle("界面风格")
+        Sheet {
+            Text(
+                "当前生效：${LocalAppearanceStyle.current.displayName()}",
+                fontSize = Type.meta,
+                color = ink.muted,
+            )
+            ChoiceRow(
+                options = listOf(
+                    "跟随系统" to com.andaxin.core.settings.AppearanceStyle.Auto,
+                    "小米 Miuix" to com.andaxin.core.settings.AppearanceStyle.Xiaomi,
+                    "ColorOS / realme" to com.andaxin.core.settings.AppearanceStyle.COUI,
+                    "液态玻璃" to com.andaxin.core.settings.AppearanceStyle.Glass,
+                ),
+                picked = draft.style,
+            ) { draft = draft.copy(style = it); commit() }
+        }
+
+        Spacer(Modifier.height(Gap.xl))
         GroupTitle("明暗")
         Sheet {
             ChoiceRow(
@@ -138,11 +162,12 @@ fun ThemeScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     ) {
                         row.forEach { (label, style, res) ->
                             val on = draft.hero == style
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .pressClick { draft = draft.copy(hero = style); commit() },
+                            val pickHero: () -> Unit = { draft = draft.copy(hero = style); commit() }
+                            SecondarySelectionSurface(
+                                onClick = pickHero,
+                                selected = on,
+                                modifier = Modifier.weight(1f),
+                                glassModifier = Modifier.weight(1f).pressClick(onClick = pickHero),
                             ) {
                                 Box(
                                     Modifier
@@ -219,12 +244,15 @@ fun ThemeScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 ) {
                     ACCENTS.forEach { (name, hex) ->
                         val on = hex == draft.accent
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        val pickAccent: () -> Unit = { draft = draft.copy(accent = hex); commit() }
+                        SecondarySelectionSurface(
+                            onClick = pickAccent,
+                            selected = on,
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            glassModifier = Modifier.weight(1f).heightIn(min = 48.dp)
                                 .clip(Radius.field)
                                 .safeGlassSurface(Radius.field, selected = on)
-                                .pressClick { draft = draft.copy(accent = hex); commit() }
+                                .pressClick(onClick = pickAccent)
                                 .padding(horizontal = Gap.xs, vertical = Gap.sm),
                         ) {
                             Box(
@@ -264,8 +292,7 @@ fun ThemeScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     )
                 }
                 Spacer(Modifier.width(Gap.md))
-                // ios 分支：开关用 Glasmio 那枚，和通知页同一个件
-                GlasmioSwitch(
+                SecondarySwitch(
                     checked = draft.hdr && draft.material != com.andaxin.core.settings.BarMaterial.Solid,
                     onCheckedChange = { draft = draft.copy(hdr = it); commit() },
                 )
@@ -317,10 +344,8 @@ private fun LauncherIconSection() {
                     Row(horizontalArrangement = Arrangement.spacedBy(Gap.lg)) {
                         row.forEach { ic ->
                             val on = now?.key == ic.key
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier.weight(1f).pressClick(shrink = false) {
-                                    if (on) return@pressClick
+                            val selectIcon: () -> Unit = selectIcon@{
+                                    if (on) return@selectIcon
                                     LauncherIcons.apply(ctx, ic).fold(
                                         onSuccess = {
                                             now = ic
@@ -329,7 +354,12 @@ private fun LauncherIconSection() {
                                         },
                                         onFailure = { why = "没换成：${it.message ?: it.javaClass.simpleName}" },
                                     )
-                                },
+                            }
+                            SecondarySelectionSurface(
+                                onClick = selectIcon,
+                                selected = on,
+                                modifier = Modifier.weight(1f),
+                                glassModifier = Modifier.weight(1f).pressClick(shrink = false, onClick = selectIcon),
                             ) {
                                 IconPreview(ic, on)
                                 Spacer(Modifier.height(Gap.xs))
@@ -412,18 +442,29 @@ private fun <T : Any> ChoiceRow(options: List<Pair<String, T>>, picked: T, onPic
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Gap.sm), verticalArrangement = Arrangement.spacedBy(Gap.sm)) {
         options.forEach { (label, value) ->
             val on = value == picked
-            Text(
-                text = label,
-                fontSize = Type.body,
-                fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
-                color = if (on) MaterialTheme.colorScheme.primary else ink.muted,
-                modifier = Modifier
-                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                    .clip(Radius.pill)
-                    .safeGlassSurface(Radius.pill, selected = on)
-                    .pressClick { onPick(value) }
-                    .padding(horizontal = Gap.lg, vertical = Gap.sm),
-            )
+            if (LocalAppearanceStyle.current == AppearanceStyle.Glass) {
+                Text(
+                    text = label,
+                    fontSize = Type.body,
+                    fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
+                    color = if (on) MaterialTheme.colorScheme.primary else ink.muted,
+                    modifier = Modifier
+                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                        .clip(Radius.pill)
+                        .safeGlassSurface(Radius.pill, selected = on)
+                        .pressClick { onPick(value) }
+                        .padding(horizontal = Gap.lg, vertical = Gap.sm),
+                )
+            } else {
+                AppearanceButton(onClick = { onPick(value) }, selected = on, compact = true) {
+                    Text(
+                        text = label,
+                        fontSize = Type.body,
+                        fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
+                        color = if (on) MaterialTheme.colorScheme.primary else ink.muted,
+                    )
+                }
+            }
         }
     }
 }

@@ -1,5 +1,10 @@
 package com.ljyh.mei.ui.screen.main.library.component
 
+import com.ljyh.mei.LocalMusicUiStyle
+import com.ljyh.mei.MusicUiStyle
+import com.ljyh.mei.ui.style.MusicNativeCard
+import com.ljyh.mei.ui.style.musicAccentColor
+
 import com.ljyh.mei.ui.component.item.trackPressViewport
 import io.github.neoruaa.glasmio.scaffold.glasmioHorizontalEdgeToEdge
 import io.github.neoruaa.glasmio.scaffold.glasmioHorizontalContentPadding
@@ -35,7 +40,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.CircularProgressIndicator
+import com.ljyh.mei.ui.style.MusicCircularProgressIndicator as CircularProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.material3.HorizontalDivider
@@ -89,10 +94,10 @@ import com.ljyh.mei.ui.component.globalProfileHeaderAction
 import io.github.neoruaa.glasmio.scaffold.GlasmioHeaderAction
 import com.ljyh.mei.ui.component.player.OverlayState
 import com.ljyh.mei.ui.component.player.PlayerViewModel
-import io.github.neoruaa.glasmio.ui.GlasmioSearchBar
-import io.github.neoruaa.glasmio.ui.GlasmioSegmentedControl
-import io.github.neoruaa.glasmio.ui.GlasmioGroupedList
-import io.github.neoruaa.glasmio.ui.GlasmioListRow
+import com.ljyh.mei.ui.coui.CouiSearchBar as GlasmioSearchBar
+import com.ljyh.mei.ui.coui.CouiSegmentedControl as GlasmioSegmentedControl
+import com.ljyh.mei.ui.coui.CouiGroupedList as GlasmioGroupedList
+import com.ljyh.mei.ui.coui.CouiListRow as GlasmioListRow
 import com.ljyh.mei.ui.navigation.MeiloXPinnedPage
 import com.ljyh.mei.ui.navigation.registerMeiloXNavigationViewport
 import io.github.neoruaa.glasmio.core.IosTypography
@@ -164,6 +169,27 @@ private fun GroupedLazyListRow(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    if (LocalMusicUiStyle.current != MusicUiStyle.Glass) {
+        val radius = when (LocalMusicUiStyle.current) {
+            MusicUiStyle.COUI -> io.github.suqi8.coui.kmp.basic.CardDefaults.CornerRadius
+            else -> top.yukonga.miuix.kmp.basic.CardDefaults.CornerRadius
+        }
+        val nativeShape = when {
+            itemCount == 1 -> ContinuousRoundedRectangle(radius)
+            index == 0 -> ContinuousRoundedRectangle(topStart = radius, topEnd = radius)
+            index == itemCount - 1 -> ContinuousRoundedRectangle(bottomStart = radius, bottomEnd = radius)
+            else -> RectangleShape
+        }
+        MusicNativeCard(
+            modifier = modifier.fillMaxWidth().clip(nativeShape),
+            cornerRadius = 0.dp,
+        ) {
+            CompositionLocalProvider(LocalGroupedListIconColor provides musicAccentColor) {
+                content()
+            }
+        }
+        return
+    }
     val colors = LocalGlassColors.current
     val background = colors.elevatedBackground.copy(
         alpha = LocalGroupedListBackgroundAlpha.current.coerceIn(0f, 1f),

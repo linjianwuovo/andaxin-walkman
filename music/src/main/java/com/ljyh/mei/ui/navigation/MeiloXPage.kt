@@ -1,20 +1,30 @@
 package com.ljyh.mei.ui.navigation
 
+import com.ljyh.mei.ui.coui.CouiNavigationScaffold as GlasmioNavigationScaffold
+
 import com.ljyh.mei.ui.component.item.trackPressViewport
+import android.graphics.RenderEffect as AndroidRenderEffect
+import android.graphics.Shader
+import android.os.Build
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.CircularProgressIndicator
+import com.ljyh.mei.ui.style.MusicCircularProgressIndicator as CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.ljyh.mei.ui.style.MusicText as Text
+import com.ljyh.mei.LocalMusicUiStyle
+import com.ljyh.mei.MusicUiStyle
+import com.ljyh.mei.ui.style.musicContentColor
+import com.ljyh.mei.ui.style.musicSecondaryColor
+import com.ljyh.mei.ui.style.MusicTypography
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -28,7 +38,7 @@ import io.github.neoruaa.glasmio.glass.*
 import io.github.neoruaa.glasmio.icons.SfIcon
 import io.github.neoruaa.glasmio.icons.SfSymbol
 import io.github.neoruaa.glasmio.scaffold.*
-import io.github.neoruaa.glasmio.ui.GlasmioIconButton
+import com.ljyh.mei.ui.coui.CouiIconButton as GlasmioIconButton
 import com.ljyh.mei.ui.screen.playlist.component.LocalPlaylistLocateHost
 import com.ljyh.mei.ui.screen.playlist.component.LocalPlaylistLocateOwner
 
@@ -52,6 +62,7 @@ internal class MeiloXPageHeaders {
 }
 
 internal val LocalMeiloXSearchTopPadding = compositionLocalOf { 0.dp }
+internal val LocalMeiloXPageTitleEnabled = staticCompositionLocalOf { true }
 private val LocalMeiloXPageHeader = staticCompositionLocalOf<MeiloXPageHeader?> { null }
 
 /** Detach full-screen dialog pages from the underlying route's navigation header and sidebar state. */
@@ -130,7 +141,8 @@ internal fun MeiloXPageEntry(
     ) {
         Box(Modifier.fillMaxSize().testTag("MeiloXPage:${key.route}")) {
             content()
-            if (!rememberDeviceInfo().isLandscape || LocalGlasmioSidebarExpanded.current) {
+            if (LocalMeiloXPageTitleEnabled.current &&
+                (!rememberDeviceInfo().isLandscape || LocalGlasmioSidebarExpanded.current)) {
                 GlasmioPageTitle(key.route, Modifier.testTag("MeiloXPageTitle:${key.route}"))
             }
         }
@@ -185,8 +197,10 @@ fun MeiloXPinnedPage(
     actionsSeparationProgress: Float? = null,
     actionSearch: GlasmioHeaderSearchState? = null,
     collapseProgress: Float = 1f,
+    collapseProgressProvider: (() -> Float)? = null,
     backgroundColor: Color? = null,
     topBarBlurProgress: Float = 0f,
+    topBarBlurProgressProvider: (() -> Float)? = null,
     backgroundBrush: Brush? = null,
     background: (@Composable BoxScope.() -> Unit)? = null,
     content: @Composable BoxScope.(PaddingValues) -> Unit,
@@ -195,8 +209,16 @@ fun MeiloXPinnedPage(
     val colors = LocalGlassColors.current
     val currentCollapse = rememberUpdatedState(collapseProgress)
     val currentEdge = rememberUpdatedState(topBarBlurProgress)
+    val currentCollapseProvider = rememberUpdatedState(collapseProgressProvider)
+    val currentEdgeProvider = rememberUpdatedState(topBarBlurProgressProvider)
+    val resolvedCollapseProvider = remember {
+        { currentCollapseProvider.value?.invoke() ?: currentCollapse.value }
+    }
+    val resolvedEdgeProvider = remember {
+        { currentEdgeProvider.value?.invoke() ?: currentEdge.value }
+    }
     val scrollState = remember {
-        GlasmioHeaderScrollState({ currentCollapse.value }, { currentEdge.value })
+        GlasmioHeaderScrollState(resolvedCollapseProvider, resolvedEdgeProvider)
     }
     val leading = onNavigateBack?.let { navigateBack ->
         listOf(GlasmioHeaderGroup("navigation", listOf(meiloxHeaderAction(
@@ -206,7 +228,7 @@ fun MeiloXPinnedPage(
         ) { SfIcon(SfSymbol.ChevronBack, null, mirrored = true) })))
     }.orEmpty()
     val isLandscape = rememberDeviceInfo().isLandscape
-    val hidesHeading = header != null && isLandscape && !LocalGlasmioSidebarExpanded.current
+    val hidesHeading = header != null && isLandscape && !LocalGlasmioSidebarExpanded.current && !com.ljyh.mei.ui.coui.isCoui
     val trailingActions = actions()
     val locatorHost = LocalPlaylistLocateHost.current
     val locatorRegistration = locatorHost?.registrationFor(LocalPlaylistLocateOwner.current)
@@ -246,7 +268,7 @@ fun MeiloXPinnedPage(
             header.spec = spec
         }
     }
-    if (header == null && actionSearch == null) {
+    if (header == null && actionSearch == null && LocalMusicUiStyle.current == MusicUiStyle.Glass) {
         // Standalone previews and isolated component tests keep a local toolbar.
         GlasmioPinnedPage(
             title = if (hidesHeading) "" else title, subtitle = subtitle.takeUnless { hidesHeading }, bottomPadding = bottomPadding, modifier = modifier,
@@ -263,8 +285,10 @@ fun MeiloXPinnedPage(
                 }
             },
             actionsStyle = actionsStyle, actionsSeparationProgress = actionsSeparationProgress,
-            collapseProgress = collapseProgress, backgroundColor = backgroundColor,
-            topBarBlurProgress = topBarBlurProgress, backgroundBrush = backgroundBrush,
+            collapseProgress = collapseProgress, collapseProgressProvider = resolvedCollapseProvider,
+            backgroundColor = backgroundColor,
+            topBarBlurProgress = topBarBlurProgress, topBarBlurProgressProvider = resolvedEdgeProvider,
+            backgroundBrush = backgroundBrush,
             background = background, content = { padding ->
                 val extra = LocalMeiloXSearchTopPadding.current
                 content(PaddingValues(start = padding.calculateStartPadding(LocalLayoutDirection.current),
@@ -288,10 +312,16 @@ fun MeiloXPinnedPage(
     }
     val body: @Composable () -> Unit = {
         GlasmioPageBody(
-            contentPadding = contentPadding, modifier = modifier,
-            backgroundColor = backgroundColor ?: colors.groupedBackground,
+            contentPadding = contentPadding,
+            topBarBlurProgress = resolvedEdgeProvider,
+            modifier = modifier,
+            backgroundColor = backgroundColor ?: when (LocalMusicUiStyle.current) {
+                MusicUiStyle.Miuix -> top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.background
+                MusicUiStyle.COUI -> io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.background
+                MusicUiStyle.Glass -> colors.groupedBackground
+            },
             backgroundBrush = backgroundBrush, background = background,
-            topBarBlurProgress = topBarBlurProgress, content = content,
+            content = content,
         )
     }
     if (header == null) {
@@ -314,7 +344,8 @@ fun MeiloXPinnedPage(
 fun MeiloXLoadingPage(title: String, onNavigateBack: (() -> Unit)? = null) {
     MeiloXPinnedPage(title = title, onNavigateBack = onNavigateBack) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(color = LocalGlassColors.current.accent)
+            CircularProgressIndicator(color = if (LocalMusicUiStyle.current == MusicUiStyle.Glass)
+                LocalGlassColors.current.accent else Color.Unspecified)
         }
     }
 }
@@ -348,16 +379,20 @@ fun MeiloXPinnedListPage(
     content: LazyListScope.() -> Unit,
 ) {
     registerMeiloXNavigationViewport(listState)
-    val animatedCollapse = rememberGlasmioHeaderCollapse(listState,
+    val animatedCollapseState = rememberGlasmioHeaderCollapseState(listState,
         collapseEnterBreakpoint, collapseExitBreakpoint, collapseAnimationSpec)
+    val scrollEdgeState = rememberGlasmioHeaderScrollEdgeState(listState, collapseEnterBreakpoint)
     val showTitle = showsLargeTitle && (!rememberDeviceInfo().isLandscape || LocalGlasmioSidebarExpanded.current)
-    val collapse = if (showTitle) animatedCollapse else 1f
+    val collapseProvider = remember(showTitle, animatedCollapseState) {
+        if (showTitle) ({ animatedCollapseState.value }) else ({ 1f })
+    }
+    val edgeProvider = remember(scrollEdgeState) { { scrollEdgeState.value } }
     MeiloXPinnedPage(
         title = title, subtitle = subtitle, bottomPadding = bottomPadding, modifier = modifier,
         onNavigateBack = onNavigateBack, navigateBackContentDescription = navigateBackContentDescription,
         actions = actions, actionsStyle = actionsStyle, actionsSeparationProgress = actionsSeparationProgress,
         actionSearch = actionSearch,
-        collapseProgress = collapse, topBarBlurProgress = rememberGlasmioHeaderScrollEdge(listState, collapseEnterBreakpoint),
+        collapseProgressProvider = collapseProvider, topBarBlurProgressProvider = edgeProvider,
         backgroundColor = backgroundColor, backgroundBrush = backgroundBrush,
     ) { padding ->
         val listPadding = remember(padding, horizontalContentPadding, bottomPaddingValues, topContentPaddingAdjustment) {
@@ -382,18 +417,32 @@ fun MeiloXPinnedListPage(
                     verticalArrangement = verticalArrangement,
                 ) {
                     if (showTitle) item(key = "ios-large-title:$title") {
+                        val glassTitle = LocalMusicUiStyle.current == MusicUiStyle.Glass
                         Column(Modifier.fillMaxWidth().graphicsLayer {
+                            val collapse = animatedCollapseState.value.coerceIn(0f, 1f)
                             alpha = 1f - collapse
                             scaleX = 1f - .04f * collapse
                             scaleY = scaleX
                             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, .5f)
-                        }.blur(6.dp * collapse).offset(y = (-10).dp)
+                            if (glassTitle && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                val blurPx = 6.dp.toPx() * collapse
+                                clip = blurPx >= 0.5f
+                                renderEffect = if (blurPx >= 0.5f) {
+                                    AndroidRenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP)
+                                        .asComposeRenderEffect()
+                                } else null
+                            }
+                        }.offset(y = (-10).dp)
                             .padding(horizontal = largeTitleHorizontalPadding, vertical = 6.dp),
                         ) {
-                            Text(title, style = IosTypography.largeTitle, fontWeight = FontWeight.Bold,
-                                color = LocalGlassColors.current.content)
-                            subtitle?.let { Text(it, style = IosTypography.subheadline,
-                                color = LocalGlassColors.current.secondaryContent, modifier = Modifier.padding(top = 3.dp)) }
+                            Text(title, style = when (LocalMusicUiStyle.current) {
+                                    MusicUiStyle.Miuix -> top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.title1
+                                    MusicUiStyle.COUI -> io.github.suqi8.coui.kmp.theme.COUITheme.textStyles.headlineL
+                                    MusicUiStyle.Glass -> IosTypography.largeTitle
+                                }, fontWeight = FontWeight.Bold,
+                                color = if (glassTitle) LocalGlassColors.current.content else musicContentColor)
+                            subtitle?.let { Text(it, style = if (glassTitle) IosTypography.subheadline else MusicTypography.body,
+                                color = if (glassTitle) LocalGlassColors.current.secondaryContent else musicSecondaryColor, modifier = Modifier.padding(top = 3.dp)) }
                         }
                     }
                     content()

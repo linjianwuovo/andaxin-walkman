@@ -468,13 +468,14 @@ internal fun GlasmioMenuSeparator(
     height: Dp = 12.dp,
     horizontalInset: Dp = 16.dp,
 ) {
-    val color = LocalGlassColors.current.content.copy(alpha = 0.16f)
+    val presentation = io.github.neoruaa.glasmio.glass.LocalGlasmioMenuPresentation.current
+    val color = presentation?.separatorColor ?: LocalGlassColors.current.content.copy(alpha = 0.16f)
     Box(modifier.fillMaxWidth().height(height), contentAlignment = Alignment.Center) {
         HorizontalDivider(
-            Modifier.padding(horizontal = horizontalInset).graphicsLayer {
+            Modifier.padding(horizontal = horizontalInset).then(if (presentation == null) Modifier.graphicsLayer {
                 blendMode = BlendMode.Luminosity
                 compositingStrategy = CompositingStrategy.Offscreen
-            },
+            } else Modifier),
             thickness = 0.5.dp,
             color = color,
         )

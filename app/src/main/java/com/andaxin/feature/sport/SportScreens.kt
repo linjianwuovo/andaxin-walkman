@@ -35,6 +35,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -44,6 +46,10 @@ import com.andaxin.shell.LoadWhy
 import com.andaxin.shell.pressClick
 import com.andaxin.shell.rememberArmConfirm
 import com.andaxin.app.LocalAppGraph
+import com.andaxin.core.design.AppearanceButton
+import com.andaxin.core.design.SecondaryActionButton
+import com.andaxin.core.design.LocalAppearanceStyle
+import com.andaxin.core.settings.AppearanceStyle
 import com.andaxin.core.design.Gap
 import com.andaxin.core.design.GlassBackButton
 import com.andaxin.core.design.GlassBackInset
@@ -148,11 +154,11 @@ fun SportStartScreen(open: (String) -> Unit, onBack: () -> Unit) {
         planWhy?.let {
             Spacer(Modifier.height(Gap.md))
             LoadWhy(it, wide = false)
-            Text(
-                "重试",
-                fontSize = Type.meta,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.pressClick(shrink = false) { tryNo++ }.padding(vertical = Gap.xs),
+            SportInlineAction(
+                text = "重试",
+                color = sportActionAccent(),
+                verticalPadding = Gap.xs,
+                onClick = { tryNo++ },
             )
         }
 
@@ -524,13 +530,11 @@ fun SportRunScreen(onBack: () -> Unit) {
                         }
                     }
                     Spacer(Modifier.height(Gap.sm))
-                    Text(
-                        "不提交，直接返回",
-                        fontSize = Type.meta,
+                    SportInlineAction(
+                        text = "不提交，直接返回",
                         color = ink.muted,
-                        modifier = Modifier
-                            .pressClick(shrink = false) { onBack() }
-                            .padding(vertical = Gap.sm),
+                        verticalPadding = Gap.sm,
+                        onClick = onBack,
                     )
                 }
             }
@@ -614,13 +618,11 @@ fun SportRunScreen(onBack: () -> Unit) {
             }
         }
         Spacer(Modifier.height(Gap.md))
-        Text(
-            "取消这一场",
-            fontSize = Type.meta,
+        SportInlineAction(
+            text = "取消这一场",
             color = ink.muted,
-            modifier = Modifier
-                .pressClick(shrink = false) { confirmLeave = true }
-                .padding(vertical = Gap.xs),
+            verticalPadding = Gap.xs,
+            onClick = { confirmLeave = true },
         )
         Spacer(Modifier.height(Gap.md))
         Text(
@@ -843,6 +845,19 @@ private fun Stat(label: String, value: String) {
 
 @Composable
 private fun BigButton(text: String, onClick: () -> Unit) {
+    if (LocalAppearanceStyle.current != AppearanceStyle.Glass) {
+        val primary = sportActionAccent()
+        SecondaryActionButton(
+            onClick = onClick,
+            navigationSurfaceColor = primary,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+        ) {
+            Text(text, fontSize = Type.title, fontWeight = FontWeight.Medium,
+                color = if (primary.luminance() > 0.179f) Color.Black else Color.White,
+                textAlign = TextAlign.Center)
+        }
+        return
+    }
     Box(
         Modifier
             .fillMaxWidth()
@@ -860,6 +875,16 @@ private fun BigButton(text: String, onClick: () -> Unit) {
 
 @Composable
 internal fun androidx.compose.foundation.layout.RowScope.HalfButton(text: String, onClick: () -> Unit) {
+    if (LocalAppearanceStyle.current != AppearanceStyle.Glass) {
+        AppearanceButton(
+            onClick = onClick,
+            compact = true,
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+        ) {
+            Text(text, fontSize = Type.body, textAlign = TextAlign.Center)
+        }
+        return
+    }
     Box(
         Modifier
             .weight(1f)
@@ -872,6 +897,36 @@ internal fun androidx.compose.foundation.layout.RowScope.HalfButton(text: String
     ) {
         Text(text, fontSize = Type.body, color = LocalInk.current.body, textAlign = TextAlign.Center)
     }
+}
+
+@Composable
+private fun SportInlineAction(
+    text: String,
+    color: androidx.compose.ui.graphics.Color,
+    verticalPadding: androidx.compose.ui.unit.Dp,
+    onClick: () -> Unit,
+) {
+    if (LocalAppearanceStyle.current == AppearanceStyle.Glass) {
+        Text(
+            text = text,
+            fontSize = Type.meta,
+            color = color,
+            modifier = Modifier.pressClick(shrink = false, onClick = onClick)
+                .padding(vertical = verticalPadding),
+        )
+    } else {
+        AppearanceButton(onClick = onClick, compact = true) {
+            Text(text, fontSize = Type.meta, color = color, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+@Composable
+private fun sportActionAccent(): androidx.compose.ui.graphics.Color = when (LocalAppearanceStyle.current) {
+    AppearanceStyle.Xiaomi -> top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.primary
+    AppearanceStyle.COUI -> io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.primary
+    AppearanceStyle.Glass -> MaterialTheme.colorScheme.primary
+    AppearanceStyle.Auto -> error("Appearance style must be resolved at the app boundary")
 }
 
 @Composable

@@ -23,6 +23,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +58,11 @@ fun GlasmioModalOverlay(
     Box(modifier.fillMaxSize().background(Color(0x3B29293A)), contentAlignment = Alignment.Center, content = content)
 }
 
+/** Optional paint renderer; the sheet retains its existing state and geometry. */
+val LocalGlasmioSheetSurfaceRenderer = staticCompositionLocalOf<
+    (@Composable (Modifier, Shape, @Composable BoxScope.() -> Unit) -> Unit)?
+> { null }
+
 /** Figma large-sheet surface 10525:1640 in 10525:1632; inner rows remain ordinary content. */
 @Composable
 fun GlasmioSheetSurface(
@@ -67,13 +74,51 @@ fun GlasmioSheetSurface(
     interactive: Boolean = true,
     glassFraction: Float = 1f,
     content: @Composable BoxScope.() -> Unit,
+) = GlasmioSheetSurface(
+    modifier = modifier,
+    backdrop = backdrop,
+    shapeProvider = { shape },
+    interactiveHighlight = interactiveHighlight,
+    applyDragScale = applyDragScale,
+    interactive = interactive,
+    glassFraction = glassFraction,
+    glassFractionProvider = null,
+    content = content,
+)
+
+@Composable
+internal fun GlasmioSheetSurface(
+    modifier: Modifier = Modifier,
+    backdrop: Backdrop = LocalBlurBackdrop.current,
+    shapeProvider: () -> Shape,
+    interactiveHighlight: InteractiveHighlight? = null,
+    applyDragScale: Boolean = true,
+    interactive: Boolean = true,
+    glassFraction: Float = 1f,
+    glassFractionProvider: (() -> Float)? = null,
+    content: @Composable BoxScope.() -> Unit,
 ) {
+    val renderer = LocalGlasmioSheetSurfaceRenderer.current
+    if (renderer != null) {
+        val currentShape = rememberUpdatedState(shapeProvider)
+        val renderedShape = remember {
+            object : Shape {
+                override fun createOutline(size: androidx.compose.ui.geometry.Size,
+                    layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+                    density: androidx.compose.ui.unit.Density): androidx.compose.ui.graphics.Outline =
+                    currentShape.value().createOutline(size, layoutDirection, density)
+            }
+        }
+        renderer(modifier.fillMaxWidth(), renderedShape, content)
+        return
+    }
+    val resolvedGlassFraction = glassFractionProvider?.invoke() ?: glassFraction
     val materialContext = rememberGlassMaterialContext(inheritLuminance = false)
     val colors = materialContext.colors
     val appearance = LocalGlassAppearance.current
     val inheritedMaterial = LocalIosSheetMaterialContext.current
         ?: IosSheetMaterialContext(
-            colors.isDark, if (glassFraction >= 0.5f) 1f else 0f,
+            colors.isDark, if (resolvedGlassFraction >= 0.5f) 1f else 0f,
             LocalGlasmioSheetGroupedListStyle.current,
         )
     val resolvedMaterial = if (materialContext.adaptive) inheritedMaterial.copy(isDark = materialContext.isDark) else inheritedMaterial
@@ -82,7 +127,7 @@ fun GlasmioSheetSurface(
     val secondaryContent = if (colors.secondaryContent == semanticDefaults.secondaryContent)
         contentMaterial.secondaryLabelColor else colors.secondaryContent
     val materialBackdrop = rememberLayerBackdrop()
-    val glass = glassFraction.coerceIn(0f, 1f)
+    val glass = resolvedGlassFraction.coerceIn(0f, 1f)
     val systemBackground = if (materialContext.isDark) Color(0xFF1C1C1E) else Color.White
     val innerShadows = rememberNavigationInnerShadows(true)
     val animationScope = rememberCoroutineScope()
@@ -115,7 +160,7 @@ fun GlasmioSheetSurface(
             .fillMaxWidth()
                 .navigationGlassBackground(
                     backdrop = backdropRenderer,
-                    shape = { shape },
+                    shape = shapeProvider,
                     containerColor = if (appearance.reduceTransparency) systemBackground else colors.container,
                     navigationMaterial = true,
                     innerShadows = innerShadows,
@@ -128,11 +173,9 @@ fun GlasmioSheetSurface(
                     highlightAlphaMultiplier = glass,
                     innerShadowAlpha = glass,
                     materialPaintAlpha = glass,
-                    backgroundOverlay = {
-                        if (appearance.usesBackdrop && glass < 1f) {
-                            drawRect(systemBackground.copy(alpha = 1f - glass))
-                        }
-                    },
+                    overlayColor = if (appearance.usesBackdrop && glass < 1f) {
+                        systemBackground.copy(alpha = 1f - glass)
+                    } else Color.Transparent,
                     layerBlock = sheetLayerBlock,
                 )
                 .then(if (interactive) activeInteractiveHighlight.modifier else Modifier)

@@ -1,5 +1,7 @@
 package com.ljyh.mei.ui.component.sheet
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
@@ -9,6 +11,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
+import com.ljyh.mei.LocalMusicUiStyle
+import com.ljyh.mei.MusicUiStyle
+import com.ljyh.mei.ui.style.*
+import io.github.neoruaa.glasmio.ui.LocalGlasmioSheetSurfaceRenderer
 import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
 import io.github.neoruaa.glasmio.glass.LocalBlurBackdrop
@@ -39,7 +46,32 @@ fun MeiloXBottomSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val presenterBackdrop = LocalMeiloXSheetPresenterBackdrop.current ?: LocalBlurBackdrop.current
-    CompositionLocalProvider(LocalMeiloXSheetPresenterBackdrop provides presenterBackdrop) {
+    val style = LocalMusicUiStyle.current
+    val originalColors = LocalGlassColors.current
+    val surfaceColor = musicSurfaceColor
+    val foreground = musicContentColor
+    val sheetColors = if (style == MusicUiStyle.Glass) originalColors else originalColors.copy(
+        groupedBackground = surfaceColor, elevatedBackground = surfaceColor,
+        content = foreground, secondaryContent = musicSecondaryColor, tertiaryContent = musicSecondaryColor,
+        accent = musicAccentColor, separator = musicSeparatorColor,
+    )
+    val renderer: (@Composable (Modifier, Shape, @Composable BoxScope.() -> Unit) -> Unit)? =
+        if (style == MusicUiStyle.Glass) null else { surfaceModifier, surfaceShape, surfaceContent ->
+            when (style) {
+                MusicUiStyle.Miuix -> top.yukonga.miuix.kmp.basic.Surface(
+                    modifier = surfaceModifier, shape = surfaceShape, color = surfaceColor, contentColor = foreground,
+                ) { MusicNativeContentColor(foreground) { Box(content = surfaceContent) } }
+                MusicUiStyle.COUI -> io.github.suqi8.coui.kmp.basic.Surface(
+                    modifier = surfaceModifier, shape = surfaceShape, color = surfaceColor, contentColor = foreground,
+                ) { MusicNativeContentColor(foreground) { Box(content = surfaceContent) } }
+                MusicUiStyle.Glass -> error("Glass uses its original sheet renderer")
+            }
+        }
+    CompositionLocalProvider(
+        LocalMeiloXSheetPresenterBackdrop provides presenterBackdrop,
+        LocalGlassColors provides sheetColors,
+        LocalGlasmioSheetSurfaceRenderer provides renderer,
+    ) {
         GlasmioBottomSheet(
             onDismissRequest = onDismissRequest,
             modifier = modifier,
@@ -52,7 +84,9 @@ fun MeiloXBottomSheet(
             dismissOnClickOutside = dismissOnClickOutside,
             dismissOnBackPress = dismissOnBackPress,
             title = title,
-            topBar = topBar?.let { toolbar ->
+            topBar = (topBar ?: if (style != MusicUiStyle.Glass) ({
+                com.ljyh.mei.ui.coui.CouiSheetTopToolbar(title)
+            }) else null)?.let { toolbar ->
                 {
                     val menuBackdrop = rememberSheetControlBackdrop()
                     // The toolbar keeps Glasmio's body capture. Only its popup menus use this source.

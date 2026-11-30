@@ -11,3 +11,15 @@ plugins {
     alias(libs.plugins.hilt) apply false
     alias(libs.plugins.ksp) apply false
 }
+
+subprojects {
+    apply(plugin = "com.andaxin.material-color-isolation")
+}
+
+subprojects {
+    tasks.matching {
+        it.name in setOf("testStableDebugUnitTest", "compileStableReleaseKotlin", "compileDebugKotlin")
+    }.configureEach {
+        mustRunAfter(":app:verifyMaterialColorIsolation", ":music:verifyMaterialColorIsolation")
+    }
+}

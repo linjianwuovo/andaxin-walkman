@@ -18,6 +18,7 @@ import com.ljyh.mei.utils.setClipboard
 import io.github.neoruaa.glasmio.glass.GlasmioMenuAnchorState
 import io.github.neoruaa.glasmio.glass.LocalBlurBackdrop
 import io.github.neoruaa.glasmio.ui.*
+import com.ljyh.mei.ui.coui.CouiAlertDialog as GlasmioAlertDialog
 
 internal fun sourceContentSupported(ref: ContentRef, providers: List<MusicProvider>): Boolean {
     val provider = providers.firstOrNull { it.id == ref.providerId && it.status == SourceStatus.READY } ?: return false

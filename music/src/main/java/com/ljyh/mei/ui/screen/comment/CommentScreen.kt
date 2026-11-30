@@ -1,5 +1,20 @@
 package com.ljyh.mei.ui.screen.comment
 
+import com.ljyh.mei.LocalMusicUiStyle
+import com.ljyh.mei.MusicUiStyle
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.dismiss
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.role
+import com.ljyh.mei.ui.coui.CouiIconButton
+import com.ljyh.mei.ui.style.MusicNativeCard
+import com.ljyh.mei.ui.style.MusicTypography
+import com.ljyh.mei.ui.style.musicContentColor
+import io.github.neoruaa.glasmio.glass.render.Backdrop
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,7 +36,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.CircularProgressIndicator
+import com.ljyh.mei.ui.style.MusicCircularProgressIndicator as CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -61,7 +76,7 @@ import com.kyant.shapes.Capsule
 import com.kyant.capsule.ContinuousRoundedRectangle
 import com.ljyh.mei.R
 import com.ljyh.mei.data.network.Resource
-import io.github.neoruaa.glasmio.ui.GlasmioButton
+import com.ljyh.mei.ui.coui.CouiButton as GlasmioButton
 import io.github.neoruaa.glasmio.ui.GlasmioButtonSize
 import io.github.neoruaa.glasmio.glass.GlassEmphasis
 import io.github.neoruaa.glasmio.glass.GlassSurface
@@ -218,7 +233,7 @@ fun CommentScreen(songId: String, viewModel: CommentViewModel = hiltViewModel())
                 verticalAlignment = Alignment.Bottom,
             ) {
                 if (signedInUserId == null) {
-                    GlassSurface(
+                    CommentInputSurface(
                         modifier = Modifier.weight(1f),
                         shape = Capsule(),
                         style = GlassSurfaceStyle.Navigation,
@@ -240,7 +255,7 @@ fun CommentScreen(songId: String, viewModel: CommentViewModel = hiltViewModel())
                         Text(stringResource(R.string.comment_sign_in))
                     }
                 } else {
-                    GlassSurface(
+                    CommentInputSurface(
                         modifier = Modifier.weight(1f),
                         shape = ContinuousRoundedRectangle(24.dp),
                         style = GlassSurfaceStyle.Navigation,
@@ -260,11 +275,22 @@ fun CommentScreen(songId: String, viewModel: CommentViewModel = hiltViewModel())
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
-                                    Box(
-                                        Modifier.size(44.dp).clickable(enabled = !composer.isSending, role = Role.Button, onClick = viewModel::cancelReply),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        SfIcon(SfSymbol.Close, stringResource(R.string.comment_cancel_reply), size = 16.dp, tint = LocalGlassColors.current.secondaryContent)
+                                    if (LocalMusicUiStyle.current != MusicUiStyle.Glass) {
+                                        CouiIconButton(
+                                            onClick = viewModel::cancelReply,
+                                            modifier = Modifier.size(44.dp).semantics { role = Role.Button },
+                                            size = 44.dp,
+                                            enabled = !composer.isSending,
+                                        ) {
+                                            SfIcon(SfSymbol.Close, stringResource(R.string.comment_cancel_reply), size = 16.dp, tint = LocalGlassColors.current.secondaryContent)
+                                        }
+                                    } else {
+                                        Box(
+                                            Modifier.size(44.dp).clickable(enabled = !composer.isSending, role = Role.Button, onClick = viewModel::cancelReply),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            SfIcon(SfSymbol.Close, stringResource(R.string.comment_cancel_reply), size = 16.dp, tint = LocalGlassColors.current.secondaryContent)
+                                        }
                                     }
                                 }
                             }
@@ -303,6 +329,56 @@ fun CommentScreen(songId: String, viewModel: CommentViewModel = hiltViewModel())
                 Text(stringResource(R.string.comment_send_failed, message), color = MaterialTheme.colorScheme.error, style = IosTypography.caption, modifier = Modifier.padding(horizontal = 16.dp))
             }
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).glasmioAdaptiveContent().padding(bottom = bottomPadding + composerHeight + 16.dp))
+        if (LocalMusicUiStyle.current == MusicUiStyle.Glass) {
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).glasmioAdaptiveContent().padding(bottom = bottomPadding + composerHeight + 16.dp))
+        } else {
+            SnackbarHost(
+                hostState = snackbar,
+                modifier = Modifier.align(Alignment.BottomCenter).glasmioAdaptiveContent().padding(bottom = bottomPadding + composerHeight + 16.dp),
+                snackbar = { data ->
+                    MusicNativeCard(
+                        modifier = Modifier.padding(12.dp).semantics {
+                            liveRegion = LiveRegionMode.Polite
+                            paneTitle = data.visuals.message
+                            dismiss { data.dismiss(); true }
+                        },
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(data.visuals.message, modifier = Modifier.weight(1f),
+                                style = MusicTypography.body, color = musicContentColor)
+                            data.visuals.actionLabel?.let { label ->
+                                GlasmioButton(onClick = data::performAction) { Text(label) }
+                            }
+                            if (data.visuals.withDismissAction) {
+                                CouiIconButton(onClick = data::dismiss) {
+                                    SfIcon(SfSymbol.Close, stringResource(R.string.cancel))
+                                }
+                            }
+                        }
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun CommentInputSurface(
+    modifier: Modifier,
+    shape: Shape,
+    style: GlassSurfaceStyle,
+    backdrop: Backdrop,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    if (LocalMusicUiStyle.current == MusicUiStyle.Glass) {
+        GlassSurface(modifier = modifier, shape = shape, style = style, backdrop = backdrop, content = content)
+    } else {
+        MusicNativeCard(modifier = modifier) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center, content = content)
+        }
     }
 }

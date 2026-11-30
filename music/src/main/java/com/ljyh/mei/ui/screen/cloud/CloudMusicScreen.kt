@@ -1,5 +1,10 @@
 package com.ljyh.mei.ui.screen.cloud
 
+import androidx.compose.foundation.layout.BoxScope
+import com.ljyh.mei.LocalMusicUiStyle
+import com.ljyh.mei.MusicUiStyle
+import com.ljyh.mei.ui.style.MusicNativeCard
+
 import com.ljyh.mei.ui.navigation.meiloxHeaderAction
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
@@ -14,7 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.CircularProgressIndicator
+import com.ljyh.mei.ui.style.MusicCircularProgressIndicator as CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,10 +48,10 @@ import com.ljyh.mei.source.shared.SharedOnlineRepository
 import com.ljyh.mei.source.shared.SharedOnlineSession
 import com.ljyh.mei.playback.queue.ListQueue
 import com.ljyh.mei.ui.component.globalProfileHeaderAction
-import io.github.neoruaa.glasmio.ui.GlasmioButton
+import com.ljyh.mei.ui.coui.CouiButton as GlasmioButton
 import io.github.neoruaa.glasmio.ui.GlasmioCard
 import io.github.neoruaa.glasmio.glass.GlassEmphasis
-import io.github.neoruaa.glasmio.ui.GlasmioListRow
+import com.ljyh.mei.ui.coui.CouiListRow as GlasmioListRow
 import com.ljyh.mei.ui.navigation.MeiloXPinnedListPage
 import io.github.neoruaa.glasmio.icons.SfIcon
 import io.github.neoruaa.glasmio.icons.SfSymbol
@@ -287,7 +292,7 @@ fun CloudMusicScreen(
         val hasErrorContent = state.error != null
         if (state.isUploading) {
             item {
-                GlasmioCard(
+                CloudUploadCard(
                     Modifier.fillMaxWidth().padding(
                         top = 10.dp,
                         bottom = if (hasLoadingContent || hasErrorContent || songs.isNotEmpty()) 10.dp else 0.dp,
@@ -408,6 +413,20 @@ internal fun CloudMusicUiState.withCloudPage(incoming: CloudMusicPage): CloudMus
 }
 
 private fun CloudSong.asMediaMetadata() = track.toMediaMetadata()
+
+@Composable
+private fun CloudUploadCard(
+    modifier: Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    if (LocalMusicUiStyle.current == MusicUiStyle.Glass) {
+        GlasmioCard(modifier = modifier, content = content)
+    } else {
+        MusicNativeCard(modifier = modifier) {
+            Box(modifier = Modifier.fillMaxWidth(), content = content)
+        }
+    }
+}
 
 private fun formatBytes(value: Long): String = when {
     value >= 1_073_741_824 -> "%.1f GB".format(value / 1_073_741_824.0)

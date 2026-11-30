@@ -22,6 +22,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import com.andaxin.core.design.AppearanceContentRow
+import com.andaxin.core.design.LocalAppearanceStyle
+import com.andaxin.core.settings.AppearanceStyle
+import com.andaxin.core.design.appearancePageBackground
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -97,6 +101,7 @@ private val ENTRIES = listOf(
     Entry("公开课", "目录与进度", "opencourse", R.drawable.ic_entry_opencourse, R.drawable.ic_entry_opencourse_accent),
     Entry("班级群", "班内名单", "group", R.drawable.ic_entry_group, R.drawable.ic_entry_group_accent),
     Entry("考试成绩", "列表与明细", "exam", R.drawable.ic_entry_exam, R.drawable.ic_entry_exam_accent),
+    Entry("第二课堂", "学分与申报记录", "dekt", R.drawable.ic_entry_credit, R.drawable.ic_entry_credit_accent),
     Entry("素质学分", "五育分类", "credit", R.drawable.ic_entry_credit, R.drawable.ic_entry_credit_accent),
     Entry("劳动教育", "工时认定", "labor", R.drawable.ic_entry_labor, R.drawable.ic_entry_labor_accent),
     Entry("离返校", "记录与登记", "holiday", R.drawable.ic_entry_holiday, R.drawable.ic_entry_holiday_accent),
@@ -140,16 +145,18 @@ fun MeScreen(open: (String) -> Unit = {}, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxSize()
+            .appearancePageBackground()
             .verticalScroll(scroll)
             .padding(horizontal = Gap.screen),
     ) {
         Spacer(Modifier.height(Gap.md))
         // 头像这一整行点进「个人信息」：资料、换头像、退出登录都在那一屏（他 10-21 09:3x）
+        AppearanceContentRow(onClick = if (session.loggedIn) ({ open("profile") }) else null) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (session.loggedIn) Modifier.pressClick(shrink = false) { open("profile") } else Modifier)
+                .then(if (session.loggedIn && LocalAppearanceStyle.current == AppearanceStyle.Glass) Modifier.pressClick(shrink = false) { open("profile") } else Modifier)
                 .padding(vertical = Gap.xs),
         ) {
             val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -208,6 +215,7 @@ fun MeScreen(open: (String) -> Unit = {}, modifier: Modifier = Modifier) {
             }
         }
 
+        }
         if (!session.loggedIn) {
             Spacer(Modifier.height(Gap.md))
             RowLine("去登录", sub = "回到登录那一屏", onClick = {
@@ -225,7 +233,7 @@ fun MeScreen(open: (String) -> Unit = {}, modifier: Modifier = Modifier) {
 private fun EntryGrid(entries: List<Entry>, open: (String) -> Unit) {
     val groups = listOf(
         "常用服务" to setOf("affair", "dorm", "card", "repair", "sport", "sport/records", "music"),
-        "学习成长" to setOf("aiclass", "opencourse", "group", "exam", "credit", "labor", "holiday"),
+        "学习与学分" to setOf("aiclass", "opencourse", "group", "exam", "dekt", "credit", "labor", "holiday"),
         "设置与信息" to setOf("more", "theme", "about"),
     )
     groups.forEach { (label, routes) ->
@@ -251,8 +259,8 @@ private fun MeEntryGrid(entries: List<Entry>, open: (String) -> Unit) {
                     row.forEach { entry ->
                         if (compact) {
                             Sheet(
-                                modifier = Modifier.weight(1f).heightIn(min = 92.dp)
-                                    .pressClick(shrink = false) { entry.route?.let(open) },
+                                modifier = Modifier.weight(1f).heightIn(min = 92.dp),
+                                onClick = { entry.route?.let(open) },
                                 contentPadding = 10.dp,
                             ) {
                                 Box(Modifier.size(26.dp)) {

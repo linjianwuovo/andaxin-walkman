@@ -6,7 +6,7 @@ import androidx.compose.ui.graphics.Color
 import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
 import io.github.neoruaa.glasmio.glass.render.Backdrop
-import io.github.neoruaa.glasmio.ui.GlasmioSwitch
+import com.ljyh.mei.ui.coui.CouiSwitch as GlasmioSwitch
 
 /** Keep app switches aligned with the active accent while retaining explicit tint overrides. */
 @Composable

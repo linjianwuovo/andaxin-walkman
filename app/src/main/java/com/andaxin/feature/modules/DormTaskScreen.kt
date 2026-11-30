@@ -1,6 +1,7 @@
 package com.andaxin.feature.modules
 
-import io.github.neoruaa.glasmio.ui.GlasmioButton
+import com.andaxin.core.design.AppearanceButton
+import com.andaxin.core.design.SecondaryActionButton
 import android.Manifest
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
@@ -47,7 +48,6 @@ import com.andaxin.shell.Hairline
 import com.andaxin.shell.RowLine
 import com.andaxin.shell.Sheet
 import com.andaxin.shell.enterFade
-import com.andaxin.shell.pressClick
 import java.io.File
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -256,7 +256,7 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit) {
             } else {
                 Text(why ?: "签到详情没拉到", fontSize = Type.body, color = MaterialTheme.colorScheme.error)
                 Spacer(Modifier.height(Gap.md))
-                GlasmioButton(
+                SecondaryActionButton(
                     onClick = { scope.launch { load() } },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -414,7 +414,7 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit) {
                     }
                 }
                 Spacer(Modifier.height(Gap.md))
-                GlasmioButton(
+                SecondaryActionButton(
                     onClick = { snap() },
                     modifier = Modifier.fillMaxWidth(),
                     navigationSurfaceColor = MaterialTheme.colorScheme.primary,
@@ -464,12 +464,8 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit) {
                 )
             }
             Spacer(Modifier.height(Gap.sm))
-            Text(
-                text = if (f == null) "取当前位置" else "重新定位",
-                fontSize = Type.body,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.pressClick(shrink = false) {
+            AppearanceButton(
+                onClick = {
                     if (graph.gps.available) locate() else askLocation.launch(
                         arrayOf(
                             Manifest.permission.ACCESS_FINE_LOCATION,
@@ -477,12 +473,19 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit) {
                         ),
                     )
                 },
-            )
+            ) {
+                Text(
+                    text = if (f == null) "取当前位置" else "重新定位",
+                    fontSize = Type.body,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
         }
 
         Spacer(Modifier.height(Gap.lg))
         val canSubmit = !submitting && fix != null && (!d.needPhoto || photo != null)
-        GlasmioButton(
+        SecondaryActionButton(
             onClick = { submit() },
             enabled = canSubmit,
             modifier = Modifier.fillMaxWidth(),

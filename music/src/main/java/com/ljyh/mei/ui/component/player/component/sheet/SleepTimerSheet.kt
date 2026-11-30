@@ -1,5 +1,8 @@
 package com.ljyh.mei.ui.component.player.component.sheet
 
+import com.ljyh.mei.ui.coui.CouiSheetTopToolbar as GlasmioSheetTopToolbar
+import com.ljyh.mei.ui.coui.CouiSheetToolbarButton as GlasmioSheetToolbarButton
+
 import android.os.Build
 import com.ljyh.mei.ui.component.sheet.MeiloXBottomSheet
 import android.Manifest
@@ -42,18 +45,20 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.ljyh.mei.R
+import com.ljyh.mei.LocalMusicUiStyle
+import com.ljyh.mei.MusicUiStyle
+import io.github.suqi8.coui.kmp.theme.COUITheme
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.ljyh.mei.playback.PlayerConnection
 import com.ljyh.mei.playback.SleepTimer
 import com.ljyh.mei.playback.SleepTimerNotification
 import com.ljyh.mei.playback.SleepTimerState
 import io.github.neoruaa.glasmio.ui.GlasmioButtonSize
-import io.github.neoruaa.glasmio.ui.GlasmioButton
+import com.ljyh.mei.ui.coui.CouiButton as GlasmioButton
 import io.github.neoruaa.glasmio.glass.GlassEmphasis
-import io.github.neoruaa.glasmio.ui.GlasmioGroupedList
-import io.github.neoruaa.glasmio.ui.GlasmioListRow
+import com.ljyh.mei.ui.coui.CouiGroupedList as GlasmioGroupedList
+import com.ljyh.mei.ui.coui.CouiListRow as GlasmioListRow
 import io.github.neoruaa.glasmio.ui.LocalGlasmioSheetContentPadding
-import io.github.neoruaa.glasmio.ui.GlasmioSheetTopToolbar
-import io.github.neoruaa.glasmio.ui.GlasmioSheetToolbarButton
 import io.github.neoruaa.glasmio.core.IosTypography
 import io.github.neoruaa.glasmio.core.LocalGlassColors
 import com.ljyh.mei.ui.component.sheet.rememberMeiloXSheetDismissal
@@ -66,6 +71,11 @@ fun SleepTimerSheet(
     playerConnection: PlayerConnection,
     onDismiss: () -> Unit,
 ) {
+    val nativeButtonTextStyle = when (LocalMusicUiStyle.current) {
+        MusicUiStyle.Miuix -> MiuixTheme.textStyles.button
+        MusicUiStyle.COUI -> COUITheme.textStyles.buttonM
+        MusicUiStyle.Glass -> null
+    }
     val context = LocalContext.current
     val timer = playerConnection.service.sleepTimer
     val notification = playerConnection.service.sleepTimerNotification
@@ -145,7 +155,7 @@ fun SleepTimerSheet(
                             ) {
                                 Text(
                                     stringResource(R.string.sleep_timer_minutes, minutes),
-                                    style = IosTypography.subheadline,
+                                    style = nativeButtonTextStyle ?: IosTypography.subheadline,
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                                 )
                             }
@@ -221,7 +231,7 @@ fun SleepTimerSheet(
                         selectedOption == activeOption -> R.string.sleep_timer_running
                         else -> R.string.sleep_timer_update
                     }),
-                    style = IosTypography.headline,
+                    style = nativeButtonTextStyle ?: IosTypography.headline,
                 )
             }
             if (active) {
@@ -230,7 +240,7 @@ fun SleepTimerSheet(
                     modifier = Modifier.fillMaxWidth(),
                     size = GlasmioButtonSize.Large,
                 ) {
-                    Text(stringResource(R.string.sleep_timer_cancel), style = IosTypography.body)
+                    Text(stringResource(R.string.sleep_timer_cancel), style = nativeButtonTextStyle ?: IosTypography.body)
                 }
             }
         }

@@ -1,5 +1,11 @@
 package com.ljyh.mei.ui.screen.setting
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import com.ljyh.mei.LocalMusicUiStyle
+import com.ljyh.mei.MusicUiStyle
+import com.ljyh.mei.ui.coui.CouiTextField
+import com.ljyh.mei.ui.style.MusicNativeCard
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -44,10 +50,10 @@ import com.ljyh.mei.ui.navigation.MeiloXPinnedListPage
 import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonRole
 import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonSpec
-import io.github.neoruaa.glasmio.ui.GlasmioAlertDialog
+import com.ljyh.mei.ui.coui.CouiAlertDialog as GlasmioAlertDialog
 import io.github.neoruaa.glasmio.ui.GlasmioAlertFieldGroup
 import io.github.neoruaa.glasmio.ui.GlasmioAlertTextField
-import io.github.neoruaa.glasmio.ui.GlasmioListRow
+import com.ljyh.mei.ui.coui.CouiListRow as GlasmioListRow
 import kotlinx.coroutines.launch
 
 @Composable
@@ -226,12 +232,26 @@ private fun McpPortDialog(visible: Boolean, port: Int, onDismiss: () -> Unit, on
             GlasmioAlertButtonSpec(stringResource(R.string.confirm), enabled = entered != null, onClick = { entered?.let(onSubmit) }),
         ),
     ) {
-        GlasmioAlertFieldGroup {
-            GlasmioAlertTextField(
-                value = input,
-                onValueChange = { if (it.text.length <= 5 && it.text.all(Char::isDigit)) input = it },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            )
+        if (LocalMusicUiStyle.current == MusicUiStyle.Glass) {
+            GlasmioAlertFieldGroup {
+                GlasmioAlertTextField(
+                    value = input,
+                    onValueChange = { if (it.text.length <= 5 && it.text.all(Char::isDigit)) input = it },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+            }
+        } else {
+            MusicNativeCard(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 19.dp),
+                cornerRadius = 26.dp,
+            ) {
+                CouiTextField(
+                    value = input,
+                    onValueChange = { if (it.text.length <= 5 && it.text.all(Char::isDigit)) input = it },
+                    modifier = Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 16.dp),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+            }
         }
     }
 }

@@ -10,6 +10,7 @@ import android.view.RoundedCorner
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
@@ -32,6 +33,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -50,6 +52,8 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.Path
@@ -69,8 +73,13 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.registerOnLayoutRectChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.node.DelegatableNode.RegistrationHandle
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.UnplacedAwareModifierNode
+import androidx.compose.ui.node.requireLayoutCoordinates
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -95,6 +104,7 @@ import io.github.neoruaa.glasmio.core.LocalGlassColors
 import com.ljyh.mei.ui.component.player.AutoMixIncomingArtwork
 import com.ljyh.mei.ui.component.player.LocalMiniPlayerAppearance
 import com.ljyh.mei.ui.component.player.LocalPlayerArtwork
+import com.ljyh.mei.ui.component.player.component.usesLegacyPlayerBlendClamp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -113,6 +123,7 @@ internal class PlayerSheetLayers(
     private val scope: CoroutineScope,
 ) {
     val trackSwipe = com.ljyh.mei.ui.component.player.PlayerTrackSwipeState(scope)
+    val hdrArtworkBounds = mutableStateMapOf<Modifier.Node, Rect>()
     private val motionPath = PlayerSheetMotionPath(state.isExpanded)
     var coverSwipeEnabled by mutableStateOf(false)
     var metadataSwipeActive by mutableStateOf(false)
@@ -270,6 +281,12 @@ internal class PlayerSheetLayers(
     val targetArtworkLayoutSize get() = targetArtworkGeometry.layoutSize
     val targetArtworkOpacity get() = targetArtworkGeometry.opacity
     val targetArtworkClipBounds get() = targetArtworkGeometry.clipBounds
+    val visibleArtworkBounds: Rect
+        get() {
+            val artwork = targetArtworkGeometry
+            if (artwork.opacity <= 0f) return Rect.Zero
+            return artwork.clipBounds?.let(artwork.bounds::intersect) ?: artwork.bounds
+        }
     // Ownership only changes when eligibility changes. Its geometry may read the
     // press-release progress, but endpoint display lists need no per-frame invalidation.
     private val artworkOwnership = derivedStateOf(structuralEqualityPolicy()) {
@@ -479,6 +496,51 @@ internal fun Modifier.playerArtwork(
             // Endpoint drawing never records a second copy for the shared artwork.
             if (!shared || !layers.sharesArtwork) drawContent()
         }
+}
+
+@Composable
+internal fun Modifier.preservePlayerArtworkHdr(): Modifier {
+    if (!usesLegacyPlayerBlendClamp()) return this
+    val layers = LocalPlayerSheet.current ?: return this
+    return this then PreservePlayerArtworkHdrElement(layers)
+}
+
+private data class PreservePlayerArtworkHdrElement(
+    val layers: PlayerSheetLayers,
+) : ModifierNodeElement<PreservePlayerArtworkHdrNode>() {
+    override fun create() = PreservePlayerArtworkHdrNode(layers)
+
+    override fun update(node: PreservePlayerArtworkHdrNode) {
+        node.updateSheet(layers)
+    }
+}
+
+private class PreservePlayerArtworkHdrNode(
+    private var layers: PlayerSheetLayers,
+) : Modifier.Node(), UnplacedAwareModifierNode {
+    private var registration: RegistrationHandle? = null
+
+    override fun onAttach() {
+        registration = registerOnLayoutRectChanged(throttleMillis = 0, debounceMillis = 0) {
+            layers.hdrArtworkBounds[this] = requireLayoutCoordinates().boundsInRoot()
+        }
+    }
+
+    override fun onUnplaced() {
+        layers.hdrArtworkBounds.remove(this)
+    }
+
+    override fun onDetach() {
+        registration?.unregister()
+        registration = null
+        onUnplaced()
+    }
+
+    fun updateSheet(sheet: PlayerSheetLayers) {
+        if (layers === sheet) return
+        layers.hdrArtworkBounds.remove(this)?.let { sheet.hdrArtworkBounds[this] = it }
+        layers = sheet
+    }
 }
 
 @Composable
@@ -737,7 +799,32 @@ fun BottomSheet(
     BackHandler(enabled = active || (!collapsed && !dismissed), onBack = layers::collapse)
 
     val hostDensity = LocalDensity.current.density
-    Box(modifier.fillMaxSize().onGloballyPositioned { layers.updateHost(it.boundsInRoot(), hostDensity) }) {
+    val brightnessLimit = if (usesLegacyPlayerBlendClamp()) {
+        Modifier.drawWithContent {
+            drawContent()
+            // Once the glass hands off to the opaque player, clamp the completed Plus result in place.
+            if (!expanded) return@drawWithContent
+            val origin = layers.hostBounds.topLeft
+            val canvas = drawContext.canvas
+            canvas.save()
+            try {
+                val visibleArtwork = layers.visibleArtworkBounds
+                if (visibleArtwork.isUsable()) {
+                    canvas.clipRect(visibleArtwork.translate(-origin), ClipOp.Difference)
+                }
+                for (bounds in layers.hdrArtworkBounds.values) {
+                    canvas.clipRect(bounds.translate(-origin), ClipOp.Difference)
+                }
+                drawRect(Color.White, blendMode = BlendMode.Darken)
+            } finally {
+                canvas.restore()
+            }
+        }
+    } else Modifier
+    Box(modifier.fillMaxSize()
+        .onGloballyPositioned { layers.updateHost(it.boundsInRoot(), hostDensity) }
+        .then(brightnessLimit)
+    ) {
         if (!dismissed || onDismiss == null) {
             Box(
                 Modifier.align(Alignment.TopCenter)
@@ -863,23 +950,18 @@ fun BottomSheet(
             }
         }
         if (active) {
-            // Only the empty input surface is remeasured. Its bounds and continuous corners
-            // follow the drawn shell; the full-sized snapshot/background hosts keep their dimensions.
+            // Keep the active hit surface full-sized and clip hit testing in the graphics layer,
+            // avoiding per-frame re-measurement and path allocation while preserving exact shell bounds.
             Box(Modifier
-                .layout { measurable, constraints ->
-                    val bounds = layers.containerBounds
-                        .translate(-layers.hostBounds.topLeft)
-                    val placeable = measurable.measure(Constraints.fixed(
-                        bounds.width.roundToInt().coerceAtLeast(0),
-                        bounds.height.roundToInt().coerceAtLeast(0),
-                    ))
-                    layout(constraints.maxWidth, constraints.maxHeight) {
-                        placeable.place(bounds.left.roundToInt(), bounds.top.roundToInt())
-                    }
-                }
+                .fillMaxSize()
                 .graphicsLayer {
+                    val bounds = layers.containerBounds.translate(-layers.hostBounds.topLeft)
+                    val radius = layers.containerCornerRadius(expandedCornerRadius)
                     clip = true
-                    shape = ContinuousRoundedRectangle(layers.containerCornerRadius(expandedCornerRadius).toDp())
+                    shape = object : Shape {
+                        override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) =
+                            Outline.Rounded(RoundRect(bounds, CornerRadius(radius)))
+                    }
                 }
                 .sheetGestures(state, layers, null)
                 .clearAndSetSemantics { })
@@ -925,6 +1007,7 @@ internal fun PlayerSheetArtworkOverlay(layers: PlayerSheetLayers) {
         }
         val imageWidth = if (layoutSize.width > 0) with(density) { layoutSize.width.toDp() } else minOf(maxWidth, maxHeight)
         val imageHeight = if (layoutSize.height > 0) with(density) { layoutSize.height.toDp() } else imageWidth
+        val clipCache = remember { PlayerArtworkClipCache() }
         Box(
             modifier = Modifier.size(imageWidth, imageHeight)
                 .graphicsLayer {
@@ -941,9 +1024,9 @@ internal fun PlayerSheetArtworkOverlay(layers: PlayerSheetLayers) {
                         layers.sourceContainer, layers.hostBounds, progress,
                     )
                     val bounds = artworkBounds.translate(-layers.hostBounds.topLeft + layers.motionOffset)
-                    val imageWidth = size.width.coerceAtLeast(1f)
+                    val imageWidthPx = size.width.coerceAtLeast(1f)
                     val logicalTargetWidth = layers.targetArtworkLayoutSize.width.coerceAtLeast(1)
-                    val visualScaleX = bounds.width / imageWidth
+                    val visualScaleX = bounds.width / imageWidthPx
                     transformOrigin = TransformOrigin(0f, 0f)
                     scaleX = visualScaleX
                     scaleY = bounds.height / size.height.coerceAtLeast(1f)
@@ -954,20 +1037,47 @@ internal fun PlayerSheetArtworkOverlay(layers: PlayerSheetLayers) {
                         layers.artworkCornerRadius().toPx() * target.width / logicalTargetWidth
                     val radius = mix(sourceRadius, targetRadius, progress) /
                         visualScaleX.coerceAtLeast(0.001f)
-                    val continuity = if (layers.circularArtwork) {
-                        if (progress == 1f) G1Continuity else
+                    if (layers.circularArtwork) {
+                        val continuity = if (progress == 1f) G1Continuity else
                             Continuity.Default.lerp(G1Continuity, progress.toDouble())
-                    } else Continuity.Default
-                    shape = ContinuousRoundedRectangle(radius.toDp(), continuity = continuity)
-                    clip = true
+                        shape = ContinuousRoundedRectangle(radius.toDp(), continuity = continuity)
+                        clip = true
+                    } else {
+                        // Use an analytic hardware outline for the elevation shadow; exact G2
+                        // continuous corners are clipped via corner-bounded tiles below without
+                        // per-frame 1056x1056 SW path mask texture uploads.
+                        shape = RoundedCornerShape(radius.toDp())
+                        clip = false
+                    }
                     shadowElevation = layers.artworkShadowElevation().toPx() * progress *
-                        imageWidth / logicalTargetWidth
+                        imageWidthPx / logicalTargetWidth
                 }
-                .drawBehind {
-                    // Loading/error painters can be empty. Preserve the endpoint's
-                    // surface frame instead of depending on a capture to fill it.
-                    drawRect(layers.artworkBackgroundColor)
-            },
+                .drawWithContent {
+                    if (!layers.sharesArtwork) return@drawWithContent
+                    if (layers.circularArtwork) {
+                        drawRect(layers.artworkBackgroundColor)
+                        drawContent()
+                        return@drawWithContent
+                    }
+                    val progress = layers.motionProgress
+                    val target = layers.targetArtwork
+                    val artworkBounds = playerContainerAnchoredArtworkRect(
+                        layers.sourceArtwork, target,
+                        layers.sourceContainer, layers.hostBounds, progress,
+                    )
+                    val imageWidthPx = size.width.coerceAtLeast(1f)
+                    val logicalTargetWidth = layers.targetArtworkLayoutSize.width.coerceAtLeast(1)
+                    val visualScaleX = artworkBounds.width / imageWidthPx
+                    val sourceRadius = layers.miniArtworkCornerRadius.toPx()
+                    val targetRadius = layers.artworkCornerRadius().toPx() * target.width / logicalTargetWidth
+                    val radius = (mix(sourceRadius, targetRadius, progress) /
+                        visualScaleX.coerceAtLeast(0.001f)).coerceAtLeast(0f)
+                    val shape = clipCache.resolve(size, radius, layoutDirection, this)
+                    clipGlassShape(Rect(Offset.Zero, size), radius, shape, clipCache.path) {
+                        drawRect(layers.artworkBackgroundColor)
+                        this@drawWithContent.drawContent()
+                    }
+                },
         ) {
             Image(
                 painter = painter,
@@ -977,6 +1087,38 @@ internal fun PlayerSheetArtworkOverlay(layers: PlayerSheetLayers) {
             )
             AutoMixIncomingArtwork { layers.motionProgress }
         }
+    }
+}
+
+private class PlayerArtworkClipCache {
+    val path = Path()
+    private var size = Size.Unspecified
+    private var radius = Float.NaN
+    private var direction: LayoutDirection? = null
+    private var shape: ContinuousRoundedRectangle? = null
+
+    fun resolve(
+        targetSize: Size,
+        targetRadius: Float,
+        layoutDirection: LayoutDirection,
+        density: Density,
+    ): ContinuousRoundedRectangle {
+        val cached = shape
+        if (cached != null && size == targetSize && radius == targetRadius && direction == layoutDirection) {
+            return cached
+        }
+        val next = ContinuousRoundedRectangle(with(density) { targetRadius.toDp() })
+        path.rewind()
+        when (val outline = next.createOutline(targetSize, layoutDirection, density)) {
+            is Outline.Rectangle -> path.addRect(outline.rect)
+            is Outline.Rounded -> path.addRoundRect(outline.roundRect)
+            is Outline.Generic -> path.addPath(outline.path)
+        }
+        size = targetSize
+        radius = targetRadius
+        direction = layoutDirection
+        shape = next
+        return next
     }
 }
 

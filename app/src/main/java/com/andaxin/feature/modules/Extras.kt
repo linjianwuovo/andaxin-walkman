@@ -1,7 +1,5 @@
 package com.andaxin.feature.modules
 
-import io.github.neoruaa.glasmio.ui.GlasmioButton
-import io.github.neoruaa.glasmio.ui.GlasmioTextField
 import io.github.neoruaa.glasmio.core.LocalGlassColors
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.Image
@@ -14,7 +12,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +21,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -45,7 +44,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -53,6 +51,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.andaxin.core.design.AppIconTile
@@ -62,6 +64,10 @@ import com.andaxin.shell.LoadWhy
 import com.andaxin.shell.pressClick
 import com.andaxin.app.LocalAppGraph
 import com.andaxin.core.design.Gap
+import com.andaxin.core.design.AppearanceButton
+import com.andaxin.core.design.SecondaryActionButton
+import com.andaxin.core.design.SecondarySwitch
+import com.andaxin.core.design.SecondaryTextField
 import com.andaxin.core.design.LocalInk
 import com.andaxin.core.design.Palette
 import com.andaxin.core.design.Radius
@@ -265,10 +271,9 @@ fun CampusCardScreen(open: (String) -> Unit, onBack: () -> Unit) {
          * 而它想说的全部信息，下面那行小字已经说得更清楚了。
          * 「点了没用的主按钮比少一颗按钮坏得多」这条规矩，对哑按钮同样成立。
          */
-        Box(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).background(ink.offFill, Radius.field)
-                .pressClick { open("card/flows") }.padding(Gap.md),
-            contentAlignment = Alignment.Center,
+        AppearanceButton(
+            onClick = { open("card/flows") },
+            modifier = Modifier.fillMaxWidth(),
         ) { Text("流水", fontSize = Type.body, color = ink.body) }
         Spacer(Modifier.height(Gap.sm))
         Text(
@@ -426,14 +431,14 @@ fun LoginScreen(onDone: () -> Unit, onBack: () -> Unit) {
         // 字段自带分组内边距，复用玻璃分组卡而不叠加额外内边距。
         Sheet(contentPadding = 0.dp) {
             Column(Modifier.fillMaxWidth()) {
-                GlasmioTextField(
+                SecondaryTextField(
                     value = account,
                     onValueChange = { account = it },
                     placeholder = "校园账号",
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                     modifier = Modifier.fillMaxWidth().heightIn(min = controlHeight),
                 )
-                GlasmioTextField(
+                SecondaryTextField(
                     value = secret,
                     onValueChange = { secret = it },
                     placeholder = "密码",
@@ -448,27 +453,25 @@ fun LoginScreen(onDone: () -> Unit, onBack: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("记住密码", fontSize = Type.body, color = ink.strong, modifier = Modifier.weight(1f))
-                    /*
-                     * 这颗开关**不用第三方 Switch**：装机回读发现"勾着没存上"，
-                     * 而两个分支都会写盘（不勾也要显式清掉），所以只要 `rememberPw` 是 true
-                     * 就一定有键 —— 键完全不存在，说明进来的那次 `rememberPw` 是 false。
-                     * 与其去猜第三方组件在组合期会不会自己发一次 onCheckedChange，
-                     * 不如把这一格做成**只有我们自己那下 pressClick 才改状态**的形状。
-                     */
+                    // 原生开关只呈现状态；上层透明触控面独占点击和无障碍激活，
+                    // 避免第三方绑定期的 onCheckedChange 改掉 rememberPw / 口令保存分支。
                     Box(
-                        Modifier
-                            .size(48.dp)
-                            .pressClick { rememberPw = !rememberPw }
-                            .padding(horizontal = 1.dp, vertical = 10.dp)
-                            .clip(Radius.pill)
-                            .background(if (rememberPw) MaterialTheme.colorScheme.primary else ink.offFill),
+                        Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
+                        SecondarySwitch(
+                            checked = rememberPw,
+                            onCheckedChange = {},
+                            modifier = Modifier.clearAndSetSemantics {},
+                        )
                         Box(
-                            Modifier
-                                .align(if (rememberPw) Alignment.CenterEnd else Alignment.CenterStart)
-                                .padding(2.dp)
-                                .size(24.dp)
-                                .background(Palette.Cream, CircleShape),
+                            Modifier.matchParentSize()
+                                .toggleable(
+                                    value = rememberPw,
+                                    role = Role.Switch,
+                                    onValueChange = { rememberPw = it },
+                                )
+                                .semantics { contentDescription = "记住密码" },
                         )
                     }
                 }
@@ -476,7 +479,7 @@ fun LoginScreen(onDone: () -> Unit, onBack: () -> Unit) {
         }
         Spacer(Modifier.height(Gap.lg))
         val canLogin = !busy && account.isNotBlank() && secret.isNotBlank()
-        GlasmioButton(
+        SecondaryActionButton(
             onClick = {
                 busy = true
                 note = null
@@ -531,15 +534,14 @@ fun LoginScreen(onDone: () -> Unit, onBack: () -> Unit) {
         Spacer(Modifier.height(Gap.xl))
         // 次路居中:它跟「登录」不是同一件事(等于放弃登录),挨着主按钮左对齐会被当成第二颗按钮。
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Text(
-                text = "先不登录，随便看看",
-                fontSize = Type.body,
-                color = ink.muted,
-                modifier = Modifier.pressClick(shrink = false) {
+            AppearanceButton(
+                onClick = {
                     scope.launch { graph.session.browseWithoutLogin() }
                     onBack()
-                }.padding(vertical = Gap.sm),
-            )
+                },
+            ) {
+                Text("先不登录，随便看看", fontSize = Type.body, color = ink.muted)
+            }
         }
     }
 }
@@ -572,10 +574,10 @@ fun OnboardingScreen(onAgree: () -> Unit) {
                 lineHeight = Type.bodyLine,
             )
         }
-        Box(
-            Modifier.fillMaxWidth().heightIn(min = 50.dp).background(MaterialTheme.colorScheme.primary, Radius.card)
-                .pressClick(onClick = onAgree).padding(Gap.md),
-            contentAlignment = Alignment.Center,
+        SecondaryActionButton(
+            onClick = onAgree,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+            navigationSurfaceColor = MaterialTheme.colorScheme.primary,
         ) {
             Text("知道了", fontSize = Type.title, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onPrimary)
         }

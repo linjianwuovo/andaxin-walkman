@@ -22,6 +22,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import com.andaxin.core.design.LocalAppearanceStyle
+import com.andaxin.core.design.XiaomiSoftGlassHeading
+import com.andaxin.core.settings.AppearanceStyle
+import com.andaxin.core.design.appearancePageBackground
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -33,10 +37,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -54,6 +54,11 @@ import com.andaxin.app.LocalAppGraph
 import com.andaxin.core.design.Gap
 import com.andaxin.core.design.LocalInk
 import com.andaxin.core.design.MascotBall
+import com.andaxin.core.design.MascotMood
+import com.andaxin.core.design.HomeMascotFacts
+import com.andaxin.core.design.MascotReadFeedback
+import com.andaxin.core.design.rememberMascotActive
+import com.andaxin.core.design.homeMascotMood
 import com.andaxin.core.design.Palette
 import com.andaxin.core.design.Radius
 import com.andaxin.core.design.Rhythm
@@ -210,8 +215,44 @@ fun HomeScreen(open: (String) -> Unit = {}, modifier: Modifier = Modifier) {
             busy = false
         }
     }
+    val homeActive = rememberMascotActive()
+    val mascotLoading = busy || state.refreshing || state.firstLoad
+    val mascotFailed = state.error != null || todoWhy != null
+    val mascotSnapshot = listOf(state.data, state.today, extras, todoCounts)
+    val mascotReads = remember(session.generation) { MascotReadFeedback() }
+    var mascotFeedback by remember(session.generation) { mutableStateOf<MascotMood?>(null) }
+    LaunchedEffect(mascotLoading, mascotSnapshot, mascotFailed, homeActive) {
+        val event = mascotReads.observe(mascotLoading, mascotSnapshot, mascotFailed, homeActive)
+        if (!homeActive) mascotFeedback = null
+        else if (event != null) mascotFeedback = event
+    }
+    LaunchedEffect(mascotFeedback, homeActive) {
+        if (mascotFeedback != null && homeActive) {
+            delay(1_800)
+            mascotFeedback = null
+        }
+    }
+    val courseStart = upcoming?.let { Periods.startMinute(it.startPeriod) }
+    val mascotMood = if (mascotLoading) {
+        if (d == null) MascotMood.Loading else MascotMood.Searching
+    } else mascotFeedback ?: homeMascotMood(HomeMascotFacts(
+        failed = mascotFailed,
+        hasData = d != null,
+        timetableKnown = state.todayKnown,
+        ongoingCourse = courseStart != null && courseStart <= nowMin,
+        minutesUntilCourse = courseStart?.minus(nowMin),
+        pending = todoCounts?.firstOrNull()?.toIntOrNull() ?: 0,
+        unread = d?.unreadMessages ?: 0,
+        minuteOfDay = nowMin,
+        coursesFinished = state.todayKnown && state.today.isNotEmpty() && upcoming == null,
+    ))
+    val mascotStatus = when {
+        mascotFeedback == MascotMood.Done && !mascotLoading -> "首页数据已更新"
+        mascotMood == MascotMood.Curious -> "下一节课还有 ${courseStart!! - nowMin} 分钟"
+        else -> mascotMood.description
+    }
     val largeText = LocalDensity.current.fontScale > 1.3f
-    Refreshable(reload, modifier.fillMaxSize()) {
+    Refreshable(reload, modifier.fillMaxSize().appearancePageBackground()) {
         val scroll = rememberScrollState()
         // 把这一屏的滚动范围报给底栏，收起/展开才有判据（见 ShelfPageViewport.kt）。
         registerShelfNavigationViewport(scroll)
@@ -234,29 +275,9 @@ fun HomeScreen(open: (String) -> Unit = {}, modifier: Modifier = Modifier) {
              */
             val collapse by remember { derivedStateOf { (scroll.value / 60f).coerceIn(0f, 1f) } }
             val titleSize = Type.display * (1f - collapse * 0.36f)
-            /*
-             * 名字右边那枚会看人的小球（他 10-26 深夜：「我想做进软件里放名字右边」）。
-             * 视线取的是"手指在这一行上的位置"：Initial 那一道过一遍、什么都不消费，
-             * 所以滚动照旧归外层那个下拉刷新容器管，球只是顺便看一眼你的手指。
-             * 松手回零向量 —— 那是"没人碰它"，球自己慢慢飘、每几秒眨一下（见 core/design/Mascot.kt）。
-             */
-            var gaze by remember { mutableStateOf(Offset.Zero) }
             Row(
-                // 放大之后不能再按底边对齐：那颗球会把整行顶高，字却沉在底下
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().pointerInput(Unit) {
-                    awaitEachGesture {
-                        while (true) {
-                            val ev = awaitPointerEvent(PointerEventPass.Initial)
-                            val p = ev.changes.firstOrNull { it.pressed } ?: break
-                            gaze = Offset(
-                                ((p.position.x / size.width) * 2f - 1f).coerceIn(-1f, 1f),
-                                ((p.position.y / size.height) * 2f - 1f).coerceIn(-1f, 1f),
-                            )
-                        }
-                        gaze = Offset.Zero
-                    }
-                },
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.Bottom) {
@@ -311,12 +332,13 @@ fun HomeScreen(open: (String) -> Unit = {}, modifier: Modifier = Modifier) {
                  * 眼环逐点形变换档 + 目光来回扫 + 身体歪 3 度。忙的时候再按不重复发。
                  */
                 MascotBall(
-                    gaze = gaze,
                     // 两个来源都算"在取数"：`busy` 是这一整趟（含待办四发和首页清单），
                     // `state.refreshing` 还盖着冷启动/进屏那一次自动刷新 ——
                     // 他要的是"加载的时候它在转圈思考"，那冷启动那几秒也该转。
-                    thinking = busy || state.refreshing,
-                    onTap = { if (!busy) scope.launch { reload() } },
+                    thinking = mascotLoading,
+                    state = mascotMood,
+                    statusText = mascotStatus,
+                    onTap = { if (!mascotLoading) scope.launch { reload() } },
                     size = (titleSize.value * 2.1f).dp,
                 )
             }
@@ -437,7 +459,6 @@ fun HomeScreen(open: (String) -> Unit = {}, modifier: Modifier = Modifier) {
                 HomeShortcutItem("报修", "单据与新建", com.andaxin.shell.Route.REPAIR, R.drawable.ic_entry_repair, R.drawable.ic_entry_repair_accent),
                 HomeShortcutItem("AI 课堂", "课件与签到", com.andaxin.shell.Route.AICLASS, R.drawable.ic_entry_aiclass, R.drawable.ic_entry_aiclass_accent),
                 HomeShortcutItem("待办事务", "申请与已办", com.andaxin.shell.Route.AFFAIR, R.drawable.ic_entry_todo, R.drawable.ic_entry_todo_accent),
-                HomeShortcutItem("第二课堂", "课程与学分", com.andaxin.shell.Route.DEKT, R.drawable.ic_entry_credit, R.drawable.ic_entry_credit_accent),
             )
             ServiceGrid(shortcuts) { item, tileModifier, horizontal ->
                 ServiceTile(
@@ -648,6 +669,10 @@ private fun HeroWallpaper(style: HeroStyle, hadClassToday: Boolean, known: Boole
 /** 区块小标题：字号走 [Type.meta]，但比 SectionTitle 那种灰字稍重一点。 */
 @Composable
 private fun SectionBlock(text: String) {
+    if (text == "常用入口" && LocalAppearanceStyle.current == AppearanceStyle.Xiaomi) {
+        XiaomiSoftGlassHeading(text, Modifier.padding(top = Rhythm.sectionGap, bottom = Gap.xs))
+        return
+    }
     Text(
         text = text,
         fontSize = Type.meta,

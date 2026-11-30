@@ -81,6 +81,7 @@ import io.github.neoruaa.glasmio.core.glasmioSafeDrawing
 import io.github.neoruaa.glasmio.core.IosTypography
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.core.LocalGlassColors
+import io.github.neoruaa.glasmio.glass.LocalGlasmioMenuPresentation
 import io.github.neoruaa.glasmio.glass.GlassSurface
 import io.github.neoruaa.glasmio.glass.InteractiveHighlight
 import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
@@ -145,6 +146,7 @@ fun GlasmioTextSelectionMenu(
     if (!visible || !hasActions) return
     val density = LocalDensity.current
     val colors = LocalGlassColors.current
+    val presentation = LocalGlasmioMenuPresentation.current
     val menuAnchor = rememberGlasmioMenuAnchorState()
     var moreExpanded by remember { mutableStateOf(false) }
     var rootCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null, neverEqualPolicy()) }
@@ -184,7 +186,7 @@ fun GlasmioTextSelectionMenu(
         val top = editingOverlayTop(bounds, viewport, height, with(density) { 8.dp.toPx() }, preferAbove = false)
         val position by animateOffsetAsState(Offset(left, top),
             spring(dampingRatio = 0.85f, stiffness = 420f), label = "TextSelectionMenuPosition")
-        GlassSurface(
+        TextSelectionSurface(
             modifier = Modifier.absoluteOffset {
                 IntOffset(position.x.coerceIn(viewport.left, (viewport.right - width).coerceAtLeast(viewport.left)).roundToInt(),
                     position.y.coerceIn(viewport.top, (viewport.bottom - height).coerceAtLeast(viewport.top)).roundToInt())
@@ -208,29 +210,32 @@ fun GlasmioTextSelectionMenu(
                 }
                 .glasmioMenuAnchor(menuAnchor),
             backdrop = backdrop,
-            shape = ContinuousRoundedRectangle(34.dp),
-            material = NavigationGlassMaterial.RegularMedium,
         ) {
             Row(
                 Modifier.height(44.dp).padding(start = 20.dp, end = if (additionalItems.isEmpty()) 20.dp else 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 primaryActions.forEachIndexed { index, action ->
-                    if (index > 0) Box(Modifier.width(1.dp).height(18.dp).background(colors.content.copy(alpha = 0.18f)))
+                    if (index > 0) Box(Modifier.width(1.dp).height(18.dp).background(presentation?.separatorColor ?: colors.content.copy(alpha = 0.18f)))
                     Box(
                         Modifier.height(44.dp).clip(ContinuousRoundedRectangle(20.dp))
                             .clickable(enabled = expanded && action.enabled, interactionSource = null, indication = null, role = Role.Button, onClick = action.onClick)
                             .padding(start = if (index > 0) 16.dp else 0.dp, end = if (additionalItems.isNotEmpty() || index < primaryActions.lastIndex) 16.dp else 0.dp),
                         contentAlignment = Alignment.Center,
                     ) {
+                        if (presentation == null) {
                         Text(action.title, style = IosTypography.subheadline.copy(fontSize = 15.sp, lineHeight = 18.sp, letterSpacing = GlasmioTheme.letterSpacing((-0.6).sp)),
                             color = colors.content.copy(alpha = if (action.enabled) 1f else 0.45f), maxLines = 1)
+                        } else {
+                            presentation.text(action.title, presentation.contentColor.copy(alpha = if (action.enabled) 1f else 0.45f),
+                                presentation.bodyStyle, null, 1, TextOverflow.Clip)
+                        }
                     }
                 }
                 if (additionalItems.isNotEmpty()) {
                     Box(
                         Modifier.size(36.dp).clip(ContinuousRoundedRectangle(18.dp))
-                            .background(if (colors.isDark) Color(0xFF373737) else Color(0xFFEDEDED))
+                            .background(presentation?.containerColor ?: if (colors.isDark) Color(0xFF373737) else Color(0xFFEDEDED))
                             .clickable(enabled = expanded, interactionSource = null, indication = null, role = Role.Button) {
                                 editingHost?.menuOwnsFocus = true
                                 moreExpanded = true
@@ -283,6 +288,7 @@ private data class TextSelectionToolbarPresentation(
 @Composable
 private fun TextSelectionQuickActions(actions: List<GlasmioCascadingMenuItem>, onClick: (GlasmioCascadingMenuItem) -> Unit) {
     val colors = LocalGlassColors.current
+    val presentation = LocalGlasmioMenuPresentation.current
     Row(Modifier.fillMaxWidth().height(56.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         actions.forEach { action ->
             val scope = rememberCoroutineScope()
@@ -290,7 +296,7 @@ private fun TextSelectionQuickActions(actions: List<GlasmioCascadingMenuItem>, o
             val shape = ContinuousRoundedRectangle(20.dp)
             Column(
                 Modifier.weight(1f).height(56.dp).clip(shape)
-                    .background(Color.Black.copy(alpha = 0.15f * highlight.pressProgress), shape)
+                    .background((presentation?.contentColor ?: Color.Black).copy(alpha = 0.15f * highlight.pressProgress), shape)
                     .clickable(enabled = action.enabled, interactionSource = null, indication = null, role = Role.Button) { onClick(action) }
                     .then(if (action.enabled) highlight.gestureModifier else Modifier)
                     .padding(horizontal = 4.dp, vertical = 6.dp),
@@ -300,8 +306,13 @@ private fun TextSelectionQuickActions(actions: List<GlasmioCascadingMenuItem>, o
                 Box(Modifier.fillMaxWidth().height(22.dp), contentAlignment = Alignment.Center) {
                     action.systemName?.let { SfIcon(it, null, size = 22.dp, fontSize = 13.sp, tint = colors.content) }
                 }
+                if (presentation == null) {
                 Text(action.title, style = IosTypography.caption1.copy(fontSize = 12.sp, lineHeight = 18.sp, fontWeight = FontWeight(510)),
                     color = colors.content.copy(alpha = if (action.enabled) 1f else 0.45f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                } else {
+                    presentation.text(action.title, presentation.contentColor.copy(alpha = if (action.enabled) 1f else 0.45f),
+                        presentation.subtitleStyle, FontWeight.Medium, 1, TextOverflow.Ellipsis)
+                }
             }
         }
     }
@@ -490,4 +501,27 @@ private fun textActionSymbol(key: Any): String? = when (key) {
     TextContextMenuKeys.SelectAllKey -> "square.dashed"
     TextContextMenuKeys.AutofillKey -> "character"
     else -> null
+}
+
+@Composable
+private fun TextSelectionSurface(
+    modifier: Modifier,
+    backdrop: Backdrop,
+    content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
+) {
+    val presentation = LocalGlasmioMenuPresentation.current
+    if (presentation == null) {
+        GlassSurface(
+            modifier = modifier, backdrop = backdrop,
+            shape = ContinuousRoundedRectangle(34.dp),
+            material = NavigationGlassMaterial.RegularMedium,
+            content = content,
+        )
+    } else {
+        val shape = ContinuousRoundedRectangle(presentation.cornerRadius)
+        Box(modifier.clip(shape)) {
+            presentation.surface(Modifier.matchParentSize(), shape)
+            presentation.provideContent(presentation.contentColor) { Box(content = content) }
+        }
+    }
 }

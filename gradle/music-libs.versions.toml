@@ -30,7 +30,7 @@ lyricsUiVersion = "1.0.19"
 material3Android = "1.4.0"
 activityKtx = "1.13.0"
 materialKolor = "5.0.1"
-miuixNavigation3UiAndroid = "0.9.3"
+miuix = "0.9.5-beta04"
 navigation3Runtime = "1.2.0"
 navigationRuntimeKtx = "2.10.2"
 navigationCompose = "2.10.2"
@@ -123,8 +123,9 @@ mlkit-barcode-scanning = { group = "com.google.mlkit", name = "barcode-scanning"
 material-kolor = { module = "com.materialkolor:material-kolor", version.ref = "materialKolor" }
 kmpalette-core = { module = "com.kmpalette:kmpalette-core", version.ref = "kmpalette" }
 kmpalette-extensions-network = { module = "com.kmpalette:extensions-network", version.ref = "kmpalette" }
-miuix-navigation3-ui-android = { module = "top.yukonga.miuix.kmp:miuix-navigation3-ui-android", version.ref = "miuixNavigation3UiAndroid" }
-miuix-ui-android = { module = "top.yukonga.miuix.kmp:miuix-ui-android", version.ref = "miuixNavigation3UiAndroid" }
+# Official beta04 publishes navigation as miuix-nav; navigation3-ui ended before this tag.
+miuix-nav-android = { module = "top.yukonga.miuix.kmp:miuix-nav-android", version.ref = "miuix" }
+miuix-ui-android = { module = "top.yukonga.miuix.kmp:miuix-ui-android", version.ref = "miuix" }
 oboe = { module = "com.google.oboe:oboe", version.ref = "oboe" }
 quickjs-kt = { module = "io.github.dokar3:quickjs-kt", version.ref = "quickjsKt" }
 webkit = { module = "androidx.webkit:webkit", version.ref = "webkit" }

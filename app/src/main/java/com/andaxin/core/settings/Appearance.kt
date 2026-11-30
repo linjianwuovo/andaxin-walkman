@@ -39,6 +39,8 @@ data class Appearance(
      * MainActivity 里交给 glasmio 的 configureGlassDynamicRange（见那里的注释）。
      */
     val hdr: Boolean = false,
+    /** Theme family selected by the user, or Auto to resolve from the system ROM. */
+    val style: AppearanceStyle = AppearanceStyle.Auto,
 )
 
 /**
@@ -60,6 +62,7 @@ class AppearanceStore(private val store: Store) {
             dispersion = store.peekString(p, KEY_DISPERSION)?.toFloatOrNull() ?: 0.5f,
             accent = store.peekString(p, KEY_ACCENT).orEmpty(),
             hdr = store.peekString(p, KEY_HDR)?.toBooleanStrictOrNull() ?: false,
+            style = AppearanceStyle.parse(store.peekString(p, KEY_STYLE)),
         )
     }
 
@@ -75,6 +78,7 @@ class AppearanceStore(private val store: Store) {
             KEY_DISPERSION to a.dispersion.toString(),
             KEY_ACCENT to a.accent,
             KEY_HDR to a.hdr.toString(),
+            KEY_STYLE to a.style.name,
         )
     }
 
@@ -88,6 +92,7 @@ class AppearanceStore(private val store: Store) {
         const val KEY_DISPERSION = "theme.dispersion"
         const val KEY_ACCENT = "theme.accent"
         const val KEY_HDR = "theme.hdr"
+        const val KEY_STYLE = "theme.style"
     }
 }
 

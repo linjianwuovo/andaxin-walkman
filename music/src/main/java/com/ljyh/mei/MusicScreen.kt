@@ -1,5 +1,7 @@
 package com.ljyh.mei
 
+import com.ljyh.mei.ui.coui.CouiAppNavigationScaffold as GlasmioNavigationScaffold
+
 import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
@@ -34,6 +36,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -72,6 +75,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -101,6 +105,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -135,7 +140,7 @@ import androidx.navigation3.scene.Scene
 import androidx.navigation3.scene.SinglePaneSceneStrategy
 import androidx.navigation3.scene.rememberNavigationEventState
 import androidx.navigation3.scene.rememberSceneState
-import androidx.navigation3.ui.NavDisplayTransitionEffects
+import io.github.neoruaa.glasmio.scaffold.navigation.GlasmioNavTransitionEffects as NavDisplayTransitionEffects
 import androidx.navigationevent.compose.NavigationBackHandler
 import com.ljyh.mei.constants.AccentColorKey
 import com.ljyh.mei.constants.AppAppearance
@@ -203,6 +208,12 @@ import com.ljyh.mei.ui.component.player.LocalMiniPlayerAppearance
 import com.ljyh.mei.ui.component.player.floatingLyricsPipParams
 import com.ljyh.mei.ui.component.sheet.LocalMiniPlayerChromeHint
 import com.ljyh.mei.ui.component.sheet.LocalMiniPlayerChromeMotion
+import com.ljyh.mei.ui.component.sheet.LocalMiniPlayerSearchBounds
+import com.ljyh.mei.ui.component.sheet.LocalMiniPlayerVerticalOffset
+import com.ljyh.mei.ui.screen.playlist.component.LocalPlaylistLocateHost
+import com.ljyh.mei.ui.screen.playlist.component.LocalPlaylistLocateOwner
+import com.ljyh.mei.ui.screen.playlist.component.PlaylistLocateHostState
+import com.ljyh.mei.ui.screen.playlist.component.PlaylistLocateChromeLayer
 import com.ljyh.mei.ui.component.sheet.MiniPlayerChromeHint
 import com.ljyh.mei.ui.component.sheet.MiniPlayerChromeMotion
 import com.ljyh.mei.ui.component.sheet.rememberMiniPlayerChromeMotion
@@ -266,12 +277,12 @@ import io.github.neoruaa.glasmio.scaffold.GlasmioBottomSheetState
 import io.github.neoruaa.glasmio.scaffold.GlasmioNavigationBarWithTrailingItem
 import io.github.neoruaa.glasmio.scaffold.GlasmioNavigationLayout
 import io.github.neoruaa.glasmio.scaffold.GlasmioNavigationOperation
-import io.github.neoruaa.glasmio.scaffold.GlasmioNavigationScaffold
 import io.github.neoruaa.glasmio.scaffold.collapsedAnchor
 import io.github.neoruaa.glasmio.scaffold.dismissedAnchor
 import io.github.neoruaa.glasmio.scaffold.glasmioAdaptiveContent
 import io.github.neoruaa.glasmio.scaffold.glasmioNavigationScrollHint
 import io.github.neoruaa.glasmio.scaffold.navigation.GlasmioNavDisplay
+import io.github.neoruaa.glasmio.scaffold.GlasmioNavigationPhase
 import io.github.neoruaa.glasmio.scaffold.navigation.GlasmioNavHeaderMotion
 import io.github.neoruaa.glasmio.scaffold.navigation.IosNavigationTransitionEffects
 import io.github.neoruaa.glasmio.scaffold.navigation.iosPopTransitionSpec
@@ -282,15 +293,15 @@ import io.github.neoruaa.glasmio.scaffold.rememberGlasmioAppBarScrollBehavior
 import io.github.neoruaa.glasmio.scaffold.rememberGlasmioBottomSheetState
 import io.github.neoruaa.glasmio.scaffold.resetHeightOffset
 import io.github.neoruaa.glasmio.ui.CompactBottomControlIconSize
-import io.github.neoruaa.glasmio.ui.GlasmioIconButton
+import com.ljyh.mei.ui.coui.CouiIconButton as GlasmioIconButton
 import io.github.neoruaa.glasmio.ui.GlasmioNavigationBar
-import io.github.neoruaa.glasmio.ui.GlasmioSearchToolbar
+import com.ljyh.mei.ui.miuix.MiuixSearchToolbar as GlasmioSearchToolbar
 import io.github.neoruaa.glasmio.ui.GlasmioSidebarRow
 import io.github.neoruaa.glasmio.ui.GlasmioSidebarSearchField
 import io.github.neoruaa.glasmio.ui.GlasmioSidebarSectionHeader
 import io.github.neoruaa.glasmio.ui.GlasmioSidebarToggleIcon
 import io.github.neoruaa.glasmio.ui.GlasmioSidebarToolbar
-import io.github.neoruaa.glasmio.ui.GlasmioTabBar
+import com.ljyh.mei.ui.miuix.MiuixTabBar as GlasmioTabBar
 import io.github.neoruaa.glasmio.ui.GlasmioTabItem
 import io.github.neoruaa.glasmio.ui.GlasmioTextSelectionHost
 import io.github.neoruaa.glasmio.ui.GlasmioTextSelectionLabels
@@ -312,6 +323,7 @@ interface MusicScreenEntryPoint {
     fun colorRepository(): ColorRepository
     fun sourceLinks(): SourceLinkRouter
     fun sourceRouter(): SourceRouter
+    fun sourcePreferences(): com.ljyh.mei.source.core.SourcePreferences
     fun sourceEffects(): SourcePlatformEffects
 }
 
@@ -334,7 +346,10 @@ fun MusicScreen(
     modifier: Modifier = Modifier,
     openInPlayer: Boolean = false,
     coverOnly: Boolean = false,
+    coverCompactProgress: State<Float>? = null,
     onCoverBack: (() -> Unit)? = null,
+    coverBackdrop: Backdrop? = null,
+    inheritTextSelectionHost: Boolean = false,
 ) {
     val activity = LocalActivity.current as? ComponentActivity
         ?: error("MusicScreen 需要一个 ComponentActivity 宿主")
@@ -348,6 +363,7 @@ fun MusicScreen(
     val colorRepository = entryPoint.colorRepository()
     val sourceLinks = entryPoint.sourceLinks()
     val sourceRouter = entryPoint.sourceRouter()
+    val sourcePreferences = entryPoint.sourcePreferences()
     val sourceEffects = entryPoint.sourceEffects()
     val window = activity.window
     val userData = UserData.VISITOR
@@ -362,15 +378,17 @@ fun MusicScreen(
         activity.addOnPictureInPictureModeChangedListener(listener)
         onDispose { activity.removeOnPictureInPictureModeChangedListener(listener) }
     }
-    // MusicScreen 不是 Activity，没有 onCreate 里预读的那份 Preferences；
-    // 首帧传 null，各开关用自己的默认值，DataStore 首次发射后接上真值。
-    val initialPreferences: Preferences? = null
+    val initialPreferences by produceState<Preferences?>(null, activity, sourcePreferences) {
+        value = activity.dataStore.data.first().also(sourcePreferences::seed)
+    }
+    if (initialPreferences == null) return
     val currentCoverBack = rememberUpdatedState(onCoverBack)
     val context = activity
     val lifecycleOwner = LocalLifecycleOwner.current
     val backStack = rememberNavBackStack(MeiRoute(Screen.Home.route))
     val pageHeaders = remember { MeiloXPageHeaders() }
     val adaptiveNavigation = rememberGlasmioAdaptiveNavigationState()
+    val playlistLocateHost = remember { PlaylistLocateHostState() }
     var sidebarQuery by rememberSaveable { mutableStateOf("") }
     var sidebarLibraryExpanded by rememberSaveable { mutableStateOf(true) }
     val navController = remember(backStack) {
@@ -526,7 +544,7 @@ fun MusicScreen(
             }
             val context = activity
             Timber.tag("MainActivity").d("获取当前歌曲颜色: $song")
-            val color = colorRepository.getColorOrExtract(context, song.coverUrl)
+            val color = colorRepository.getColorOrExtract(context, song.coverUrl, song.trackRef)
             targetThemeColor = color.takeUnless { it == Color.Black }
             Timber.tag("MainActivity").d("获取歌曲颜色: $targetThemeColor")
 
@@ -535,11 +553,16 @@ fun MusicScreen(
     }
     val scrollPlayerSheet = remember { mutableStateOf<GlasmioBottomSheetState?>(null) }
     val navigationScrollAllowed = remember { mutableStateOf(false) }
-    val scrollSheet = scrollPlayerSheet.value
+    val scrollSheetAllowsNavigation by remember(scrollPlayerSheet) {
+        derivedStateOf {
+            val scrollSheet = scrollPlayerSheet.value
+            scrollSheet == null || scrollSheet.isCollapsed || scrollSheet.isDismissed
+        }
+    }
     val navigationScroll = rememberMeiloXNavigationScrollState(
         viewport = pageHeaders.entry(navController.currentRoute ?: Screen.Home.route).viewport,
         enabled = navigationScrollAllowed.value && !active && !keepBottomBarExpanded &&
-            (scrollSheet == null || scrollSheet.isCollapsed || scrollSheet.isDismissed),
+            scrollSheetAllowsNavigation,
     )
     val navigationBarExpanded = keepBottomBarExpanded || !navigationScroll.compactTarget
     LaunchedEffect(keepBottomBarExpanded) {
@@ -549,11 +572,7 @@ fun MusicScreen(
 
 
     val systemDark = isSystemInDarkTheme()
-    val effectiveDark = when (appAppearance) {
-        AppAppearance.System -> systemDark
-        AppAppearance.Light -> false
-        AppAppearance.Dark -> true
-    }
+    val effectiveDark = resolveMusicDark(appAppearance, systemDark, LocalMusicHostDark.current)
     val defaultAccent = if (effectiveDark) Color(0xFFFF4245) else Color(DefaultAccentColorArgb.toInt())
     val configuredAccent = if (accentColorArgb == DefaultAccentColorArgb) {
         defaultAccent
@@ -571,10 +590,10 @@ fun MusicScreen(
         isDark = effectiveDark,
         dynamicAccent = dynamicTheme && targetThemeColor != null,
     ) {
-        val glassColors = defaultGlassColors(
+        val glassColors = if (LocalMusicUiStyle.current == MusicUiStyle.Glass) defaultGlassColors(
             isDark = effectiveDark,
             accent = MaterialTheme.colorScheme.primary,
-        )
+        ) else LocalGlassColors.current
         // The regular page backdrop is a static color, so avoid recording a full-screen
         // layer just to replay the same pixels for every glass consumer.
         val staticGlassBackdrop = rememberCanvasBackdrop {
@@ -593,11 +612,21 @@ fun MusicScreen(
         // then sample [bottomBackdrop] without sampling themselves.
         val bottomBackdrop = rememberLayerBackdrop()
         val pageContentBackdrop = rememberLayerBackdrop()
+        val bottomControlsSource = if (pictureInPictureMode && playerConnection != null) {
+            bottomBackdrop
+        } else {
+            pageContentBackdrop
+        }
         // Popups are hosted in a separate Android window. Wrap the recorded page layer
         // before combining it so its sample coordinates use the popup's real screen
         // position rather than the popup-local overshoot origin.
-        val bottomControlsBackdrop = rememberSharedGlassBackdrop(glassBackdrop, bottomBackdrop)
+        val bottomControlsBackdrop = if (coverOnly && coverBackdrop != null) {
+            coverBackdrop
+        } else {
+            rememberSharedGlassBackdrop(glassBackdrop, bottomControlsSource)
+        }
         CompositionLocalProvider(
+            com.ljyh.mei.ui.local.LocalAppPreferences provides navigationPreferences,
             LocalGlassBackdrop provides glassBackdrop,
             LocalGlassColors provides glassColors,
             LocalGlassAppearance provides GlassAppearance(liquidGlassEnabled, reduceTransparency || nativeControlLensUnsupported),
@@ -606,17 +635,9 @@ fun MusicScreen(
             LocalPageAppearance provides registerPageAppearance,
             LocalColorfulPageBackgrounds provides colorfulPageBackgrounds,
         ) {
-            GlasmioTextSelectionHost(
+            MusicTextSelectionHost(
                 backdrop = bottomControlsBackdrop,
-                labels = GlasmioTextSelectionLabels(
-                    cut = stringResource(android.R.string.cut),
-                    copy = stringResource(android.R.string.copy),
-                    paste = stringResource(android.R.string.paste),
-                    selectAll = stringResource(android.R.string.selectAll),
-                    more = stringResource(R.string.more_actions_title),
-                    expanded = stringResource(R.string.menu_expanded),
-                    collapsed = stringResource(R.string.menu_collapsed),
-                ),
+                inheritHost = inheritTextSelectionHost,
             ) {
     BoxWithConstraints(
         modifier = modifier
@@ -839,6 +860,7 @@ fun MusicScreen(
                 compact = shouldCompactMiniPlayer,
                 sheet = playerBottomSheetState,
                 centerTravel = miniPlayerCenterTravel,
+                externalProgress = if (coverOnly) coverCompactProgress else null,
             )
             val chromeHintProgress = navigationScroll.scrollHintProgress
             // UIKit's hint wrapper retains the regular accessory reservation even
@@ -1077,6 +1099,14 @@ fun MusicScreen(
                     !playerBottomSheetState.isExpanded || !playerBackgroundReady.value
                 }
             }
+            val locatorBottomPadding = remember(playerBottomSheetState) {
+                {
+                    val miniAnchor = if (playerBottomSheetState.progress == 0f &&
+                        !playerBottomSheetState.isDragging
+                    ) playerBottomSheetState.value else playerBottomSheetState.collapsedBound
+                    miniAnchor + NavigationBarBottomMargin
+                }
+            }
             val pageCacheActive = remember(playerBottomSheetState) {
                 derivedStateOf { playerBottomSheetState.isTransitioning }
             }
@@ -1110,6 +1140,11 @@ fun MusicScreen(
                 hint = miniPlayerHint,
                 centerTravel = miniPlayerCenterTravel,
                 searchVerticalOffset = searchMiniPlayerOffset,
+                searchBoundsState = adaptiveNavigation.tabBarBounds,
+                locatorBottomPadding = locatorBottomPadding,
+                playlistLocateHost = playlistLocateHost,
+                topBarMode = isLandscape,
+                pageVisible = pageVisible,
                 state = playerBottomSheetState,
                 backdrop = bottomControlsBackdrop,
                 pageDarkAppearance = pageDarkAppearance,
@@ -1120,6 +1155,14 @@ fun MusicScreen(
     } else
             GlasmioAdaptiveNavigationScaffold(
                 state = adaptiveNavigation,
+                sidebarSurfaceColor = when (LocalMusicUiStyle.current) {
+                    MusicUiStyle.Miuix -> top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.background
+                    MusicUiStyle.COUI -> io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.background
+                    MusicUiStyle.Glass -> null
+                },
+                sidebarTransition = if (LocalMusicUiStyle.current == MusicUiStyle.Glass)
+                    io.github.neoruaa.glasmio.scaffold.GlasmioSidebarTransition.Automatic
+                else io.github.neoruaa.glasmio.scaffold.GlasmioSidebarTransition.SplitView,
                 layout = if (isLandscape) GlasmioNavigationLayout.TopTabs else GlasmioNavigationLayout.BottomBar,
                 sidebarEnabled = !pictureInPictureMode && selectionToolbar.content.value == null,
                 extendContentUnderSidebar = true,
@@ -1129,7 +1172,11 @@ fun MusicScreen(
                         .padding(start = 10.dp, end = 10.dp, bottom = 10.dp)) {
                         GlasmioSidebarToolbar(
                             leading = {
-                                Text(stringResource(R.string.app_name), style = IosTypography.headline,
+                                Text(stringResource(R.string.app_name), style = when (LocalMusicUiStyle.current) {
+                                    MusicUiStyle.Miuix -> top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.title3
+                                    MusicUiStyle.COUI -> io.github.suqi8.coui.kmp.theme.COUITheme.textStyles.headlineS
+                                    MusicUiStyle.Glass -> IosTypography.headline
+                                },
                                     modifier = Modifier.padding(horizontal = 10.dp))
                             },
                             trailing = {
@@ -1139,7 +1186,7 @@ fun MusicScreen(
                                 ) { GlasmioSidebarToggleIcon() }
                             },
                         )
-                        GlasmioSidebarSearchField(
+                        MusicSidebarSearchField(
                             query = sidebarQuery,
                             onQueryChange = { sidebarQuery = it },
                             onSearch = {
@@ -1150,20 +1197,20 @@ fun MusicScreen(
                         )
                         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                             navigationItems.forEach { item ->
-                                GlasmioSidebarRow(
+                                MusicSidebarRow(
                                     title = stringResource(item.labelRes),
                                     symbol = item.symbol,
                                     selected = selectedLibraryPage == null && item == selectedNavigationItem,
                                     onClick = { selectNavigationItem(item) },
                                 )
                             }
-                            GlasmioSidebarSectionHeader(
+                            MusicSidebarSectionHeader(
                                 title = stringResource(R.string.app_tab_library),
                                 expanded = sidebarLibraryExpanded,
                                 onExpandedChange = { sidebarLibraryExpanded = it },
                             )
                             if (sidebarLibraryExpanded) sidebarLibraryPages.forEach { page ->
-                                GlasmioSidebarRow(
+                                MusicSidebarRow(
                                     title = stringResource(page.titleRes),
                                     symbol = page.symbol,
                                     selected = page == selectedLibraryPage,
@@ -1186,6 +1233,11 @@ fun MusicScreen(
                         hint = miniPlayerHint,
                         centerTravel = miniPlayerCenterTravel,
                         searchVerticalOffset = searchMiniPlayerOffset,
+                        searchBoundsState = adaptiveNavigation.tabBarBounds,
+                        locatorBottomPadding = locatorBottomPadding,
+                        playlistLocateHost = playlistLocateHost,
+                        topBarMode = isLandscape,
+                        pageVisible = pageVisible,
                         state = playerBottomSheetState,
                         backdrop = bottomControlsBackdrop,
                         pageDarkAppearance = pageDarkAppearance,
@@ -1252,9 +1304,7 @@ fun MusicScreen(
                             }
                             // Match the opaque root behind transparent page content. Keep
                             // this outside the backdrop recording so glass samples are intact.
-                            .background(MaterialTheme.colorScheme.background)
-                            .layerBackdrop(bottomBackdrop)
-                            .trackBackdropPosition(bottomBackdrop),
+                            .background(MaterialTheme.colorScheme.background),
                     ) {
                         CompositionLocalProvider(
                             LocalGlassBackdrop provides glassBackdrop,
@@ -1262,12 +1312,28 @@ fun MusicScreen(
                             val entryViewModelOwners = remember {
                                 mutableMapOf<String, MeiNavEntryViewModelStoreOwner>()
                             }
+                            DisposableEffect(entryViewModelOwners) {
+                                onDispose {
+                                    entryViewModelOwners.values.forEach { it.clear() }
+                                    entryViewModelOwners.clear()
+                                }
+                            }
                             val headerMotion = remember {
                                 GlasmioNavHeaderMotion((backStack.last() as MeiRoute).route) { from, to, pop ->
                                     if (from in homeNavigationRoutes && to in homeNavigationRoutes
                                     ) GlasmioNavigationOperation.Tab
                                     else if (pop) GlasmioNavigationOperation.Pop
                                     else GlasmioNavigationOperation.Push
+                                }
+                            }
+                            LaunchedEffect(headerMotion, playlistLocateHost) {
+                                snapshotFlow {
+                                    val frame = headerMotion.frame.value
+                                    val idle = frame.phase == GlasmioNavigationPhase.Idle
+                                    idle to (if (idle) frame.toEntryKey else frame.fromEntryKey)
+                                }.collect { (idle, activeKey) ->
+                                    playlistLocateHost.navigationVisible = idle
+                                    playlistLocateHost.activeEntryKey = activeKey
                                 }
                             }
                             LaunchedEffect(pageHeaders, headerMotion, backStack) {
@@ -1279,7 +1345,10 @@ fun MusicScreen(
                             val viewModelEntryDecorator = remember(context) {
                                 NavEntryDecorator<NavKey>(
                                     onPop = { contentKey ->
-                                        entryViewModelOwners.remove(contentKey.toString())?.clear()
+                                        val key = contentKey.toString()
+                                        if (key !in homeNavigationRoutes) {
+                                            entryViewModelOwners.remove(key)?.clear()
+                                        }
                                     },
                                     decorate = { entry ->
                                         val route = entry.contentKey.toString()
@@ -1349,6 +1418,7 @@ fun MusicScreen(
                                             )
                                         }
                                         CompositionLocalProvider(
+                                            LocalPlaylistLocateOwner provides meiRoute.route,
                                             com.ljyh.mei.ui.navigation.LocalMeiloXSearchTopPadding provides
                                                 if (isLandscape && meiRoute.route == Screen.Search.route) 56.dp + com.ljyh.mei.constants.LandscapeSearchTopAdjustment else 0.dp,
                                             LocalPlayerAwareWindowInsets provides
@@ -1400,6 +1470,21 @@ fun MusicScreen(
                             }
                             GlasmioNavigationScaffold(
                                 motion = headerMotion,
+                                nativePage = currentRoute?.let { current ->
+                                    val route = current.substringBefore('?')
+                                    val direct = setOf(Screen.Home.route, Screen.FindMusic.route,
+                                        Screen.Library.route, Screen.Search.route, Screen.LocalMusic.route,
+                                        Screen.Setting.route, Screen.AppearanceSettings.route,
+                                        Screen.LyricsSettings.route, Screen.GeneralSettings.route,
+                                        Screen.PlaySettings.route, Screen.EqualizerSettings.route)
+                                    route in direct || listOf(Screen.SourceContent.route,
+                                        Screen.SourceArtistSongs.route, Screen.SourceArtistAlbums.route,
+                                        Screen.ArtistSongs.route, Screen.ArtistAlbums.route,
+                                        Screen.SearchResult.route, Screen.LocalSongList.route,
+                                        Screen.PlayList.route, Screen.Album.route, Screen.Artist.route,
+                                        Screen.PlaylistCategory.route, Screen.LibraryCategory.route)
+                                        .any { route == it || route.startsWith("$it/") }
+                                } == true,
                                 contentBackdrop = pageContentBackdrop,
                                 header = { pageHeaders.entry(it).spec },
                                 topBar = if (isLandscape) ({ availableWidth ->
@@ -1437,51 +1522,67 @@ fun MusicScreen(
                                     }
                                 }) else null,
                             ) {
-                                GlasmioNavDisplay(
-                                    sceneState = sceneState,
-                                    motion = headerMotion,
-                                    // NavDisplay retains this state in remembered gesture calculations.
-                                    navigationEventState = navigationEventState,
-                                    // The scene-state overload needs this callback for in-content swipe back.
-                                    onBack = { navController.popBackStack() },
-                                    swipeBackEnabled = !active && !playerContentVisible,
-                                    modifier = Modifier.fillMaxSize(),
-                                    transitionSpec = {
-                                        if (usesHomeAlphaTransition()) {
-                                            homeAlphaTransition()
-                                        } else {
-                                            iosTransitionSpec<NavKey>(navigationLayoutDirection, density.density).invoke(this)
-                                        }
-                                    },
-                                    popTransitionSpec = {
-                                        if (usesHomeAlphaTransition()) {
-                                            homeAlphaTransition()
-                                        } else {
-                                            iosPopTransitionSpec<NavKey>(navigationLayoutDirection, density.density).invoke(this)
-                                        }
-                                    },
-                                    predictivePopTransitionSpec = { swipeEdge ->
-                                        if (usesHomeAlphaTransition()) {
-                                            homeAlphaTransition()
-                                        } else {
-                                            iosPredictivePopTransitionSpec<NavKey>(navigationLayoutDirection, density.density)
-                                                .invoke(this, swipeEdge)
-                                        }
-                                    },
-                                    transitionEffects = remember(
-                                        navController.usesMiuixTransitionEffects,
-                                    ) {
-                                        if (navController.usesMiuixTransitionEffects) {
-                                            IosNavigationTransitionEffects
-                                        } else {
-                                            NavDisplayTransitionEffects(
-                                                enableCornerClip = false,
-                                                dimAmount = 0f,
-                                                blockInputDuringTransition = false,
-                                            )
-                                        }
-                                    },
-                                )
+                                val pageMiniPlayerVerticalOffset = remember(
+                                    miniPlayerChromeMotion, miniPlayerCenterTravel, searchMiniPlayerOffset,
+                                ) {
+                                    {
+                                        miniPlayerCenterTravel * miniPlayerChromeMotion.verticalProgress.value +
+                                            searchMiniPlayerOffset()
+                                    }
+                                }
+                                CompositionLocalProvider(
+                                    LocalMiniPlayerChromeMotion provides miniPlayerChromeMotion,
+                                    LocalMiniPlayerSearchBounds provides adaptiveNavigation.tabBarBounds,
+                                    LocalMiniPlayerVerticalOffset provides pageMiniPlayerVerticalOffset,
+                                    LocalPlaylistLocateHost provides playlistLocateHost,
+                                ) {
+                                    GlasmioNavDisplay(
+                                        sceneState = sceneState,
+                                        motion = headerMotion,
+                                        // NavDisplay retains this state in remembered gesture calculations.
+                                        navigationEventState = navigationEventState,
+                                        // The scene-state overload needs this callback for in-content swipe back.
+                                        onBack = { navController.popBackStack() },
+                                        swipeBackEnabled = !active && !playerContentVisible,
+                                        retainedTabKeys = homeNavigationRoutes,
+                                        modifier = Modifier.fillMaxSize(),
+                                        transitionSpec = {
+                                            if (usesHomeAlphaTransition()) {
+                                                homeAlphaTransition()
+                                            } else {
+                                                iosTransitionSpec<NavKey>(navigationLayoutDirection, density.density).invoke(this)
+                                            }
+                                        },
+                                        popTransitionSpec = {
+                                            if (usesHomeAlphaTransition()) {
+                                                homeAlphaTransition()
+                                            } else {
+                                                iosPopTransitionSpec<NavKey>(navigationLayoutDirection, density.density).invoke(this)
+                                            }
+                                        },
+                                        predictivePopTransitionSpec = { swipeEdge ->
+                                            if (usesHomeAlphaTransition()) {
+                                                homeAlphaTransition()
+                                            } else {
+                                                iosPredictivePopTransitionSpec<NavKey>(navigationLayoutDirection, density.density)
+                                                    .invoke(this, swipeEdge)
+                                            }
+                                        },
+                                        transitionEffects = remember(
+                                            navController.usesMiuixTransitionEffects,
+                                        ) {
+                                            if (navController.usesMiuixTransitionEffects) {
+                                                IosNavigationTransitionEffects
+                                            } else {
+                                                NavDisplayTransitionEffects(
+                                                    enableCornerClip = false,
+                                                    dimAmount = 0f,
+                                                    blockInputDuringTransition = false,
+                                                )
+                                            }
+                                        },
+                                    )
+                                }
                                 AnimatedVisibility(
                                     visible = active,
                                     enter = fadeIn(),
@@ -1567,7 +1668,13 @@ fun MusicScreen(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         // Keep expanded navigation and both compact controls below the mini-player.
-                        .zIndex(0.5f),
+                        .zIndex(0.5f)
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints)
+                            layout(placeable.width, placeable.height) {
+                                if (pageVisible.value) placeable.place(0, 0)
+                            }
+                        },
                 ) {
                     AnimatedBottomNavigationRow(
                         compactProgress = compactNavigationProgress,
@@ -1595,6 +1702,7 @@ fun MusicScreen(
                         backdrop = bottomControlsBackdrop,
                         playerBottomSheetState = playerBottomSheetState,
                         bottomMargin = navigationBottomMargin,
+                        onSearchBoundsChanged = { adaptiveNavigation.tabBarBounds.value = it },
                     )
                 }
                 selectionToolbar.content.value?.let { toolbar ->
@@ -1674,13 +1782,43 @@ private fun Scene<NavKey>.currentRoute(): String? =
     entries.lastOrNull()?.contentKey as? String
 
 @Composable
+fun MusicTextSelectionHost(
+    backdrop: Backdrop,
+    inheritHost: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    if (inheritHost) {
+        content()
+    } else {
+        GlasmioTextSelectionHost(
+            backdrop = backdrop,
+            labels = GlasmioTextSelectionLabels(
+                    cut = stringResource(android.R.string.cut),
+                    copy = stringResource(android.R.string.copy),
+                    paste = stringResource(android.R.string.paste),
+                    selectAll = stringResource(android.R.string.selectAll),
+                    more = stringResource(R.string.more_actions_title),
+                    expanded = stringResource(R.string.menu_expanded),
+                    collapsed = stringResource(R.string.menu_collapsed),
+                ),
+            content = content,
+        )
+    }
+}
+
+@Composable
 private fun BoxScope.AnimatedMiniPlayerLayer(
     motion: MiniPlayerChromeMotion,
     hint: MiniPlayerChromeHint,
     centerTravel: Dp,
     searchVerticalOffset: () -> Dp,
+    searchBoundsState: State<androidx.compose.ui.geometry.Rect?>,
+    locatorBottomPadding: () -> Dp,
+    playlistLocateHost: PlaylistLocateHostState,
+    topBarMode: Boolean,
     state: GlasmioBottomSheetState,
     backdrop: Backdrop,
+    pageVisible: State<Boolean>,
     pageDarkAppearance: Boolean?,
     onBackgroundReadyChanged: (Boolean) -> Unit,
     lyricsRequest: androidx.compose.runtime.MutableState<Boolean>,
@@ -1689,6 +1827,27 @@ private fun BoxScope.AnimatedMiniPlayerLayer(
         {
             centerTravel * motion.verticalProgress.value +
                 searchVerticalOffset()
+        }
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(0.9f)
+            .layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints)
+                layout(placeable.width, placeable.height) {
+                    if (pageVisible.value) {
+                        placeable.place(0, 0)
+                    }
+                }
+            },
+    ) {
+        CompositionLocalProvider(
+            LocalGlassBackdrop provides backdrop,
+            LocalMiniPlayerSearchBounds provides searchBoundsState,
+            LocalMiniPlayerVerticalOffset provides miniPlayerVerticalOffset,
+        ) {
+            PlaylistLocateChromeLayer(playlistLocateHost, locatorBottomPadding, topBarMode)
         }
     }
     Box(
@@ -1729,7 +1888,24 @@ private fun AnimatedBottomNavigationRow(
     backdrop: Backdrop,
     playerBottomSheetState: GlasmioBottomSheetState,
     bottomMargin: Dp,
+    onSearchBoundsChanged: (androidx.compose.ui.geometry.Rect) -> Unit = {},
 ) {
+    if (com.ljyh.mei.ui.miuix.isMiuix) {
+        top.yukonga.miuix.kmp.basic.NavigationBar(
+            modifier = Modifier.fillMaxWidth().padding(bottom = bottomMargin).offset {
+                IntOffset(0, ((bottomMargin + NavigationBarHeight) * playerBottomSheetState.progress.coerceIn(0f, 1f)).roundToPx())
+            }, defaultWindowInsetsPadding = false) {
+            (items + GlasmioTabItem(Index.Search, stringResource(R.string.app_tab_search), SfSymbol.Search)).forEach { item ->
+                top.yukonga.miuix.kmp.basic.TextButton(
+                    text = if (item.key == selectedKey) "• ${item.label}" else item.label,
+                    onClick = { if (item.key == Index.Search) onSearchClick() else onSelected(item.key) },
+                    modifier = Modifier.weight(1f).onGloballyPositioned {
+                        if (item.key == Index.Search) onSearchBoundsChanged(it.boundsInWindow())
+                    })
+            }
+        }
+        return
+    }
     GlasmioNavigationBarWithTrailingItem(
         items = items,
         trailingItem = GlasmioTabItem(Index.Search, stringResource(R.string.app_tab_search), SfSymbol.Search),
@@ -1738,6 +1914,7 @@ private fun AnimatedBottomNavigationRow(
         onSelected = { item -> if (item == Index.Search) onSearchClick() else onSelected(item) },
         compactProgress = compactProgress,
         backdrop = backdrop,
+        onItemBoundsChanged = { key, bounds -> if (key == Index.Search) onSearchBoundsChanged(bounds) },
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = bottomNavigationHorizontalMargin)
@@ -1784,3 +1961,92 @@ private fun AnimatedContentTransitionScope<Scene<NavKey>>.usesHomeAlphaTransitio
 
 private fun AnimatedContentTransitionScope<Scene<NavKey>>.homeAlphaTransition(): ContentTransform =
     fadeIn() togetherWith fadeOut()
+
+@Composable
+private fun MusicSidebarRow(
+    title: String,
+    symbol: io.github.neoruaa.glasmio.icons.SfSymbol,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val target = Modifier.fillMaxWidth().semantics { this.selected = selected }
+    when (LocalMusicUiStyle.current) {
+        MusicUiStyle.Miuix -> top.yukonga.miuix.kmp.basic.BasicComponent(
+            title = title,
+            modifier = target,
+            startAction = {
+                io.github.neoruaa.glasmio.icons.SfIcon(symbol, null,
+                    tint = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.primary)
+            },
+            onClick = onClick,
+            role = androidx.compose.ui.semantics.Role.Tab,
+            holdDownState = selected,
+            insideMargin = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
+        )
+        MusicUiStyle.COUI -> io.github.suqi8.coui.kmp.basic.BasicComponent(
+            title = title,
+            modifier = target,
+            startAction = {
+                io.github.neoruaa.glasmio.icons.SfIcon(symbol, null,
+                    tint = io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.primary)
+            },
+            onClick = onClick,
+            role = androidx.compose.ui.semantics.Role.Tab,
+            selected = selected,
+            insideMargin = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
+        )
+        MusicUiStyle.Glass -> GlasmioSidebarRow(
+            title = title, symbol = symbol, selected = selected, onClick = onClick,
+        )
+    }
+}
+
+@Composable
+private fun MusicSidebarSearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onSearch: () -> Unit,
+    placeholder: String,
+) {
+    if (LocalMusicUiStyle.current == MusicUiStyle.Glass) {
+        GlasmioSidebarSearchField(
+            query = query, onQueryChange = onQueryChange, onSearch = onSearch, placeholder = placeholder,
+        )
+    } else {
+        com.ljyh.mei.ui.coui.CouiTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp),
+            placeholder = placeholder,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                imeAction = androidx.compose.ui.text.input.ImeAction.Search,
+            ),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onSearch() }),
+        )
+    }
+}
+
+@Composable
+private fun MusicSidebarSectionHeader(
+    title: String,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+) {
+    if (LocalMusicUiStyle.current == MusicUiStyle.Glass) {
+        GlasmioSidebarSectionHeader(
+            title = title, expanded = expanded, onExpandedChange = onExpandedChange,
+        )
+    } else {
+        com.ljyh.mei.ui.coui.CouiListRow(
+            title = title,
+            onClick = { onExpandedChange(!expanded) },
+            showTopSeparator = false,
+            showDisclosure = false,
+            trailing = {
+                io.github.neoruaa.glasmio.icons.SfIcon(
+                    if (expanded) "chevron.down" else "chevron.forward", null, size = 12.dp,
+                )
+            },
+        )
+    }
+}

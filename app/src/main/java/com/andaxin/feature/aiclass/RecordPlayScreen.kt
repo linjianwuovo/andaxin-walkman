@@ -5,6 +5,10 @@ import android.net.Uri
 import android.widget.MediaController
 import android.widget.VideoView
 import com.andaxin.core.design.safeGlassSurface
+import com.andaxin.core.design.SecondarySelectionSurface
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.sizeIn
@@ -105,17 +109,21 @@ fun RecordPlayScreen(resourceId: String, onBack: () -> Unit) {
             ) {
                 sources.forEachIndexed { i, s ->
                     val on = i == picked
-                    Text(
-                        text = s.title,
-                        fontSize = Type.body,
-                        color = if (on) MaterialTheme.colorScheme.primary else ink.muted,
-                        modifier = Modifier
+                    SecondarySelectionSurface(
+                        onClick = { picked = i },
+                        selected = on,
+                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                            .semantics { selected = on },
+                        glassModifier = Modifier
                             .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                             .clip(Radius.pill)
                             .safeGlassSurface(Radius.pill, selected = on)
                             .pressClick { picked = i }
+                            .semantics { selected = on }
                             .padding(horizontal = Gap.md, vertical = Gap.sm),
-                    )
+                    ) {
+                        Text(text = s.title, fontSize = Type.body, color = if (on) MaterialTheme.colorScheme.primary else ink.muted)
+                    }
                 }
             }
             Spacer(Modifier.height(Gap.md))
@@ -163,7 +171,7 @@ fun RecordPlayScreen(resourceId: String, onBack: () -> Unit) {
 @Composable
 private fun Player(id: String, url: String, tag: String) {
     val graph = LocalAppGraph.current
-    val ink = LocalInk.current
+    val onMedia = Color.White.copy(alpha = 0.87f)
     var trouble by remember(tag, url) { mutableStateOf<String?>(null) }
     var ready by remember(tag, url) { mutableStateOf(false) }
     var resumeAt by remember(tag, url) { mutableStateOf(0) }
@@ -199,10 +207,10 @@ private fun Player(id: String, url: String, tag: String) {
         Modifier
             .fillMaxWidth()
             .height(220.dp)
-            .background(androidx.compose.ui.graphics.Color.Black, Radius.tag),
+            .background(Color.Black, Radius.tag),
     ) {
         if (url.isBlank()) {
-            Text("没给地址", fontSize = Type.body, color = ink.faint, modifier = Modifier.align(Alignment.Center))
+            Text("没给地址", fontSize = Type.body, color = onMedia, modifier = Modifier.align(Alignment.Center))
         } else {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
@@ -236,12 +244,14 @@ private fun Player(id: String, url: String, tag: String) {
                     }
                 },
             )
-            if (!ready) {
+            if (!ready || trouble != null) {
                 Text(
                     text = trouble ?: "正在起流…",
                     fontSize = Type.meta,
-                    color = ink.faint,
-                    modifier = Modifier.align(Alignment.Center),
+                    color = onMedia,
+                    modifier = Modifier.align(Alignment.Center)
+                        .background(Color.Black, Radius.tag)
+                        .padding(horizontal = Gap.md, vertical = Gap.sm),
                 )
             }
         }

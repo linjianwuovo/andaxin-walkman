@@ -13,9 +13,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.andaxin.app.LocalAppGraph
 import com.andaxin.core.design.Gap
 import com.andaxin.core.design.LocalInk
@@ -25,13 +27,15 @@ import com.andaxin.data.capture.SecondClass
 import com.andaxin.feature.brief.ScaffoldPage
 import com.andaxin.shell.Hairline
 import com.andaxin.shell.Labeled
+import com.andaxin.shell.RowLine
 import com.andaxin.shell.SectionTitle
 import com.andaxin.shell.Sheet
+import kotlinx.coroutines.launch
 
 /**
  * 第二课堂：学分总览 + 我的申报，一屏看完。
  *
- * 只做有真报文的那两条读口（`credit/overview`、`credit/applications`）—— 可选活动那一屏
+ * 只读取学分总览、我的申报和学生学分；可选活动那一屏
  * 参数抄全了但响应形状没实样，不拿猜的字段名往界面上摆；写口（申报、问卷、传附件）一条不接。
  * 数字全部原样显示：服务端给的是字符串（"0.05"），这里不做四舍五入、不换算。
  */
@@ -39,13 +43,32 @@ import com.andaxin.shell.Sheet
 fun SecondClassScreen(onBack: () -> Unit) {
     val graph = LocalAppGraph.current
     val ink = LocalInk.current
-    var data by remember { mutableStateOf<SecondClass?>(null) }
-    var loading by remember { mutableStateOf(true) }
-    LaunchedEffect(Unit) {
-        data = graph.secondClass.load()
-        loading = false
+    val session by graph.session.state.collectAsStateWithLifecycle(com.andaxin.core.store.Session())
+    val scope = rememberCoroutineScope()
+    var data by remember(session.loggedIn, session.generation) { mutableStateOf<SecondClass?>(null) }
+    var loading by remember(session.loggedIn, session.generation) { mutableStateOf(session.loggedIn) }
+    LaunchedEffect(session.loggedIn, session.generation) {
+        if (!session.loggedIn) return@LaunchedEffect
+        try {
+            data = graph.secondClass.load()
+        } finally {
+            loading = false
+        }
     }
     ScaffoldPage(title = "第二课堂", onBack = onBack) {
+        if (!session.loggedIn) {
+            Sheet {
+                Text("登录后查看第二课堂", fontSize = Type.body, color = ink.strong)
+                Spacer(Modifier.height(Gap.sm))
+                RowLine("去登录", sub = "查看学分与申报记录", onClick = {
+                    scope.launch {
+                        graph.session.leaveBrowsing()
+                        onBack()
+                    }
+                })
+            }
+            return@ScaffoldPage
+        }
         val d = data
         if (loading && d == null) {
             Text("正在拉第二课堂…", fontSize = Type.body, color = ink.faint)
@@ -58,7 +81,7 @@ fun SecondClassScreen(onBack: () -> Unit) {
                 Spacer(Modifier.height(Gap.md))
             }
             Sheet {
-                Labeled(label = "总学分", value = d.total + (if (d.required.isBlank()) "" else " / " + d.required))
+                Labeled(label = "总学分", value = d.total.ifBlank { "—" } + (if (d.required.isBlank()) "" else " / " + d.required))
             }
             if (d.modules.isNotEmpty()) {
                 Spacer(Modifier.height(Gap.lg))
@@ -88,7 +111,7 @@ fun SecondClassScreen(onBack: () -> Unit) {
             if (d.applies.isEmpty()) {
                 Sheet {
                     Text(
-                        "没有申报记录（学校那一条回的是空列表，不是没拉到）。",
+                        "当前没有可显示的申报记录。",
                         fontSize = Type.meta,
                         color = ink.faint,
                         lineHeight = Type.metaLine,

@@ -25,7 +25,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.CircularProgressIndicator
+import com.ljyh.mei.ui.style.MusicCircularProgressIndicator as CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,6 +51,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
+import com.ljyh.mei.LocalMusicUiStyle
+import com.ljyh.mei.MusicUiStyle
+import com.ljyh.mei.ui.style.MusicText
+import com.ljyh.mei.ui.style.musicAccentColor
+import io.github.suqi8.coui.kmp.theme.COUITheme
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -71,10 +78,10 @@ import com.ljyh.mei.data.model.toMediaMetadata
 import com.ljyh.mei.playback.queue.ListQueue
 import com.ljyh.mei.ui.component.globalProfileHeaderAction
 import com.ljyh.mei.ui.component.item.Track
-import io.github.neoruaa.glasmio.ui.GlasmioButton
-import io.github.neoruaa.glasmio.ui.GlasmioSegmentedControl
+import com.ljyh.mei.ui.coui.CouiButton as GlasmioButton
+import com.ljyh.mei.ui.coui.CouiSegmentedControl as GlasmioSegmentedControl
 import com.ljyh.mei.ui.navigation.MeiloXPinnedListPage
-import io.github.neoruaa.glasmio.ui.GlasmioListRow
+import com.ljyh.mei.ui.coui.CouiListRow as GlasmioListRow
 import io.github.neoruaa.glasmio.core.IosTypography
 import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.glass.rememberGlasmioMenuAnchorState
@@ -297,7 +304,7 @@ private fun PodcastCategoryTab(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    Text(
+    PodcastCategoryText(
         text = title,
         color = if (selected) Color.White else LocalGlassColors.current.content,
         style = IosTypography.subheadline,
@@ -306,12 +313,44 @@ private fun PodcastCategoryTab(
         modifier = Modifier
             .clip(ContinuousRoundedRectangle(50))
             .background(
-                if (selected) MaterialTheme.colorScheme.primary
-                else LocalGlassColors.current.groupedBackground,
+                if (selected) {
+                    if (LocalMusicUiStyle.current == MusicUiStyle.Glass) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        musicAccentColor
+                    }
+                } else LocalGlassColors.current.groupedBackground,
             )
             .clickable(onClick = onClick)
             .padding(horizontal = 15.dp, vertical = 7.dp),
     )
+}
+
+@Composable
+private fun PodcastCategoryText(
+    text: String,
+    color: Color,
+    style: TextStyle,
+    fontWeight: FontWeight,
+    maxLines: Int,
+    modifier: Modifier,
+) {
+    if (LocalMusicUiStyle.current == MusicUiStyle.Glass) {
+        Text(
+            text = text, color = color, style = style,
+            fontWeight = fontWeight, maxLines = maxLines, modifier = modifier,
+        )
+    } else {
+        MusicText(
+            text = text, color = color,
+            style = if (LocalMusicUiStyle.current == MusicUiStyle.COUI) {
+                COUITheme.textStyles.buttonM
+            } else {
+                MiuixTheme.textStyles.button
+            },
+            fontWeight = fontWeight, maxLines = maxLines, modifier = modifier,
+        )
+    }
 }
 
 @Composable

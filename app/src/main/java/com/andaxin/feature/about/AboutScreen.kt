@@ -121,20 +121,13 @@ fun AboutScreen(
          * 放自己一张卡，是因为它跟上面那两行"去处"不是一类东西 —— 那两行去的是别人的站。
          */
         Sheet {
-            RowLine("开源许可", sub = "GNU GPL v3 全文 · 第三方组件", onClick = { open(Route.LICENSES) })
+            RowLine("开源许可", sub = "GNU GPL v3 · Melox 修改说明 · Miuix / COUI / SoftGlass", onClick = { open(Route.LICENSES) })
         }
 
         Spacer(Modifier.height(Gap.lg))
         UpdateCard(open)
 
         Spacer(Modifier.height(Gap.lg))
-        Text(
-            text = "边界：不代你提交申请、不代你付款、不后台刷任何进度 —— 写操作一律停在最后一步，由你按下去。",
-            fontSize = Type.meta,
-            lineHeight = Type.metaLine,
-            color = ink.muted,
-        )
-        Spacer(Modifier.height(Gap.xs))
         // 包名从名片里挪到这儿：它是查问题时要念给我听的那一个，不是每天要看的东西
         Text("包名 ${BuildConfig.APPLICATION_ID}", fontSize = Type.micro, color = ink.faint)
         Spacer(Modifier.height(Gap.xl))

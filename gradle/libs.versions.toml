@@ -16,7 +16,9 @@ coroutines = "1.10.2"
 # miuix 0.9.4 经 material3-window-size-class 1.12.0-alpha03 硬要求 0.7.1（0.6.1 压不回去）
 kotlinx-datetime = "0.7.1"
 ktor = "3.2.2"
-miuix = "0.9.4"
+miuix = "0.9.5-beta04"
+coui = "2.1.0"
+softglass = "0.1.4"
 org-json = "20250517"
 # ios 分支的外观底座：iOS 27 液态玻璃复刻框架（Apache-2.0，minSdk 33）
 glasmio = "0.1.2"
@@ -52,6 +54,8 @@ kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-cor
 kotlinx-datetime = { group = "org.jetbrains.kotlinx", name = "kotlinx-datetime", version.ref = "kotlinx-datetime" }
 datastore-preferences-core = { group = "androidx.datastore", name = "datastore-preferences-core", version.ref = "datastore" }
 miuix-ui = { group = "top.yukonga.miuix.kmp", name = "miuix-ui", version.ref = "miuix" }
+coui-ui = { module = "io.github.suqi8.coui.kmp:coui-ui", version.ref = "coui" }
+softglass = { module = "com.github.HaoZai000.SoftGlass:softglass", version.ref = "softglass" }
 ktor-client-core = { group = "io.ktor", name = "ktor-client-core", version.ref = "ktor" }
 ktor-client-darwin = { group = "io.ktor", name = "ktor-client-darwin", version.ref = "ktor" }
 kotlin-test = { group = "org.jetbrains.kotlin", name = "kotlin-test", version.ref = "kotlin" }

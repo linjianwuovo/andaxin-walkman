@@ -83,8 +83,10 @@ fun LiquidMenuMorphSurface(
     contentModifier: Modifier = Modifier,
     panelTransform: (GraphicsLayerScope.() -> Unit)? = null,
     menuScaleOrigin: TransformOrigin = transformOrigin,
+    backgroundAlpha: Float = 1f,
     content: @Composable ColumnScope.(LayerBackdrop) -> Unit,
 ) {
+    val presentation = LocalGlasmioMenuPresentation.current
     val localDensity = LocalDensity.current
     val context = materialContext ?: rememberGlassMaterialContext()
     val colors = context.colors
@@ -96,7 +98,7 @@ fun LiquidMenuMorphSurface(
     }
     val source = rememberCrossWindowBackdrop(backdrop)
     val renderer = rememberGlassMorphRenderer(
-        source, active = true, blurRadius = NavigationGlassMaterial.RegularMedium.frostRadius,
+        source, active = presentation == null, blurRadius = NavigationGlassMaterial.RegularMedium.frostRadius,
         programs = shaderPrograms, materialPreset = NavigationGlassMaterial.RegularMedium, isDark = context.isDark,
         darkFraction = context.darkFraction,
     )
@@ -115,8 +117,8 @@ fun LiquidMenuMorphSurface(
     DisposableEffect(sourceShadow) {
         onDispose { sourceShadow.release() }
     }
-    val portal = remember(shaderPrograms) {
-        if (isRuntimeShaderSupported()) shaderPrograms?.portal ?: RuntimeShader(LiquidMenuPortalShader) else null
+    val portal = remember(shaderPrograms, presentation == null) {
+        if (presentation == null && isRuntimeShaderSupported()) shaderPrograms?.portal ?: RuntimeShader(LiquidMenuPortalShader) else null
     }
     DisposableEffect(portal) {
         onDispose {
@@ -133,9 +135,10 @@ fun LiquidMenuMorphSurface(
     val sourceContents = rememberGraphicsLayer()
     val materialOpacity = rememberGraphicsLayer()
     val drawCache = remember(motion) { LiquidMenuDrawCache() }
-    val luminanceModifier = remember(source, context.luminanceState, motion, screenOrigin, sourceHasGlassBackground) {
+    val surfaceAlpha = backgroundAlpha.coerceIn(0f, 1f)
+    val luminanceModifier = remember(source, context.luminanceState, motion, screenOrigin, sourceHasGlassBackground, presentation == null) {
         val luminance = context.luminanceState
-        if (luminance != null) Modifier.sampleBackdropLuminance(
+        if (presentation == null && luminance != null) Modifier.sampleBackdropLuminance(
             backdrop = source, luminanceState = luminance,
             sampleBounds = {
                 val frame = motion.frame
@@ -203,7 +206,7 @@ fun LiquidMenuMorphSurface(
                 val sourceExtent = motion.sourceBounds.size.minDimension
                 val knownSourceMaterial = sourceNativeMaterial ?: standardSourceMaterial?.takeIf { sourceExtent > 0f }
                     ?.forSize(sourceExtent / density)
-                renderer.updateBlurRadius(
+                if (presentation == null) renderer.updateBlurRadius(
                     if (sourceHasGlassBackground) {
                         val sourceFrost = sourceFrostRadius ?: sourceMaterial?.frostRadius ?: 5.dp
                         sourceFrost + (NavigationGlassMaterial.RegularMedium.frostRadius - sourceFrost) * frame.contentProgress
@@ -229,7 +232,8 @@ fun LiquidMenuMorphSurface(
                     addPath(shape.path(bounds.size))
                     translate(bounds.topLeft)
                 }
-                if (isRuntimeShaderSupported()) fieldTexture.update(shape.sampledField(), bounds.topLeft)
+                if (presentation == null && isRuntimeShaderSupported()) fieldTexture.update(shape.sampledField(), bounds.topLeft)
+                if (presentation == null) {
                 // Evaluate the live block rather than the layer's possibly previous-frame
                 // coordinate matrix. The measured screen origin belongs to the stable host.
                 samplingLayer.reset(this, size)
@@ -246,7 +250,7 @@ fun LiquidMenuMorphSurface(
                 )
                 // The native lens reaches 75 pt; dispersion can sample twice its
                 // displacement. Reserve the complete optical range before the first frame.
-                val sampleGuard = 200.dp.toPx()
+                val sampleGuard = 56.dp.toPx()
                 val opticalGuard = 2f * kotlin.math.abs(frame.lensAmount) * maxOf(1f, sampleScale.x, sampleScale.y) + 50.dp.toPx()
                 val required = visualBounds.inflate(opticalGuard)
                 val previousCapture = drawCache.viewport
@@ -348,10 +352,11 @@ fun LiquidMenuMorphSurface(
                         sampleScale = sampleScale,
                     )
                 }
-                if (!sourceHasGlassBackground && frame.contentProgress < 1f) {
-                    // Fade the plain menu as one material group; opaque completion owns
-                    // its final shadow without retaining an extra full-opacity layer.
-                    renderer.drawDropShadow(this, shape, bounds, frame.contentProgress)
+                val plainTransition = !sourceHasGlassBackground && frame.contentProgress < 1f
+                if (plainTransition || surfaceAlpha < 1f) {
+                    if (plainTransition) {
+                        renderer.drawDropShadow(this, shape, bounds, frame.contentProgress * surfaceAlpha)
+                    }
                     val preset = NavigationGlassMaterial.RegularMedium
                     val shadowPadding = ceil(preset.shadowRadius.toPx() * 1.5f) + 1.dp.toPx()
                     val shadowOffset = preset.shadowOffsetY.toPx()
@@ -369,7 +374,7 @@ fun LiquidMenuMorphSurface(
                     drawCache.materialCapture = materialCapture
                     val surfaceSize = size
                     materialOpacity.clip = true
-                    materialOpacity.alpha = frame.contentProgress
+                    materialOpacity.alpha = surfaceAlpha * if (plainTransition) frame.contentProgress else 1f
                     materialOpacity.record(
                         density = localDensity,
                         layoutDirection = layoutDirection,
@@ -391,6 +396,10 @@ fun LiquidMenuMorphSurface(
                 } else {
                     drawMaterial()
                 }
+                } else {
+                    val fillAlpha = surfaceAlpha * if (!sourceHasGlassBackground && frame.contentProgress < 1f) frame.contentProgress else 1f
+                    drawPath(path, presentation.containerColor, alpha = fillAlpha)
+                }
                 // Clip in physical surface space. Scaling a clipped full-size menu would
                 // squeeze its corners and make the initial capsule rectangular.
                 clipPath(path) {
@@ -402,7 +411,7 @@ fun LiquidMenuMorphSurface(
                         // then the same SDF displacement map used by the glass surface.
                         // The portal has one native displacement sample (75 pt max),
                         // plus the four-sigma support of its 4 pt global blur.
-                        val initialGuard = 92.dp.toPx()
+                        val initialGuard = 48.dp.toPx()
                         val initial = Rect(
                             minOf(0f, bounds.left) - initialGuard, minOf(0f, bounds.top) - initialGuard,
                             maxOf(size.width, bounds.right) + initialGuard, maxOf(size.height, bounds.bottom) + initialGuard,
@@ -598,8 +607,7 @@ half4 main(float2 coord) {
         point.x > drawingBounds.z || point.y > drawingBounds.w) return half4(0.0);
     float3 field = liquidFieldGradient(point);
     float inside = -field.x;
-    float aa = max(abs(liquidFieldGradient(point + float2(1.0, 0.0)).x - field.x) +
-        abs(liquidFieldGradient(point + float2(0.0, 1.0)).x - field.x), 0.0001);
+    float aa = max(abs(field.y) + abs(field.z), 0.0001);
     float coverage = inside < -5.0 ? 0.0 : clamp(inside / aa + 0.5, 0.0, 1.0);
     if (coverage < 0.0039215686) return half4(0.0);
     float t = clamp(inside / max(height, 0.0001), 0.0, 1.0);

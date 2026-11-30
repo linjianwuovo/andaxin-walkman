@@ -5,12 +5,13 @@
  */
 package com.ljyh.mei.ui.screen.account
 
+import com.ljyh.mei.ui.coui.CouiSheetTopToolbar as GlasmioSheetTopToolbar
+import com.ljyh.mei.ui.coui.CouiSheetToolbarButton as GlasmioSheetToolbarButton
+
 import com.ljyh.mei.ui.component.sheet.MeiloXBottomSheet
 import io.github.neoruaa.glasmio.ui.GlasmioButtonSize
 import com.ljyh.mei.ui.component.sheet.rememberMeiloXSheetScrollEdge
 import io.github.neoruaa.glasmio.ui.LocalGlasmioSheetContentPadding
-import io.github.neoruaa.glasmio.ui.GlasmioSheetToolbarButton
-import io.github.neoruaa.glasmio.ui.GlasmioSheetTopToolbar
 import io.github.neoruaa.glasmio.ui.GlasmioSheetValue
 import com.ljyh.mei.ui.component.sheet.rememberMeiloXSheetDismissal
 import com.ljyh.mei.ui.component.utils.rememberAlertContent
@@ -41,6 +42,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -58,8 +60,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.CircularProgressIndicator
+import com.ljyh.mei.ui.style.MusicCircularProgressIndicator as CircularProgressIndicator
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -82,6 +85,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -103,18 +107,27 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import com.kyant.capsule.ContinuousRoundedRectangle
 import com.ljyh.mei.R
+import com.ljyh.mei.LocalMusicUiStyle
+import com.ljyh.mei.MusicUiStyle
+import com.ljyh.mei.ui.style.MusicNativeCard
+import com.ljyh.mei.ui.style.MusicText
+import com.ljyh.mei.ui.style.musicAccentColor
+import com.ljyh.mei.ui.style.musicContentColor
+import com.ljyh.mei.ui.style.musicSecondaryColor
+import io.github.suqi8.coui.kmp.theme.COUITheme
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.ljyh.mei.data.network.NeteaseSessionType
-import io.github.neoruaa.glasmio.ui.GlasmioButton
+import com.ljyh.mei.ui.coui.CouiButton as GlasmioButton
 import io.github.neoruaa.glasmio.ui.GlasmioCard
 import io.github.neoruaa.glasmio.glass.GlassEmphasis
-import io.github.neoruaa.glasmio.ui.GlasmioIconButton
-import io.github.neoruaa.glasmio.ui.GlasmioSegmentedControl
+import com.ljyh.mei.ui.coui.CouiIconButton as GlasmioIconButton
+import com.ljyh.mei.ui.coui.CouiSegmentedControl as GlasmioSegmentedControl
 import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonRole
 import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonSpec
-import io.github.neoruaa.glasmio.ui.GlasmioAlertDialog
-import io.github.neoruaa.glasmio.ui.GlasmioGroupedList
+import com.ljyh.mei.ui.coui.CouiAlertDialog as GlasmioAlertDialog
+import com.ljyh.mei.ui.coui.CouiGroupedList as GlasmioGroupedList
 import com.ljyh.mei.ui.navigation.MeiloXPinnedListPage
-import io.github.neoruaa.glasmio.ui.GlasmioTextField
+import com.ljyh.mei.ui.coui.CouiTextField as GlasmioTextField
 import io.github.neoruaa.glasmio.core.IosTypography
 import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.icons.SfIcon
@@ -230,7 +243,7 @@ fun PcQrLoginScreen(viewModel: PcQrLoginViewModel = hiltViewModel()) {
     ) {
         item {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                GlasmioCard(
+                PcQrPreviewCard(
                     Modifier
                         .fillMaxWidth()
                         .widthIn(max = 520.dp)
@@ -634,7 +647,7 @@ internal fun NeteaseMobileLoginSheet(
                                         )
                                         else -> stringResource(R.string.netease_mobile_login_sms_send)
                                     }
-                                    Text(
+                                    NeteaseActionText(
                                         text = label,
                                         modifier = Modifier
                                             .clip(ContinuousRoundedRectangle(12.dp))
@@ -644,8 +657,9 @@ internal fun NeteaseMobileLoginSheet(
                                             )
                                             .padding(horizontal = 8.dp, vertical = 7.dp),
                                         style = IosTypography.subheadline,
-                                        color = if (canRequestCode) colors.accent
-                                        else colors.tertiaryContent,
+                                        color = if (canRequestCode) musicAccentColor
+                                        else if (LocalMusicUiStyle.current == MusicUiStyle.Glass) colors.tertiaryContent
+                                        else musicSecondaryColor,
                                         fontWeight = FontWeight.SemiBold,
                                     )
                                 },
@@ -771,14 +785,14 @@ internal fun SourceSmsInstructions(
                 }
             }
             androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text(stringResource(R.string.netease_sms_up_copy_number), color = colors.accent,
+                NeteaseActionText(stringResource(R.string.netease_sms_up_copy_number), color = musicAccentColor,
                     modifier = Modifier.clickable(enabled = enabled) { copy(destination) }.padding(vertical = 8.dp))
-                Text(stringResource(R.string.netease_sms_up_copy_content), color = colors.accent,
+                NeteaseActionText(stringResource(R.string.netease_sms_up_copy_content), color = musicAccentColor,
                     modifier = Modifier.clickable(enabled = enabled) { copy(body) }.padding(vertical = 8.dp))
-                Text(stringResource(R.string.netease_sms_up_retry), color = colors.accent,
+                NeteaseActionText(stringResource(R.string.netease_sms_up_retry), color = musicAccentColor,
                     modifier = Modifier.clickable(enabled = enabled, onClick = onRetry).padding(vertical = 8.dp))
             }
-            Text(stringResource(R.string.netease_sms_up_open_app), color = colors.accent,
+            NeteaseActionText(stringResource(R.string.netease_sms_up_open_app), color = musicAccentColor,
                 modifier = Modifier.clickable(enabled = enabled) {
                     try {
                         // Open a draft; the user sends it from their SMS application.
@@ -790,6 +804,42 @@ internal fun SourceSmsInstructions(
                     }
                 }.padding(vertical = 4.dp))
         }
+    }
+}
+
+@Composable
+private fun PcQrPreviewCard(
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    if (LocalMusicUiStyle.current == MusicUiStyle.Glass) {
+        GlasmioCard(modifier = modifier, content = content)
+    } else {
+        MusicNativeCard(modifier = modifier) {
+            Box(Modifier.fillMaxSize(), content = content)
+        }
+    }
+}
+
+@Composable
+internal fun NeteaseActionText(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    style: TextStyle = LocalTextStyle.current,
+    fontWeight: FontWeight? = null,
+) {
+    if (LocalMusicUiStyle.current == MusicUiStyle.Glass) {
+        Text(text, modifier = modifier, color = color, style = style, fontWeight = fontWeight)
+    } else {
+        MusicText(
+            text,
+            modifier = modifier,
+            color = color,
+            style = if (LocalMusicUiStyle.current == MusicUiStyle.COUI) COUITheme.textStyles.buttonM
+                else MiuixTheme.textStyles.button,
+            fontWeight = fontWeight,
+        )
     }
 }
 
@@ -945,7 +995,7 @@ internal fun PcQrCameraPreview(
                 SfIcon(
                     systemName = "bolt.fill",
                     contentDescription = stringResource(R.string.pc_qr_login_flashlight),
-                    tint = if (controller.torchEnabled) Color.White else LocalGlassColors.current.content,
+                    tint = if (controller.torchEnabled) Color.White else musicContentColor,
                 )
             }
         }

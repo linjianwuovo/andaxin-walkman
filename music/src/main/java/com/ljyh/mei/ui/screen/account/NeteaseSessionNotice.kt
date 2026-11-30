@@ -16,7 +16,7 @@ import com.ljyh.mei.constants.NeteaseWebSessionNoticeDismissedKey
 import com.ljyh.mei.data.network.NeteaseSessionType
 import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonRole
 import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonSpec
-import io.github.neoruaa.glasmio.ui.GlasmioAlertDialog
+import com.ljyh.mei.ui.coui.CouiAlertDialog as GlasmioAlertDialog
 import com.ljyh.mei.ui.local.LocalNavController
 import com.ljyh.mei.ui.screen.Screen
 import com.ljyh.mei.utils.dataStore

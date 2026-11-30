@@ -1,5 +1,7 @@
 package com.ljyh.mei.ui.screen.search
 
+import com.ljyh.mei.ui.miuix.MiuixSearchBar as GlasmioSearchBar
+
 import androidx.annotation.OptIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,7 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.CircularProgressIndicator
+import com.ljyh.mei.ui.style.MusicCircularProgressIndicator as CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -33,7 +35,7 @@ import com.ljyh.mei.ui.component.player.OverlayState
 import com.ljyh.mei.ui.local.LocalNavController
 import com.ljyh.mei.ui.local.LocalPlayerAwareWindowInsets
 import com.ljyh.mei.ui.local.LocalPlayerConnection
-import com.ljyh.mei.ui.navigation.MeiloXPinnedListPage
+import com.ljyh.mei.ui.miuix.MiuixPinnedListPage as MeiloXPinnedListPage
 import com.ljyh.mei.ui.screen.playlist.component.StandaloneTrackActionOverlay
 import com.ljyh.mei.source.api.*
 import com.ljyh.mei.ui.screen.Screen
@@ -46,10 +48,9 @@ import androidx.compose.ui.layout.ContentScale
 import com.kyant.capsule.ContinuousRoundedRectangle
 import com.ljyh.mei.utils.rememberPreference
 import io.github.neoruaa.glasmio.glass.rememberGlasmioMenuAnchorState
-import io.github.neoruaa.glasmio.ui.GlasmioSegmentedControl
-import io.github.neoruaa.glasmio.ui.GlasmioSearchBar
-import io.github.neoruaa.glasmio.ui.GlasmioGroupedList
-import io.github.neoruaa.glasmio.ui.GlasmioListRow
+import com.ljyh.mei.ui.miuix.MiuixSegmentedControl as GlasmioSegmentedControl
+import com.ljyh.mei.ui.miuix.MiuixGroupedList as GlasmioGroupedList
+import com.ljyh.mei.ui.miuix.MiuixListRow as GlasmioListRow
 
 @OptIn(UnstableApi::class)
 @Composable

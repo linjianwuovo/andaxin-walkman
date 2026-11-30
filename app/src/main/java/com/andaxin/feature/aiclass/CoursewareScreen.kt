@@ -1,6 +1,6 @@
 package com.andaxin.feature.aiclass
 
-import io.github.neoruaa.glasmio.ui.GlasmioButton
+import com.andaxin.core.design.SecondaryActionButton
 import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
@@ -100,7 +100,7 @@ fun CoursewareScreen(
                         lineHeight = Type.metaLine,
                     )
                 } else {
-                    GlasmioButton(
+                    SecondaryActionButton(
                         onClick = {
                             runCatching {
                                 val dm = ctx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager

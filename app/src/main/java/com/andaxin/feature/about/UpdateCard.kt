@@ -17,13 +17,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.andaxin.core.design.AppearanceButton
+import com.andaxin.core.design.SecondaryActionButton
+import com.andaxin.core.design.AppearanceCircularProgressIndicator
+import com.andaxin.core.design.LocalAppearanceStyle
+import com.andaxin.core.settings.AppearanceStyle
+import io.github.suqi8.coui.kmp.basic.Surface as CouiSurface
+import io.github.suqi8.coui.kmp.theme.COUITheme
+import top.yukonga.miuix.kmp.basic.Surface as MiuixSurface
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -170,7 +175,7 @@ private fun UpdateCardContent(
     onRelease: () -> Unit,
 ) {
     val ink = LocalInk.current
-    val colors = MaterialTheme.colorScheme
+    val primary = updatePrimaryColor()
     Sheet(Modifier.padding(top = Gap.xl)) {
         UpdateCardHeader(currentVersion.endsWith("-beta"), state)
         Spacer(Modifier.height(Gap.lg))
@@ -194,7 +199,7 @@ private fun UpdateCardContent(
             },
             fontSize = if (latest == null) Type.body else Type.display,
             fontWeight = FontWeight.SemiBold,
-            color = if (state.phase == UpdatePhase.Available) colors.primary else ink.strong,
+            color = if (state.phase == UpdatePhase.Available) primary else ink.strong,
             modifier = Modifier.fillMaxWidth(),
         )
         latest?.date?.takeIf { it.isNotBlank() }?.let {
@@ -222,18 +227,17 @@ private fun UpdateCardContent(
             UpdateFeedback(it, failed = queueFailed)
         }
         Spacer(Modifier.height(Gap.lg))
-        Button(
+        SecondaryActionButton(
             onClick = onPrimary,
             enabled = state.actionsEnabled,
-            shape = Radius.pill,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = colors.primary,
-                contentColor = if (colors.primary.luminance() > 0.179f) Color.Black else Color.White,
-            ),
+            navigationSurfaceColor = primary,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         ) {
             Text(
                 state.primaryLabel,
+                color = if (state.actionsEnabled) {
+                    if (primary.luminance() > 0.179f) Color.Black else Color.White
+                } else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
                 fontSize = Type.body,
                 lineHeight = Type.bodyLine,
                 fontWeight = FontWeight.SemiBold,
@@ -247,12 +251,12 @@ private fun UpdateCardContent(
                 verticalArrangement = Arrangement.spacedBy(Gap.xs),
             ) {
                 if (state.primaryAction == UpdateAction.Download) {
-                    TextButton(onClick = onCheck, enabled = state.actionsEnabled, colors = ButtonDefaults.textButtonColors(contentColor = ink.body), modifier = Modifier.heightIn(min = 48.dp)) {
+                    AppearanceButton(onClick = onCheck, enabled = state.actionsEnabled, compact = true, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text("重新检测", fontSize = Type.meta, lineHeight = Type.metaLine, textAlign = TextAlign.Center)
                     }
                 }
                 if (latest?.pageUrl?.isNotBlank() == true) {
-                    TextButton(onClick = onRelease, colors = ButtonDefaults.textButtonColors(contentColor = ink.body), modifier = Modifier.heightIn(min = 48.dp)) {
+                    AppearanceButton(onClick = onRelease, compact = true, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text("查看发布页", fontSize = Type.meta, lineHeight = Type.metaLine, textAlign = TextAlign.Center)
                     }
                 }
@@ -268,20 +272,20 @@ private fun UpdateCardContent(
 @Composable
 private fun UpdateCardHeader(beta: Boolean, state: UpdateCardState) {
     val ink = LocalInk.current
-    val colors = MaterialTheme.colorScheme
+    val primary = updatePrimaryColor()
     val fontScale = LocalDensity.current.fontScale
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val inlineStatus = maxWidth >= 300.dp && fontScale <= 1.3f
         Column {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap.sm)) {
                 Box(
-                    modifier = Modifier.size(40.dp).clip(Radius.field).background(colors.primary.copy(alpha = 0.10f)),
+                    modifier = Modifier.size(40.dp).clip(Radius.field).background(primary.copy(alpha = 0.10f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (state.phase == UpdatePhase.Checking) {
-                        CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = colors.primary)
+                        AppearanceCircularProgressIndicator(Modifier.size(22.dp))
                     } else {
-                        GlasmioIcon("arrow.clockwise", contentDescription = null, tint = colors.primary, size = 22.dp)
+                        GlasmioIcon("arrow.clockwise", contentDescription = null, tint = primary, size = 22.dp)
                     }
                 }
                 Column(Modifier.weight(1f)) {
@@ -300,31 +304,92 @@ private fun UpdateCardHeader(beta: Boolean, state: UpdateCardState) {
 
 @Composable
 private fun UpdateStatusPill(state: UpdateCardState, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
     val available = state.phase == UpdatePhase.Available
     val failed = state.phase == UpdatePhase.Error
-    Surface(
-        modifier = modifier,
-        shape = Radius.pill,
-        color = when { failed -> colors.errorContainer; available -> colors.primary; else -> colors.surfaceVariant },
-        contentColor = when { failed -> colors.onErrorContainer; available -> if (colors.primary.luminance() > 0.179f) Color.Black else Color.White; else -> colors.onSurfaceVariant },
-    ) {
-        Text(state.status, fontSize = Type.meta, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = Gap.md, vertical = Gap.xs))
+    val (background, foreground) = updateStateColors(available, failed)
+    UpdateFamilySurface(modifier, Radius.pill, background, foreground) {
+        Text(
+            state.status,
+            fontSize = Type.meta,
+            fontWeight = FontWeight.Medium,
+            color = foreground,
+            modifier = Modifier.padding(horizontal = Gap.md, vertical = Gap.xs),
+        )
     }
 }
 
 @Composable
 private fun UpdateFeedback(text: String, failed: Boolean) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        shape = Radius.field,
-        color = if (failed) colors.errorContainer else colors.surfaceVariant,
-        contentColor = if (failed) colors.onErrorContainer else colors.onSurfaceVariant,
+    val (background, foreground) = updateStateColors(available = false, failed = failed)
+    UpdateFamilySurface(
         modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+        shape = Radius.field,
+        background = background,
+        contentColor = foreground,
     ) {
-        Text(text, fontSize = Type.meta, lineHeight = Type.metaLine, modifier = Modifier.padding(Gap.md))
+        Text(
+            text,
+            fontSize = Type.meta,
+            lineHeight = Type.metaLine,
+            color = foreground,
+            modifier = Modifier.padding(Gap.md),
+        )
     }
 }
+
+@Composable
+private fun UpdateFamilySurface(
+    modifier: Modifier,
+    shape: androidx.compose.ui.graphics.Shape,
+    background: Color,
+    contentColor: Color,
+    content: @Composable () -> Unit,
+) {
+    when (LocalAppearanceStyle.current) {
+        AppearanceStyle.Xiaomi -> MiuixSurface(
+            modifier = modifier, shape = shape, color = background, contentColor = contentColor, content = content,
+        )
+        AppearanceStyle.COUI -> CouiSurface(
+            modifier = modifier, shape = shape, color = background, contentColor = contentColor, content = content,
+        )
+        AppearanceStyle.Glass -> Surface(
+            modifier = modifier, shape = shape, color = background, contentColor = contentColor, content = content,
+        )
+        AppearanceStyle.Auto -> error("Appearance style must be resolved at the app boundary")
+    }
+}
+
+@Composable
+private fun updatePrimaryColor(): Color = when (LocalAppearanceStyle.current) {
+    AppearanceStyle.Xiaomi -> MiuixTheme.colorScheme.primary
+    AppearanceStyle.COUI -> COUITheme.colorScheme.primary
+    AppearanceStyle.Glass -> MaterialTheme.colorScheme.primary
+    AppearanceStyle.Auto -> error("Appearance style must be resolved at the app boundary")
+}
+
+@Composable
+private fun updateStateColors(available: Boolean, failed: Boolean): Pair<Color, Color> =
+    when (LocalAppearanceStyle.current) {
+        AppearanceStyle.Xiaomi -> when {
+            failed -> MiuixTheme.colorScheme.error.copy(alpha = 0.14f) to MiuixTheme.colorScheme.error
+            available -> MiuixTheme.colorScheme.primary.copy(alpha = 0.14f) to MiuixTheme.colorScheme.primary
+            else -> MiuixTheme.colorScheme.surfaceContainer to MiuixTheme.colorScheme.onSurface
+        }
+        AppearanceStyle.COUI -> when {
+            failed -> COUITheme.colorScheme.error.copy(alpha = 0.14f) to COUITheme.colorScheme.error
+            available -> COUITheme.colorScheme.primary.copy(alpha = 0.14f) to COUITheme.colorScheme.primary
+            else -> COUITheme.colorScheme.backgroundWithCard to COUITheme.colorScheme.labelPrimary
+        }
+        AppearanceStyle.Glass -> {
+            val colors = MaterialTheme.colorScheme
+            when {
+                failed -> colors.errorContainer to colors.onErrorContainer
+                available -> colors.primary to if (colors.primary.luminance() > 0.179f) Color.Black else Color.White
+                else -> colors.surfaceVariant to colors.onSurfaceVariant
+            }
+        }
+        AppearanceStyle.Auto -> error("Appearance style must be resolved at the app boundary")
+    }
 
 internal data class UpdateCardPreviewCase(val version: String?, val busy: Boolean = false, val error: String? = null, val cached: Boolean = false)
 

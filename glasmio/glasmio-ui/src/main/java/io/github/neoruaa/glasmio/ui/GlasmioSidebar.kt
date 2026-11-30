@@ -76,11 +76,13 @@ fun GlasmioSidebar(
     pressResetKey: Any? = null,
     onContentPreview: ((GraphicsLayer, IntSize) -> Unit)? = null,
     drawContentInPlace: Boolean = true,
+    surfaceColor: Color? = null,
     content: @Composable () -> Unit,
 ) {
     val materialBackdrop = rememberLayerBackdrop()
     val controlsBackdrop = rememberCombinedBackdrop(backdrop, materialBackdrop)
-    val surface = Modifier.sidebarMaterialBackground(backdrop) { RectangleShape }
+    val surface = if (surfaceColor == null) Modifier.sidebarMaterialBackground(backdrop) { RectangleShape }
+        else Modifier.background(surfaceColor)
     val preview = rememberGraphicsLayer()
     Box(modifier.fillMaxSize()) {
         Box(Modifier.matchParentSize().graphicsLayer { alpha = backgroundAlpha().coerceIn(0f, 1f) }
