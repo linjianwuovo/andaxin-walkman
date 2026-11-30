@@ -12,7 +12,9 @@ plugins {
 
 android {
     namespace = "com.ljyh.mei"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
     ndkVersion = "27.1.12297006"
 
     // 登录风控那套要 MockPackageManager
@@ -98,7 +100,7 @@ dependencies {
     implementation(musiclibs.androidx.camera.lifecycle)
     implementation(musiclibs.androidx.camera.view)
     implementation(musiclibs.mlkit.barcode.scanning)
-    implementation(musiclibs.miuix.navigation3.ui.android)
+    implementation(musiclibs.miuix.nav.android)
     implementation(musiclibs.androidx.navigation3.runtime)
     implementation(musiclibs.media3)
     implementation(musiclibs.media3.session)
@@ -178,6 +180,7 @@ dependencies {
     implementation(musiclibs.quickjs.kt)
     implementation(musiclibs.webkit)
     implementation(musiclibs.miuix.ui.android)
+    implementation(libs.coui.ui)
 }
 
 // 网易那套 SDK 的 assets 里混进可执行 dex 就会被 Play/部分厂商商店拒收，这里在打包前拦住。

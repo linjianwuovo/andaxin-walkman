@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
+import com.ljyh.mei.ui.style.MusicCircularProgressIndicator as CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,10 +32,10 @@ import com.ljyh.mei.data.model.melox.AccountConnectionType
 import com.ljyh.mei.source.shared.OnlineAccountProfile as AccountProfile
 import com.ljyh.mei.source.shared.SharedOnlineRepository
 import com.ljyh.mei.source.shared.SharedOnlineSession
-import io.github.neoruaa.glasmio.ui.GlasmioButton
+import com.ljyh.mei.ui.coui.CouiButton as GlasmioButton
 import io.github.neoruaa.glasmio.ui.GlasmioCard
 import io.github.neoruaa.glasmio.ui.GlasmioIconButton
-import io.github.neoruaa.glasmio.ui.GlasmioListRow
+import com.ljyh.mei.ui.coui.CouiListRow as GlasmioListRow
 import com.ljyh.mei.ui.navigation.meiloxHeaderAction
 import com.ljyh.mei.ui.navigation.MeiloXPinnedListPage
 import io.github.neoruaa.glasmio.icons.SfIcon

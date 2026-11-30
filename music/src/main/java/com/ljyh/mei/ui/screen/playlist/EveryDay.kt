@@ -1,6 +1,8 @@
 package com.ljyh.mei.ui.screen.playlist
 
 import android.widget.Toast
+import com.ljyh.mei.ui.coui.CouiGroupedList as GlasmioGroupedList
+import com.ljyh.mei.ui.coui.CouiListRow as GlasmioListRow
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -118,14 +120,14 @@ fun EveryDay(viewModel: DailyRecommendationsViewModel = hiltViewModel()) {
             bottomPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding(),
             onNavigateBack = { nav.popBackStack() }) { padding ->
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                io.github.neoruaa.glasmio.ui.GlasmioGroupedList {
-                    io.github.neoruaa.glasmio.ui.GlasmioListRow((songs as Resource.Error).message)
+                GlasmioGroupedList {
+                    GlasmioListRow((songs as Resource.Error).message)
                     if (errorCode == SourceErrorCode.AUTH_REQUIRED || errorCode == SourceErrorCode.AUTH_EXPIRED) {
-                        io.github.neoruaa.glasmio.ui.GlasmioListRow("登录网易云音乐", onClick = {
+                        GlasmioListRow("登录网易云音乐", onClick = {
                             Screen.NeteaseLogin.navigate(nav) { viewModel.providerId?.let { addQuery("providerId", it) } }
                         })
                     }
-                    io.github.neoruaa.glasmio.ui.GlasmioListRow("重试", onClick = viewModel::refresh)
+                    GlasmioListRow("重试", onClick = viewModel::refresh)
                 }
             }
         }

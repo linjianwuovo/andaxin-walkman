@@ -1,0 +1,203 @@
+[
+  {
+    "workflow_run": 45518859583,
+    "tested_commit": "8dc7f84a16bb84cd66cb3ef64db8ef66caef556b",
+    "result": "failure",
+    "evidence_artifact": "ios-music-ui / 14981337397",
+    "observed_failure": "All three UI tests timed out waiting for Switch.value == '1' (value remained empty); native Accessibility tree represented the checked Compose Switch with the Selected trait.",
+    "diagnosis": "Test observation mismatch; not evidence that the app preference toggle failed.",
+    "correction": "Use XCUIElement.isSelected and seed a fresh simulator app container before each independent test case.",
+    "corrected_run": "pending",
+    "acceptance": "not accepted"
+  },
+  {
+    "workflow_run": 45535253853,
+    "tested_commit": "ed0c1b34f3010e9727ebd0985bed342825857bef",
+    "result": "failure",
+    "observed_failure": "Every queue/restore test failed 'Restored the wrong song' with mini player showing Restore check A at 0:42 / 0:00 (index ignored), and the translation chip test failed because the tapped FilterChip lost the Selected trait mid-wait.",
+    "diagnosis": "Two root causes: (1) launch-argument queue value contained raw tab/newline characters; on the runner's simulator the argv path mangled them so decodeQueue saw fewer fields and the third line failed to parse, and integerForKey/doubleForKey converted the string-typed '-music.index'/'-music.position' values unreliably (index stayed 0). (2) FilterChip selected state is not a stable accessibility trait under this harness; proven tappable control is Switch (music-restore-position).",
+    "correction": "Added -music.queueSeed: argv carries backslash-escaped text decoded by commonMain unescapeQueueSeed into the native codec; MusicStore reads NSNumber/NSString itself (longDefault/doubleDefault/boolDefault) instead of integerForKey/doubleForKey; translation/romanization/visibility toggles now use Switch with the same testTags. Committed 5fbc5a6, JVM 76 pass, production dry-run passed (1577 files, c0ecf959).",
+    "corrected_run": "dispatching",
+    "acceptance": "not accepted"
+  },
+  {
+    "workflow_run": 45557142086,
+    "tested_commit": "f4227a9e8180d1d2aa5c65f1a230eae2d550a2b0",
+    "result": "failure",
+    "observed_failure": "Same step 19 failure family: 7 tests 'Restored the wrong song' plus translation-chip state wait timeout.",
+    "diagnosis": "Same two causes as run 2 (raw-control-char argv queue + string-typed index; FilterChip trait). Romanization/queue source fixes themselves never reached a render assertion because setUp failed first.",
+    "correction": "Covered by the 5fbc5a6 fix above; romanization cases rerun there.",
+    "corrected_run": "pending",
+    "acceptance": "not accepted"
+  },
+  {
+    "workflow_run": 45593011492,
+    "tested_commit": "503358ace57fa11d7280bd45d48fc757147dce70",
+    "result": "failure",
+    "observed_failure": "10 of 11 native music UI cases passed: the queueSeed escape fix, typed NSNumber/NSString reads and Switch toggles all held. Only testMusicPageReorderControlsPersistAcrossRelaunch failed: music-tab-order-up-播客 reported frame {{285,669},{40,40}} with isHittable=false — the 40pt arrow's center sat under the mini player/tab-bar zone.",
+    "diagnosis": "Scroll helper only waited for exists, and openSettingsTab scrolled the ROW into view, not the small arrow button itself; the floating tab bar plus mini player cover roughly the bottom 170pt on this device size.",
+    "correction": "scrollTo now proves hittableCenter (frame center inside screen and above a 170pt bottom reserve) with 8 swipes; the reorder case scrolls to the up-arrow element itself before tapping. Committed together with the class-reminder batch; rerun pending.",
+    "corrected_run": 45627514269,
+    "acceptance": "10/11 evidence captured, not accepted until full green + physical-device notice delivery check"
+  },
+  {
+    "workflow_run": 45627514269,
+    "tested_commit": "eefd3dcac5263b2dce2e3457a8d5870d8c35d767",
+    "result": "failure",
+    "observed_failure": "Three native UI failures in step 19: page reorder row-0 snapshot missing; romanization switch frame {{325,-683.7},{52,32}} not hittable; equalizer switch frame {{325,-26.3},{52,32}} not hittable. Failed log retained outside the repository.",
+    "diagnosis": "The scroll helper always swiped up even after overshooting above the viewport. Reorder assertions read rows without bringing them back into view and expected a single up-arrow press to move the third tab directly to first. The equalizer persistence assertion checked an unchanged preamp label instead of the adjusted band gain.",
+    "correction": "Use bounded bidirectional, shorter content drags and verify both viewport limits; scroll each asserted reorder row into view and expect [首页,播客,发现] after one move; compare the actual band slider value before and after relaunch. Native rerun required.",
+    "corrected_run": "pending",
+    "acceptance": "not accepted"
+  },
+  {
+    "workflow_run": 45652802198,
+    "tested_commit": "81414d62baded60748575b15718505ebd153ed90",
+    "result": "failure",
+    "evidence_artifact": "ios-music-ui / 15046062141",
+    "observed_failure": "10 of 12 cases passed. Reorder failed reading the first row title; equalizer failed finding music-eq-preset-Rock. Packaging was skipped; ios-artifacts contains no IPA.",
+    "diagnosis": "Native AX tree flattens row-0 and its title into siblings: row bounds {{16,241.7},{361,48}}, title 首页 at {{16,257.3},{265,16.7}}. The Rock preset was at x=632.3 outside the 393pt screen; vertical-only scrolling pushed it to y=26.7. The reorder failure dump still showed canonical order after the tap; a new native run must prove the movement, not just the title lookup.",
+    "correction": "Locate a global native title inside each indexed row bounds and wait for recomposition; tap the verified arrow center. Scroll the preset strip horizontally from Flat before selecting Rock. Retain all reordering/relaunch and gain/relaunch assertions.",
+    "corrected_run": 45668485018,
+    "acceptance": "not accepted; native rerun, calendar/notification/audio and sandbox flows remain unverified"
+  },
+  {
+    "workflow_run": 45668485018,
+    "tested_commit": "4b95e6ded6b008e5c982ca4ab5cf5cfb0a115bba",
+    "result": "failure",
+    "observed_failure": "10 of 12 native cases passed. Page reordering timed out at row 1 after a coordinate tap; the accessibility title lookup retried stale duplicate static-text matches. Equalizer horizontal navigation reached Rock and band 0 reported value 5.0, but XCTest rejected adjust(toNormalizedSliderPosition:) because Compose exports the slider as Other, not Slider. No IPA was packaged.",
+    "diagnosis": "The current evidence does not prove page-order mutation or persistence. Labels are duplicated in the page navigation, and reorder rows were keyed by composition position. The equalizer value is readable and requires a pointer drag instead of a native Slider-only XCTest method.",
+    "correction": "Give reorder rows stable page keys and each visible title a unique test tag; verify the initial order, tap the live arrow element, and retain immediate and relaunch order checks. Drag the real equalizer control and retain a bounded wait for changed numeric gain plus relaunch persistence. Native rerun pending; neither interaction is accepted yet.",
+    "corrected_run": 45682158348,
+    "acceptance": "All 12 music UI cases passed in run 45682158348. That run still failed later in lyrics fixture capture and produced no IPA; physical-device and full parity acceptance remain pending."
+  },
+  {
+    "workflow_run": 45682158348,
+    "tested_commit": "4c37a7d6df5128270b13d1f2ffc0200671468bfd",
+    "result": "failure",
+    "evidence_artifacts": {
+      "ios-music-ui": 15059370692,
+      "ios-lyrics-visual": 15059197183
+    },
+    "observed_failure": "All 12 music UI cases passed, including immediate/relaunch page order and actual equalizer gain persistence. Six of seven lyrics captures passed; romanized-off timed out with only FOLLOW_SETTLED parsed. Device IPA packaging was skipped.",
+    "diagnosis": "The configured layout phonetic-hidden cannot be recognized by fixture_markers final [a-z]+ token. A local wait_ready regression reproduces the same timeout even with the correct emitted marker; the remaining six configured layout tokens parse correctly.",
+    "correction": "Allow hyphens in the layout token while retaining exact expected-case/layout and follow-settled validation. Add parser/readiness regression tests for every configured fixture plus rejected wrong cases/layouts, premature readiness, and embedded tokens; run them before native builds. Native capture and device packaging rerun pending.",
+    "corrected_run": 45693957518,
+    "acceptance": "Twelve native music UI cases verified. No IPA or full parity acceptance yet; all seven fixture captures, package validation and physical-device/sandbox checks remain required."
+  },
+  {
+    "workflow_run": 45693957518,
+    "tested_commit": "4f640d3c1813d1ff4c48c8b4d5c11e013f78ddc8",
+    "result": "success",
+    "evidence_artifacts": {
+      "ios-artifacts": 15064452340,
+      "ios-lyrics-visual": 15065255243
+    },
+    "verified_checks": "Four fixture parser tests, production source guards, shared tests, all twelve music UI cases, all seven lyrics captures, and unsigned device packaging succeeded. Independently verified the artifact digest and actual IPA payload, bundle, version, ARM64 executable and resources.",
+    "package": {
+      "version": "0.9.35",
+      "build": "187",
+      "bytes": 17267274,
+      "sha256": "c57fb5b3a129974809fdc7e61f0abbcc38ad77132a4c779357d5c13683d29911",
+      "unsigned": true
+    },
+    "acceptance": "Automated gates and unsigned package verified for this source. The newer screenshot-style volume changes require their own native run; physical-device audio/volume, calendar/notifications, sandbox flows and complete Android v0.9.41 parity remain unaccepted."
+  },
+  {
+    "workflow_run": 45730577539,
+    "tested_commit": "3206a35d46a1358d91eea0834451c76f54a341f4",
+    "result": "failure",
+    "observed_failure": "The action 'Exercise music restore, queue and playback preferences on iOS' has timed out after 25 minutes. All twelve individual cases reported zero failures before the aggregate timeout; lyrics and device IPA packaging were skipped.",
+    "diagnosis": "Aggregate wall-clock budget expired after the final individual test, not an observed assertion failure.",
+    "correction": "Raised only the music UI aggregate timeout to 40 minutes. Retained all twelve cases, per-case clean installation, assertions and failure propagation.",
+    "corrected_run": 45738127430,
+    "acceptance": "No build 188 IPA was produced. Full parity and physical-device acceptance remain pending."
+  },
+  {
+    "workflow_run": 45738127430,
+    "tested_commit": "6592bfc4caf866940430274edfc70be2dce49c05",
+    "result": "success",
+    "evidence_artifacts": {
+      "ios-artifacts": 15082821724
+    },
+    "verified_checks": "Fixture parser tests, shared tests, production source guards, all twelve native music UI cases, all seven deterministic lyrics captures and actual unsigned ARM64 device packaging succeeded. Independently verified Actions archive SHA-256 and the IPA CRC, bundle/version/build, executable and resources.",
+    "package": {
+      "version": "0.9.35",
+      "build": "189",
+      "bytes": 17283471,
+      "sha256": "aebfee290798245c09da0f8e882ac9d1d62d5830688d15a66a97456dcfccbb1d",
+      "unsigned": true
+    },
+    "acceptance": "Automated gates and the unsigned relative-drag/thicker-track package verified for this source. The newer animated volume changes use separate run 45744871942/build 190. Physical volume/touch/audio, calendar/notifications, sandbox flows and full Android v0.9.41 parity remain unaccepted."
+  },
+  {
+    "workflow_run": 45744871942,
+    "tested_commit": "c8213c26e5a8a0d4a4ff6a71c91d412b2969bd4e",
+    "result": "failure",
+    "observed_failure": "Guest entry wrote browsing successfully and switched to tabs at 03:22:14.302006; an older flow snapshot (loggedIn=false, browsing=false) arrived at 03:22:14.628243 and switched back to login. Music UI could not find the music tab; no IPA was delivered.",
+    "diagnosis": "The root callback trusted a delayed session-flow snapshot. The one-shot gate also checked only the token instead of the persisted guest flag. Guest writes and root reads/callbacks were not serialized.",
+    "correction": "SessionRootGate serializes guest persistence with fresh current-session reads and root callbacks. Flow emissions trigger a fresh read; failed guest writes cannot open tabs. Login completion uses the same Swift swap bookkeeping. Five deterministic concurrency and failure-path regressions were added in 09c458b7880cd3dae4b496035ac5c5f72e6c1f34.",
+    "corrected_run": 45768381521,
+    "acceptance": "The corrected source passed the local scheduling regressions and its native workflow. Physical device and full feature parity acceptance remain pending."
+  },
+  {
+    "workflow_run": 45749349455,
+    "tested_commit": "f93bc7a83dade3b9e07c22eb96f6f260d8dde466",
+    "result": "success",
+    "evidence_artifacts": {
+      "ios-artifacts": 15086289464,
+      "ios-music-ui": 15086572586,
+      "ios-lyrics-visual": 15087560316
+    },
+    "verified_checks": "Independently checked all twelve native music UI result bundles, all seven lyrics PNG dimensions/digests/readiness markers, required workflow gates, artifact digest and the actual unsigned ARM64 IPA. Thirty-six zero-failure log summaries represent twelve cases at three suite levels, not thirty-six tests.",
+    "package": {
+      "version": "0.9.35",
+      "build": "191",
+      "bytes": 17300800,
+      "sha256": "8b9dd2814402fb3792db81601d6085a581b34f6fa2c80b6f2e1d1ad82423b67e",
+      "unsigned": true
+    },
+    "acceptance": "Independent review accepted the automated gates and package bytes for the icon source. The startup source was identical to failed build 190; this passing schedule did not fix the known race, which is addressed separately in build 192. Physical volume/touch/audio and full parity remain pending."
+  },
+  {
+    "workflow_run": 45768381521,
+    "tested_commit": "09c458b7880cd3dae4b496035ac5c5f72e6c1f34",
+    "result": "success",
+    "evidence_artifacts": {
+      "ios-artifacts": 15095893187,
+      "ios-lyrics-visual": 15095837145,
+      "ios-music-ui": 15095626051,
+      "ios-parity-visual": 15094526474
+    },
+    "verified_checks": "Five new concurrency/failure regressions and 145 total local unit tests passed. The native source retained all twelve music UI cases, all seven lyrics captures, fixture parser tests and production source guards. Required native steps, result bundles, lyrics PNGs and the actual unsigned device IPA were independently checked.",
+    "package": {
+      "version": "0.9.35",
+      "build": "192",
+      "bytes": 17305191,
+      "sha256": "f3dc7c6d5be04eca2239ee6b8fa86cfae4079def81cb0287fc3d0dc412bbd923",
+      "unsigned": true
+    },
+    "acceptance": "Automated root-ordering regressions, native gates and unsigned ARM64 package verified. This includes the independent volume icon animation. Physical volume/touch/audio, calendar/notifications, sandbox flows and complete Android v0.9.41 parity remain unaccepted. No formal iOS publication."
+  },
+  {
+    "workflow_run": 45771517618,
+    "tested_commit": "14c6e71669e83dc9ec10d55747447cdfd8edfbaf",
+    "result": "success",
+    "evidence_artifacts": {
+      "ios-lyrics-visual": 15097325938,
+      "ios-artifacts": 15096509890,
+      "ios-music-ui": 15096444303,
+      "ios-parity-visual": 15095079652
+    },
+    "verified_checks": "All twelve native music UI cases, seven lyrics captures and required production/package gates independently verified. Shared root ordering regressions, 145 local unit tests, 56 relative-drag/endpoint checks and the real Compose spring probe passed.",
+    "package": {
+      "version": "0.9.35",
+      "build": "193",
+      "bytes": 17305186,
+      "sha256": "25ab31f1eb44b4a8e8d3b4a371196453dd09a94d806b854bf61f49ad458c4e38",
+      "unsigned": true
+    },
+    "correction": "Endpoint icon return damping changed from 0.25 to 1.0 on both platforms. The real Compose curve now settles without negative undershoot or a second positive peak; initial expansion and 50 ms wave staggering remain. Includes build 192 root serialization.",
+    "acceptance": "Native gates and unsigned ARM64 package accepted; physical gesture/system-volume/audio and full Android parity still pending. No formal iOS publication."
+  }
+]

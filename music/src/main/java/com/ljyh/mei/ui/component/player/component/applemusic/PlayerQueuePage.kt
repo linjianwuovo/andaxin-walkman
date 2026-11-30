@@ -1,7 +1,17 @@
 package com.ljyh.mei.ui.component.player.component.applemusic
 
+import com.ljyh.mei.ui.coui.CouiAlertDialog as GlasmioAlertDialog
+
+import com.ljyh.mei.ui.coui.CouiQueuePopover as GlasmioPopover
+
+import com.ljyh.mei.ui.coui.CouiQueueMenuItem as GlasmioMenuItem
+
+import com.ljyh.mei.ui.coui.CouiQueueMenu as GlasmioMenu
+
 import com.ljyh.mei.ui.component.item.trackPressViewport
 import com.ljyh.mei.ui.component.item.trackRowPressIndication
+import com.ljyh.mei.ui.component.player.component.playerAdditiveLayer
+import com.ljyh.mei.ui.component.sheet.preservePlayerArtworkHdr
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import android.widget.Toast
@@ -114,6 +124,8 @@ import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import com.ljyh.mei.source.script.sourceTrackArtwork
 import com.kyant.capsule.ContinuousRoundedRectangle
 import com.kyant.shapes.Capsule
 import com.ljyh.mei.R
@@ -140,11 +152,7 @@ import io.github.neoruaa.glasmio.glass.glasmioMenuGesture
 import io.github.neoruaa.glasmio.glass.rememberGlasmioMenuAnchorState
 import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonRole
 import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonSpec
-import io.github.neoruaa.glasmio.ui.GlasmioAlertDialog
-import io.github.neoruaa.glasmio.ui.GlasmioMenuItem
-import io.github.neoruaa.glasmio.ui.GlasmioPopover
 import io.github.neoruaa.glasmio.ui.GlasmioTooltip
-import io.github.neoruaa.glasmio.ui.GlasmioMenu
 import io.github.neoruaa.glasmio.icons.SfIcon
 import com.ljyh.mei.utils.dataStore
 import com.ljyh.mei.utils.rememberPreference
@@ -1794,6 +1802,13 @@ internal fun QueueSongRow(
     val title = metadata?.title ?: display.title?.toString().orEmpty()
     val artist = metadata?.artists?.joinToString(", ") { it.name } ?: display.artist?.toString().orEmpty()
     val cover = metadata?.coverUrl ?: display.artworkUri?.toString().orEmpty()
+    val context = LocalContext.current
+    val coverRequest = remember(context, cover, metadata?.trackRef) {
+        ImageRequest.Builder(context)
+            .data(cover.smallImage())
+            .sourceTrackArtwork(metadata?.trackRef)
+            .build()
+    }
     val coverSize = if (landscapeSongListStyle) songListCoverSize(true) else 46.dp
     val coverCorner = if (landscapeSongListStyle) songListCoverCornerRadius(true) else 5.dp
     val dividerColor = if (landscapeSongListStyle) songListDividerColor() else Color.Transparent
@@ -1829,10 +1844,13 @@ internal fun QueueSongRow(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AsyncImage(
-                    model = cover.smallImage(),
+                    model = coverRequest,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(coverSize).clip(ContinuousRoundedRectangle(coverCorner)).then(normalFade),
+                    modifier = Modifier.size(coverSize)
+                        .clip(ContinuousRoundedRectangle(coverCorner))
+                        .then(normalFade)
+                        .preservePlayerArtworkHdr(),
                 )
                 Column(Modifier.weight(1f)
                     .padding(start = 12.dp, end = if (landscapeSongListStyle) 0.dp else 12.dp)
@@ -1923,11 +1941,15 @@ internal fun Modifier.queueViewportFade(
 ): Modifier = composed {
     var contentCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var contentPositionInRoot by remember { mutableStateOf<Offset?>(null) }
-    graphicsLayer {
-        blendMode = if (additive) BlendMode.Plus else BlendMode.SrcOver
-        compositingStrategy = CompositingStrategy.Offscreen
-        outsets = layerOutsets
+    val viewportLayer = if (additive) {
+        Modifier.playerAdditiveLayer { layerOutsets }
+    } else {
+        Modifier.graphicsLayer {
+            compositingStrategy = CompositingStrategy.Offscreen
+            outsets = layerOutsets
+        }
     }
+    viewportLayer
         .onGloballyPositioned {
             contentCoordinates = it
             // LayoutCoordinates is reused while animateItem moves the row. Snapshot its

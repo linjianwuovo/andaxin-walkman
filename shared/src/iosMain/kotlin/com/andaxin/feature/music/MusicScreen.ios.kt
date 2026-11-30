@@ -43,6 +43,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
@@ -52,6 +54,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -83,6 +86,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -488,6 +492,18 @@ private fun SettingTab(controller: MusicController, onLogin: () -> Unit) {
     val lyricsVisible = controller.lyricsVisible
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionTitle("播放与歌词")
+        SettingRow("恢复播放进度") {
+            Switch(checked = controller.restorePlaybackPosition, onCheckedChange = controller::setRestorePlaybackPosition, modifier = Modifier.testTag("music-restore-position"))
+        }
+        Text("下次启动时恢复上次位置；始终暂停，点击播放后继续。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SettingRow("列表循环偏好") {
+            Switch(checked = controller.loopPlaybackEnabled, onCheckedChange = controller::setLoopPlaybackEnabled, modifier = Modifier.testTag("music-loop-playback"))
+        }
+        Text("切换播放模式时，决定随机或顺序模式是否循环整份队列。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SettingRow("始终切到上一首") {
+            Switch(checked = controller.alwaysPrevious, onCheckedChange = controller::setAlwaysPrevious, modifier = Modifier.testTag("music-always-previous"))
+        }
+        Text("关闭后，播放超过 3 秒时先回到本曲开头；否则切到上一首。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         SettingRow("播放音质") {
             FilterChip(selected = bitrate == 128000, onClick = { controller.setBitrate(128000) }, label = { Text("128k") })
             Spacer(Modifier.width(8.dp))
@@ -499,16 +515,31 @@ private fun SettingTab(controller: MusicController, onLogin: () -> Unit) {
             FilterChip(selected = !lyricsVisible, onClick = { controller.setLyricsVisible(false) }, label = { Text("关") })
         }
         SectionTitle("页面与切换")
-        SettingRow("页面顺序") {
-            TextButton(onClick = { controller.setTabOrder(controller.tabOrder.reversed()) }) { Text("反转顺序") }
+        SectionTitle("页面顺序")
+        controller.tabOrder.forEachIndexed { index, label ->
+            key(label) {
+                Row(
+                    Modifier.fillMaxWidth().testTag("music-tab-order-row-$index"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(label, modifier = Modifier.weight(1f).testTag("music-tab-order-label-$label"))
+                    val upEnabled = index > 0
+                    val downEnabled = index < controller.tabOrder.size - 1
+                    IconButton(onClick = { controller.moveTabOrder(label, index - 1) }, enabled = upEnabled, modifier = Modifier.testTag("music-tab-order-up-$label")) { Text("↑") }
+                    IconButton(onClick = { controller.moveTabOrder(label, index + 1) }, enabled = downEnabled, modifier = Modifier.testTag("music-tab-order-down-$label")) { Text("↓") }
+                }
+            }
         }
-        Text("下载 / 云盘 / 历史", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("上下箭头调整音乐页顺序，顺序与可见状态分开保存。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SectionTitle("页面可见性")
         listOf("下载", "云盘", "历史").forEach { label ->
-            FilterChip(
-                selected = controller.tabVisibility[label] == true,
-                onClick = { controller.setTabVisible(label, controller.tabVisibility[label] != true) },
-                label = { Text(label) },
-            )
+            SettingRow(label) {
+                Switch(
+                    checked = controller.tabVisibility[label] == true,
+                    onCheckedChange = { controller.setTabVisible(label, it) },
+                    modifier = Modifier.testTag("music-tab-visible-$label"),
+                )
+            }
         }
         SectionTitle("定时关闭")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -535,11 +566,14 @@ private fun SettingTab(controller: MusicController, onLogin: () -> Unit) {
             }
         }
         SettingRow("翻译歌词") {
-            FilterChip(selected = controller.translateLyrics, onClick = { controller.setTranslateLyrics(!controller.translateLyrics) }, label = { Text(if (controller.translateLyrics) "开" else "关") })
+            Switch(checked = controller.translateLyrics, onCheckedChange = controller::setTranslateLyrics, modifier = Modifier.testTag("music-translate-lyrics"))
         }
-        Text("翻译开关已开启时只尝试解析接口返回的译文；匿名接口可能不提供译文。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SettingRow("音译 / 罗马音") {
+            Switch(checked = controller.romanizeLyrics, onCheckedChange = controller::setRomanizeLyrics, modifier = Modifier.testTag("music-romanize-lyrics"))
+        }
+        Text("译文和音译分别显示接口提供的文本；接口未返回时不自动生成。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         SectionTitle("均衡器")
-        Text("均衡器：原生 DSP 不在当前 iOS 工程能力内；这里只保留设备音效说明，不假装有可调音效。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        EqualizerSection()
         SettingRow("网易云账号") {
             if (controller.musicU == null) TextButton(onClick = onLogin) { Text("网页登录") }
             else {
@@ -817,7 +851,7 @@ private fun MiniPlayer(song: MusicSong, controller: MusicController, expanded: (
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).clickable { expanded() },
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).testTag("music-mini-player").clickable { expanded() },
     ) {
         Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             AlbumArt(song.cover, Modifier.size(44.dp))
@@ -828,7 +862,7 @@ private fun MiniPlayer(song: MusicSong, controller: MusicController, expanded: (
             }
             FilledIconButton(
                 onClick = { controller.toggle() },
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier.size(40.dp).testTag("music-mini-toggle"),
                 shape = CircleShape,
                 colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
             ) { TransportIcon(if (controller.playing) Transport.Pause else Transport.Play, MaterialTheme.colorScheme.onPrimary, Modifier.size(18.dp)) }
@@ -857,10 +891,10 @@ private fun PlayerPanel(
         if (showLyrics) LyricsBackdrop(artwork, Modifier.matchParentSize())
         Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                TextButton(onClick = onBack, colors = actionColors) { Text("← 收起") }
+                TextButton(onClick = onBack, colors = actionColors, modifier = Modifier.testTag("music-player-collapse")) { Text("← 收起") }
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = { showLyrics = !showLyrics; controller.setLyricsVisible(showLyrics) }, colors = actionColors) { Text(if (showLyrics) "歌词" else "封面") }
-                TextButton(onClick = onQueue, colors = actionColors) { Text("队列") }
+                TextButton(onClick = onQueue, colors = actionColors, modifier = Modifier.testTag("music-player-queue")) { Text("队列") }
             }
             Spacer(Modifier.height(10.dp))
             if (showLyrics) {
@@ -890,18 +924,20 @@ private fun PlayerPanel(
             }
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                TransportIcon(Transport.Mode, foreground, Modifier.size(30.dp), onClick = { controller.cyclePlayMode() })
-                IconButton(onClick = { controller.previous() }, modifier = Modifier.size(52.dp)) { TransportIcon(Transport.Prev, foreground, Modifier.size(26.dp)) }
+                TransportIcon(Transport.Mode, foreground, Modifier.size(30.dp).testTag("music-play-mode"), onClick = { controller.cyclePlayMode() })
+                IconButton(onClick = { controller.previous() }, modifier = Modifier.size(52.dp).testTag("music-previous")) { TransportIcon(Transport.Prev, foreground, Modifier.size(26.dp)) }
                 FilledIconButton(
                     onClick = { controller.toggle() },
                     modifier = Modifier.size(64.dp),
                     shape = CircleShape,
                     colors = IconButtonDefaults.filledIconButtonColors(containerColor = playBackground, contentColor = playColor),
                 ) { TransportIcon(if (controller.playing) Transport.Pause else Transport.Play, playColor, Modifier.size(30.dp)) }
-                IconButton(onClick = { controller.next() }, modifier = Modifier.size(52.dp)) { TransportIcon(Transport.Next, foreground, Modifier.size(26.dp)) }
+                IconButton(onClick = { controller.next() }, modifier = Modifier.size(52.dp).testTag("music-next")) { TransportIcon(Transport.Next, foreground, Modifier.size(26.dp)) }
                 TransportIcon(Transport.Queue, foreground, Modifier.size(30.dp), onClick = onQueue)
             }
-            Text(when (controller.playMode) { 1 -> "单曲循环"; 2 -> "随机播放"; else -> "列表循环" }, style = MaterialTheme.typography.labelSmall, color = secondary, modifier = Modifier.padding(top = 4.dp))
+            Text(controller.playModeLabel(), style = MaterialTheme.typography.labelSmall, color = secondary, modifier = Modifier.padding(top = 4.dp).testTag("music-play-mode-label"))
+            Spacer(Modifier.height(12.dp))
+            PlayerVolumeSection(foreground)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (controller.musicU == null) "未登录" else "已登录", style = MaterialTheme.typography.labelSmall, color = secondary, modifier = Modifier.weight(1f))
                 TextButton(onClick = if (controller.musicU == null) onLogin else onLogout, colors = actionColors) { Text(if (controller.musicU == null) "登录" else "退出") }
@@ -978,16 +1014,40 @@ private fun KaraokeLyricsView(controller: MusicController, lines: List<LyricLine
                 val active = index == activeIndex
                 val distance = abs(index - activeIndex.coerceAtLeast(0))
                 val inactiveAlpha = when (distance) { 0, 1 -> 0.72f; 2 -> 0.60f; else -> 0.52f }
-                Text(
-                    text = if (active) karaokeLine(line, controller.position, color) else AnnotatedString(line.text),
-                    style = lyricStyle,
-                    color = if (active) color else Color.White.copy(alpha = inactiveAlpha),
-                    textAlign = TextAlign.Start,
-                    modifier = Modifier.fillMaxWidth().clickable {
-                        controller.seekTo(line.timeMs / 1000.0)
-                        browsing = false
-                    }.padding(horizontal = 4.dp, vertical = 6.dp),
-                )
+                Column {
+                    Text(
+                        text = if (active) karaokeLine(line, controller.position, color) else AnnotatedString(line.text),
+                        style = lyricStyle,
+                        color = if (active) color else Color.White.copy(alpha = inactiveAlpha),
+                        textAlign = TextAlign.Start,
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            controller.seekTo(line.timeMs / 1000.0)
+                            browsing = false
+                        }.padding(horizontal = 4.dp, vertical = 6.dp),
+                    )
+                    displayedLyricPhonetic(line, controller.romanizeLyrics)?.let { phonetic ->
+                        Text(
+                            text = phonetic,
+                            style = lyricStyle.copy(fontSize = (fontSize * 0.6f).sp, lineHeight = (fontSize * 0.85f).sp),
+                            color = if (active) color.copy(alpha = 0.8f) else Color.White.copy(alpha = inactiveAlpha),
+                            modifier = Modifier.fillMaxWidth().testTag("music-lyric-phonetic-$index").clickable {
+                                controller.seekTo(line.timeMs / 1000.0)
+                                browsing = false
+                            }.padding(horizontal = 4.dp, vertical = 2.dp),
+                        )
+                    }
+                    displayedLyricTranslation(line, controller.translateLyrics)?.let { translation ->
+                        Text(
+                            text = translation,
+                            style = lyricStyle.copy(fontSize = (fontSize * 0.72f).sp, lineHeight = fontSize.sp),
+                            color = if (active) color.copy(alpha = 0.8f) else Color.White.copy(alpha = inactiveAlpha),
+                            modifier = Modifier.fillMaxWidth().testTag("music-lyric-translation-$index").clickable {
+                                controller.seekTo(line.timeMs / 1000.0)
+                                browsing = false
+                            }.padding(horizontal = 4.dp, vertical = 2.dp),
+                        )
+                    }
+                }
             }
         }
     }
@@ -1037,13 +1097,24 @@ private fun QueueSheet(controller: MusicController, onClose: () -> Unit) {
         Column(Modifier.fillMaxSize().padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("播放队列", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                TextButton(onClick = onClose) { Text("关闭") }
+                TextButton(onClick = onClose, modifier = Modifier.testTag("music-queue-close")) { Text("关闭") }
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = controller::cycleRepeatMode, modifier = Modifier.testTag("music-queue-repeat")) {
+                    Text(controller.repeatModeLabel(), modifier = Modifier.testTag("music-repeat-mode-label"))
+                }
+                TextButton(onClick = controller::toggleShuffle, modifier = Modifier.testTag("music-queue-shuffle")) {
+                    Text(if (controller.shuffleEnabled) "随机开启" else "随机关闭", modifier = Modifier.testTag("music-shuffle-mode-label"))
+                }
+            }
+            Text("可调整顺序、移除歌曲；至少保留一首歌曲。", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 12.dp))
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 itemsIndexed(controller.queue) { index, song ->
-                    val currentRow = song.id == controller.current?.id
+                    val currentRow = index == controller.currentQueueIndex
+                    var menuOpen by remember(index, song) { mutableStateOf(false) }
                     Row(
-                        Modifier.fillMaxWidth().clickable { controller.playQueueAt(index) }
+                        Modifier.fillMaxWidth().testTag("music-queue-row-$index").clickable { controller.playQueueAt(index) }
                             .background(if (currentRow) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
                             .padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1054,6 +1125,21 @@ private fun QueueSheet(controller: MusicController, onClose: () -> Unit) {
                             Text(song.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if (currentRow) Text("♪", color = MaterialTheme.colorScheme.primary)
+                        Box {
+                            TextButton(onClick = { menuOpen = true }, modifier = Modifier.testTag("music-queue-actions-$index")
+                                .semantics { contentDescription = "${song.name}的队列操作" }) { Text("更多") }
+                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                DropdownMenuItem(text = { Text("上移") }, enabled = index > 0,
+                                    modifier = Modifier.testTag("music-queue-up-$index"),
+                                    onClick = { menuOpen = false; controller.moveQueueItem(index, index - 1) })
+                                DropdownMenuItem(text = { Text("下移") }, enabled = index < controller.queue.lastIndex,
+                                    modifier = Modifier.testTag("music-queue-down-$index"),
+                                    onClick = { menuOpen = false; controller.moveQueueItem(index, index + 1) })
+                                DropdownMenuItem(text = { Text("移除") }, enabled = controller.queue.size > 1,
+                                    modifier = Modifier.testTag("music-queue-remove-$index"),
+                                    onClick = { menuOpen = false; controller.removeQueueItemAt(index) })
+                            }
+                        }
                     }
                 }
             }

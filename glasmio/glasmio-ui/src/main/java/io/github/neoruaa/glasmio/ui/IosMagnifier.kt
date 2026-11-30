@@ -8,6 +8,12 @@ package io.github.neoruaa.glasmio.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import com.kyant.capsule.ContinuousRoundedRectangle
+import io.github.neoruaa.glasmio.glass.LocalGlasmioMenuPresentation
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
@@ -355,7 +361,7 @@ fun GlasmioMagnifier(
             LocalToolbarActionSeparation provides null,
             LocalBottomControlContact provides null,
         ) {
-            GlassSurface(
+            TextMagnifierSurface(
                 modifier = Modifier.absoluteOffset { IntOffset(lensLeft.roundToInt(), lensTop.roundToInt()) }
                     .graphicsLayer {
                         alpha = reveal.value.coerceIn(0f, 1f)
@@ -367,14 +373,29 @@ fun GlasmioMagnifier(
                     }
                     .size(with(density) { width.toDp() }, with(density) { height.toDp() }),
                 backdrop = magnifiedBackdrop,
-                shape = Capsule(),
-                // Keep the Clear edge layers without frosting the magnified glyphs.
-                material = NavigationGlassMaterial.Clear,
-                frostRadius = 0.dp,
-                preserveBackdropColors = true,
-                refractionHeight = 8.dp,
-                refractionAmount = 24.dp,
-            ) {}
+            )
+        }
+    }
+}
+
+@Composable
+private fun TextMagnifierSurface(modifier: Modifier, backdrop: Backdrop) {
+    val presentation = LocalGlasmioMenuPresentation.current
+    if (presentation == null) {
+        GlassSurface(
+            modifier = modifier, backdrop = backdrop, shape = Capsule(),
+            material = NavigationGlassMaterial.Clear, frostRadius = 0.dp,
+            preserveBackdropColors = true, refractionHeight = 8.dp, refractionAmount = 24.dp,
+        ) {}
+    } else {
+        val shape = ContinuousRoundedRectangle(presentation.cornerRadius)
+        var sampleCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+        Box(modifier.clip(shape)) {
+            presentation.surface(Modifier.matchParentSize(), shape)
+            Box(Modifier.matchParentSize().onGloballyPositioned { sampleCoordinates = it }.drawBehind {
+                with(backdrop) { drawBackdrop(this@drawBehind, sampleCoordinates, null) }
+            })
+            Box(Modifier.matchParentSize().border(1.dp, presentation.separatorColor, shape))
         }
     }
 }

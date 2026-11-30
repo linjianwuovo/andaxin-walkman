@@ -50,10 +50,10 @@ import com.ljyh.mei.di.AppDatabase
 import com.ljyh.mei.playback.CacheManager
 import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonRole
 import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonSpec
-import io.github.neoruaa.glasmio.ui.GlasmioAlertDialog
+import com.ljyh.mei.ui.coui.CouiAlertDialog as GlasmioAlertDialog
 import com.ljyh.mei.ui.navigation.MeiloXPinnedListPage
-import io.github.neoruaa.glasmio.ui.GlasmioPopUpButton
-import io.github.neoruaa.glasmio.ui.GlasmioListRow
+import com.ljyh.mei.ui.style.MusicPopUpButton as GlasmioPopUpButton
+import com.ljyh.mei.ui.coui.CouiListRow as GlasmioListRow
 import io.github.neoruaa.glasmio.icons.SfIcon
 import io.github.neoruaa.glasmio.icons.SfSymbol
 import com.ljyh.mei.ui.local.LocalNavController

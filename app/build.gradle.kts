@@ -20,15 +20,17 @@ plugins {
 
 android {
     namespace = "com.andaxin"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "com.andaxin"
         // ios 分支外观底座=Glasmio：其 AAR 声明 minSdk 33，manifest 合并实测顶死 26
         minSdk = 33
         targetSdk = 35
-        versionCode = 180
-        versionName = "0.9.41"
+        versionCode = 202
+        versionName = "0.9.63"
 
         // 只出 arm64：装机就是米11 和那台 OPPO，多一套 abi 只是让包胖 30%
         ndk { abiFilters += "arm64-v8a" }
@@ -84,8 +86,16 @@ android {
             if (keystoreProps.isNotEmpty()) signingConfig = signingConfigs.getByName("release")
         }
         debug {
+            applicationIdSuffix = ".uiprobe"
+            versionNameSuffix = "-t1-ui-probe"
             // 装机看性能数字用 debug 签名没问题，但帧率一律以 release 为准
             isMinifyEnabled = false
+        }
+        create("controlProbe") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".controlprobe"
+            versionNameSuffix = "-acceptance"
+            matchingFallbacks += listOf("debug")
         }
     }
 
@@ -150,6 +160,9 @@ dependencies {
     val bom = platform(libs.compose.bom)
     implementation(bom)
     debugImplementation(libs.compose.ui.tooling)
+    implementation(libs.miuix.ui)
+    implementation(libs.coui.ui)
+    implementation(libs.softglass)
 
     implementation(libs.compose.ui)
     implementation(libs.compose.ui.graphics)

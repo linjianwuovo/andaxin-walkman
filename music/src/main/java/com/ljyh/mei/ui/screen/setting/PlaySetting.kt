@@ -57,15 +57,15 @@ import com.ljyh.mei.playback.UsbAudioStatus
 import com.ljyh.mei.ui.component.player.hasFloatingLyricsBackgroundPermission
 import com.ljyh.mei.ui.component.player.isXiaomiFloatingLyricsPermissionRequired
 import com.ljyh.mei.ui.component.player.openFloatingLyricsPermissionSettings
-import io.github.neoruaa.glasmio.ui.GlasmioSegmentedControl
-import io.github.neoruaa.glasmio.ui.GlasmioListRow
-import io.github.neoruaa.glasmio.ui.GlasmioSlider
-import com.ljyh.mei.ui.component.MeiloXSwitch
+import com.ljyh.mei.ui.miuix.MiuixSegmentedControl as GlasmioSegmentedControl
+import com.ljyh.mei.ui.miuix.MiuixListRow as GlasmioListRow
+import com.ljyh.mei.ui.miuix.MiuixSlider as GlasmioSlider
+import com.ljyh.mei.ui.miuix.MiuixSwitch as MeiloXSwitch
 import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonRole
 import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonSpec
-import io.github.neoruaa.glasmio.ui.GlasmioAlertDialog
-import com.ljyh.mei.ui.navigation.MeiloXPinnedListPage
-import io.github.neoruaa.glasmio.ui.GlasmioPopUpButton
+import com.ljyh.mei.ui.coui.CouiAlertDialog as GlasmioAlertDialog
+import com.ljyh.mei.ui.miuix.MiuixPinnedListPage as MeiloXPinnedListPage
+import com.ljyh.mei.ui.style.MusicPopUpButton as GlasmioPopUpButton
 import io.github.neoruaa.glasmio.icons.SfIcon
 import io.github.neoruaa.glasmio.icons.SfSymbol
 import com.ljyh.mei.ui.local.LocalNavController

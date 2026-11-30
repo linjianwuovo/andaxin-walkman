@@ -21,8 +21,8 @@ import com.ljyh.mei.ui.screen.Screen
 import com.ljyh.mei.ui.screen.search.SourceSearchViewModel
 import com.ljyh.mei.ui.screen.search.sourcePickerHeaderAction
 import com.ljyh.mei.ui.screen.source.SourceLibraryScreen
-import io.github.neoruaa.glasmio.ui.GlasmioGroupedList
-import io.github.neoruaa.glasmio.ui.GlasmioListRow
+import com.ljyh.mei.ui.coui.CouiGroupedList as GlasmioGroupedList
+import com.ljyh.mei.ui.coui.CouiListRow as GlasmioListRow
 
 internal fun resolveLibraryDefaultPage(
     value: String,

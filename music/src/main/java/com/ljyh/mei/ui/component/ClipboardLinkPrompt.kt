@@ -8,7 +8,7 @@ import com.ljyh.mei.source.api.SourceLinkTarget
 import com.ljyh.mei.ui.component.utils.rememberAlertContent
 import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonRole
 import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonSpec
-import io.github.neoruaa.glasmio.ui.GlasmioAlertDialog
+import com.ljyh.mei.ui.coui.CouiAlertDialog as GlasmioAlertDialog
 
 @Composable
 fun ClipboardLinkPrompt(

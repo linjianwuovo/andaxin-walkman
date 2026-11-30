@@ -1,5 +1,7 @@
 package com.ljyh.mei.ui.screen.playlist
 
+import com.ljyh.mei.ui.coui.rememberCouiHeaderSearch as rememberGlasmioHeaderSearch
+
 import com.ljyh.mei.ui.component.item.trackPressViewport
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -76,9 +78,8 @@ import io.github.neoruaa.glasmio.icons.SfSymbol
 import io.github.neoruaa.glasmio.scaffold.GlasmioHeaderAction
 import io.github.neoruaa.glasmio.scaffold.GlasmioHeaderCollapseDefaults
 import io.github.neoruaa.glasmio.scaffold.GlasmioHeaderSearchState
-import io.github.neoruaa.glasmio.scaffold.rememberGlasmioHeaderSearch
-import io.github.neoruaa.glasmio.ui.GlasmioButton
-import io.github.neoruaa.glasmio.ui.GlasmioCascadingMenu
+import com.ljyh.mei.ui.coui.CouiButton as GlasmioButton
+import com.ljyh.mei.ui.coui.CouiCascadingMenu as GlasmioCascadingMenu
 import io.github.neoruaa.glasmio.ui.GlasmioCascadingMenuItem
 
 enum class SongListLandscapeLayout {
@@ -358,7 +359,7 @@ fun SongListDetailScreen(
             }
 
             if (detailMenuOpen && detailMenu != null) {
-                io.github.neoruaa.glasmio.ui.GlasmioCascadingMenu(
+                com.ljyh.mei.ui.coui.CouiCascadingMenu(
                     anchorBounds = detailMenuAnchor.bounds,
                     items = detailMenu,
                     menuAnchorState = detailMenuAnchor,

@@ -74,12 +74,12 @@ import com.ljyh.mei.ui.component.playlist.PlaylistBackground
 import com.ljyh.mei.ui.component.playlist.TrackActionMenu
 import io.github.neoruaa.glasmio.scaffold.GlasmioOverscrollHost
 import com.ljyh.mei.ui.component.utils.rememberDeviceInfo
-import io.github.neoruaa.glasmio.ui.GlasmioIconButton
-import io.github.neoruaa.glasmio.ui.GlasmioButton
+import com.ljyh.mei.ui.coui.CouiIconButton as GlasmioIconButton
+import com.ljyh.mei.ui.coui.CouiButton as GlasmioButton
 import io.github.neoruaa.glasmio.ui.GlasmioButtonSize
 import io.github.neoruaa.glasmio.glass.GlassEmphasis
 import io.github.neoruaa.glasmio.glass.rememberGlasmioMenuAnchorState
-import com.ljyh.mei.ui.navigation.MeiloXPinnedPage
+import com.ljyh.mei.ui.miuix.MiuixPinnedPage as MeiloXPinnedPage
 import io.github.neoruaa.glasmio.icons.SfIcon
 import com.ljyh.mei.ui.local.LocalNavController
 import com.ljyh.mei.ui.local.LocalPlayerAwareWindowInsets
@@ -163,7 +163,17 @@ fun LocalSongListScreen(
             bottomPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding(),
             background = { coverUrl?.let { PlaylistBackground(coverUrl = it) } },
         ) { padding ->
-            if (device.isTablet && device.isLandscape) {
+            if (com.ljyh.mei.ui.miuix.isMiuix) {
+                com.ljyh.mei.ui.miuix.MiuixTrackList(tracks, lazyListState, padding,
+                    onPlayAll = { playerConnection.playQueue(buildQueue(0)) },
+                    onTrack = { track, index ->
+                        val isLost = songs.find { it.toMediaMetadata().trackRef == track.trackRef }?.let {
+                            !localAudioPathExists(it.path)
+                        } ?: false
+                        if (!isLost) playerConnection.onTrackClicked(trackId = track.mediaId,
+                            buildQueue = { buildQueue(index) })
+                    }, onMore = { track, anchor -> actionTrack = track; actionAnchor = anchor }, anchor = trackMenuAnchor)
+            } else if (device.isTablet && device.isLandscape) {
                 Row(Modifier.fillMaxSize()) {
                     Box(Modifier.weight(0.4f).align(Alignment.CenterVertically).padding(top = padding.calculateTopPadding())) {
                         LocalSongListHeader(

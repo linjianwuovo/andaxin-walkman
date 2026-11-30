@@ -15,6 +15,11 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import io.github.neoruaa.glasmio.glass.clipGlassShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -68,9 +73,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.LayerOutsets
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -104,6 +110,7 @@ import com.ljyh.mei.ui.component.player.MiniPlayer
 import com.ljyh.mei.ui.component.player.component.FluidBackground
 import com.ljyh.mei.ui.component.player.component.LyricScreen
 import com.ljyh.mei.ui.component.player.component.PlayerControlsSection
+import com.ljyh.mei.ui.component.player.component.playerAdditiveLayer
 import com.ljyh.mei.ui.component.player.overlay.PlayerOverlayHandler
 import com.ljyh.mei.ui.component.player.state.PlayerStateContainer
 import com.ljyh.mei.ui.component.sheet.BottomSheet
@@ -263,7 +270,7 @@ fun AppleMusicPlayer(
         val statusBarTop = with(density) { WindowInsets.statusBars.getTop(this).toFloat() }
         val topSafeArea = (statusBarTop - (playerBoundsInRoot?.top ?: 0f)).coerceAtLeast(0f)
 
-        val bottomControlsHeightDp = if (isCompactHeight || isLandscape) 220.dp else 300.dp
+        val bottomControlsHeightDp = if (isCompactHeight || isLandscape) 280.dp else 360.dp
         val bottomControlsHeight = with(density) { bottomControlsHeightDp.toPx() }
         var controlsBaselineHeightPx by remember(screenWidth, maxHeightPx) { mutableIntStateOf(0) }
         var albumRowSize by remember { mutableStateOf(IntSize.Zero) }
@@ -420,6 +427,7 @@ fun AppleMusicPlayer(
             backgroundContent = {
                 FluidBackground(
                     imageUrl = coverUrl,
+                    trackRef = mediaMetadata?.trackRef,
                     beatMeter = stateContainer.playerConnection.service.beatMeter,
                     isPlaying = isPlaying,
                     alpha = 1f,
@@ -882,13 +890,60 @@ fun AppleMusicPlayer(
 internal fun Modifier.playerArtworkAppearance(
     frame: () -> AppleMusicArtworkFrame,
     opacity: () -> Float,
-): Modifier = graphicsLayer {
-    val current = frame()
-    val scale = (current.bounds.width / size.width.coerceAtLeast(1f)).coerceAtLeast(0.001f)
-    alpha = opacity()
-    shadowElevation = current.shadowElevation / scale
-    shape = ContinuousRoundedRectangle(current.cornerRadius / scale)
-    clip = true
+): Modifier {
+    var cachedShadowHalfPx = Int.MIN_VALUE
+    var cachedShadowShape: Shape = RectangleShape
+    val clipPath = Path()
+    var cachedClipHalfPx = Int.MIN_VALUE
+    var cachedClipSize = Size.Unspecified
+    var cachedClipDirection: LayoutDirection? = null
+    var cachedClipShape: ContinuousRoundedRectangle? = null
+    return graphicsLayer {
+        val current = frame()
+        val scale = (current.bounds.width / size.width.coerceAtLeast(1f)).coerceAtLeast(0.001f)
+        alpha = opacity()
+        shadowElevation = current.shadowElevation / scale
+        val cornerPx = (current.cornerRadius / scale).coerceAtLeast(0f)
+        val halfPx = (cornerPx * 2f).roundToInt()
+        if (halfPx != cachedShadowHalfPx) {
+            cachedShadowHalfPx = halfPx
+            // Analytic hardware outline avoids per-frame 1172x1511 SW shadow path uploads.
+            cachedShadowShape = RoundedCornerShape(halfPx * 0.5f)
+        }
+        shape = cachedShadowShape
+        clip = false
+    }.drawWithContent {
+        val current = frame()
+        val scale = (current.bounds.width / size.width.coerceAtLeast(1f)).coerceAtLeast(0.001f)
+        val cornerPx = (current.cornerRadius / scale).coerceAtLeast(0f)
+        val halfPx = (cornerPx * 2f).roundToInt()
+        val radius = halfPx * 0.5f
+        val shape = if (cachedClipShape != null &&
+            cachedClipHalfPx == halfPx &&
+            cachedClipSize == size &&
+            cachedClipDirection == layoutDirection
+        ) {
+            cachedClipShape!!
+        } else {
+            val next = ContinuousRoundedRectangle(radius)
+            clipPath.rewind()
+            when (val outline = next.createOutline(size, layoutDirection, this)) {
+                is Outline.Rectangle -> clipPath.addRect(outline.rect)
+                is Outline.Rounded -> clipPath.addRoundRect(outline.roundRect)
+                is Outline.Generic -> clipPath.addPath(outline.path)
+            }
+            cachedClipHalfPx = halfPx
+            cachedClipSize = size
+            cachedClipDirection = layoutDirection
+            cachedClipShape = next
+            next
+        }
+        // Keep exact G2 continuous squircle corners bounded to corner tiles without
+        // uploading 1056x1056 SW path masks on every animated fluid-background frame.
+        clipGlassShape(Rect(Offset.Zero, size), radius, shape, clipPath) {
+            this@drawWithContent.drawContent()
+        }
+    }
 }
 
 /** Keep expensive page state alive; only the selected page owns input and clocks. */
@@ -1011,14 +1066,12 @@ internal fun Modifier.playerArtworkMotion(
 
 internal fun Modifier.playerContentFade(alpha: State<Float>): Modifier = graphicsLayer {
     this.alpha = alpha.value
-    // Keep descendant Plus blending connected to the background during the fade.
+    // Keep descendant blending connected to the background during the fade.
     compositingStrategy = CompositingStrategy.ModulateAlpha
 }
 
-internal fun Modifier.playerAdditiveBlend(): Modifier = graphicsLayer {
-    blendMode = BlendMode.Plus
-    compositingStrategy = CompositingStrategy.Offscreen
-}
+@Composable
+internal fun Modifier.playerAdditiveBlend(): Modifier = playerAdditiveLayer()
 
 /** Unplace hidden endpoints without changing their measured geometry. */
 private fun Modifier.playerInfoVisibility(visible: Boolean): Modifier =
@@ -1029,6 +1082,7 @@ private fun Modifier.playerInfoVisibility(visible: Boolean): Modifier =
         }
     }.then(if (visible) Modifier else Modifier.clearAndSetSemantics { })
 
+@Composable
 internal fun Modifier.playerInfoMotion(
     opacity: State<Float>,
     progress: State<Float>,
@@ -1037,19 +1091,16 @@ internal fun Modifier.playerInfoMotion(
     fromAlbum: Boolean,
     layerOutsets: LayerOutsets = LayerOutsets.Zero,
     placementOrigin: (() -> Offset)? = null,
-): Modifier = graphicsLayer {
-    val album = albumOrigin()
-    val header = headerOrigin()
-    val offset = appleMusicInfoOffset(
-        album, header, progress.value, fromAlbum,
-        placementOrigin = placementOrigin?.invoke() ?: if (fromAlbum) album else header,
-    )
-    translationX = offset.x
-    translationY = offset.y
-    alpha = opacity.value
-    clip = false
-    // Keep the leading marquee fade inside the additive layer's offscreen buffer.
-    outsets = layerOutsets
-    blendMode = BlendMode.Plus
-    compositingStrategy = CompositingStrategy.Offscreen
-}
+): Modifier = playerAdditiveLayer(
+    opacity = { opacity.value },
+    translation = {
+        val album = albumOrigin()
+        val header = headerOrigin()
+        appleMusicInfoOffset(
+            album, header, progress.value, fromAlbum,
+            placementOrigin = placementOrigin?.invoke() ?: if (fromAlbum) album else header,
+        )
+    },
+    // Include the leading marquee fade in the offscreen buffer.
+    layerOutsets = { layerOutsets },
+)

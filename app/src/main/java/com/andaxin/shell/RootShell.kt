@@ -4,6 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.asPaddingValues
+import io.github.neoruaa.glasmio.glass.progressiveBlurBackdrop
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
@@ -11,6 +14,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -28,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.MutableState
@@ -35,11 +40,18 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.CompositionLocalProvider
+import com.ljyh.mei.LocalMusicHostAppearance
+import com.ljyh.mei.MusicHostAppearance
+import com.ljyh.mei.constants.AppAppearance
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -56,10 +68,15 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.andaxin.R
 import com.andaxin.app.LocalAppGraph
+import com.andaxin.core.design.AppearanceIconButton
+import com.andaxin.core.design.LocalAppearanceStyle
+import com.andaxin.core.design.toMusicUiStyle
 import com.andaxin.core.design.LocalShelfPageActive
 import com.andaxin.core.design.Motion
 import com.andaxin.core.design.NoSamplingBackdrop
+import com.andaxin.core.design.LocalSamplingBackdrop
 import com.andaxin.core.settings.Appearance
+import com.andaxin.core.settings.AppearanceStyle
 import com.andaxin.core.settings.DayNight
 import com.andaxin.core.settings.spec
 import com.andaxin.feature.about.AboutScreen
@@ -366,6 +383,25 @@ fun RootShell() {
     val graph = LocalAppGraph.current
     val appearance by graph.appearance.state
         .collectAsStateWithLifecycle(initialValue = Appearance())
+    val latestAppearance by rememberUpdatedState(appearance)
+    val appearanceScope = rememberCoroutineScope()
+    val musicHostAppearance = MusicHostAppearance(
+        preference = when (appearance.dayNight) {
+            DayNight.System -> AppAppearance.System
+            DayNight.Light -> AppAppearance.Light
+            DayNight.Dark -> AppAppearance.Dark
+        },
+        onPreferenceChange = { selected ->
+            val dayNight = when (selected) {
+                AppAppearance.System -> DayNight.System
+                AppAppearance.Light -> DayNight.Light
+                AppAppearance.Dark -> DayNight.Dark
+            }
+            appearanceScope.launch {
+                graph.appearance.save(latestAppearance.copy(dayNight = dayNight))
+            }
+        },
+    )
     val nav = rememberNavController()
 
     /*
@@ -433,6 +469,7 @@ fun RootShell() {
         }
     }
 
+    CompositionLocalProvider(LocalMusicHostAppearance provides musicHostAppearance) {
     GlasmioAdaptiveNavigationScaffold(
         state = adaptiveNavigation,
         layout = navigationLayout,
@@ -440,6 +477,15 @@ fun RootShell() {
         sidebarEnabled = sidebarEnabled,
         // 库默认 320dp 在 2560 宽的板上占掉近两成，太宽（他 11-14 提的）。
         sidebarWidth = SidebarWidth,
+        sidebarSurfaceColor = when (LocalAppearanceStyle.current) {
+            AppearanceStyle.Xiaomi -> top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.background
+            AppearanceStyle.COUI -> io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.background
+            AppearanceStyle.Glass -> null
+            AppearanceStyle.Auto -> error("Appearance style must be resolved at the app boundary")
+        },
+        sidebarTransition = if (LocalAppearanceStyle.current == AppearanceStyle.Glass)
+            io.github.neoruaa.glasmio.scaffold.GlasmioSidebarTransition.Automatic
+        else io.github.neoruaa.glasmio.scaffold.GlasmioSidebarTransition.SplitView,
         // 侧栏底下的那块背景不要「从内容左缘拉出来延伸」：那套延伸是为播放器
         // 那种整屏渐变压的，铺在这些屏上会变成一条被拉糊的彩色带。关掉它，
         // 侧栏玻璃就老实去高斯模糊它自己盖住的那块内容。
@@ -456,12 +502,17 @@ fun RootShell() {
                     leading = {
                         Text(
                             text = androidx.compose.ui.res.stringResource(R.string.app_name),
-                            style = IosTypography.headline,
+                            style = when (LocalAppearanceStyle.current) {
+                                AppearanceStyle.Xiaomi -> top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.title3
+                                AppearanceStyle.COUI -> io.github.suqi8.coui.kmp.theme.COUITheme.textStyles.headlineS
+                                AppearanceStyle.Glass -> IosTypography.headline
+                                AppearanceStyle.Auto -> error("Appearance style must be resolved at the app boundary")
+                            },
                             modifier = Modifier.padding(horizontal = 10.dp),
                         )
                     },
                     trailing = {
-                        GlasmioIconButton(onClick = { adaptiveNavigation.sidebarExpanded = false }) {
+                        AppearanceIconButton(onClick = { adaptiveNavigation.sidebarExpanded = false }) {
                             GlasmioSidebarToggleIcon()
                         }
                     },
@@ -469,7 +520,7 @@ fun RootShell() {
                 Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                     shelfTabs.forEach { item ->
                         val shelf = item.key as Shelf
-                        GlasmioSidebarRow(
+                        StyledShelfSidebarRow(
                             title = item.label,
                             symbol = item.symbol,
                             // 站在「更多功能」那一页时，下面这几格都不该亮着。
@@ -487,7 +538,7 @@ fun RootShell() {
                         )
                     }
                     // 五格之外再来一行：横屏顶栏末端那颗放大镜走的也是这里。
-                    GlasmioSidebarRow(
+                    StyledShelfSidebarRow(
                         title = "更多功能",
                         symbol = SfSymbol.Ellipsis,
                         selected = route == Route.MORE,
@@ -527,9 +578,13 @@ fun RootShell() {
                 // 运行时会抛 destination not found；有了默认值，裸 "music" 也落同一页、按普通入口收 mini player。
                 arguments = listOf(androidx.navigation.navArgument(Route.MUSIC_PLAYER_ARG) { defaultValue = "" }),
             ) { entry ->
-                com.ljyh.mei.MusicScreen(
-                    openInPlayer = entry.arguments?.getString(Route.MUSIC_PLAYER_ARG) == "1",
-                )
+                androidx.compose.runtime.CompositionLocalProvider(
+                    com.ljyh.mei.LocalMusicUiStyle provides LocalAppearanceStyle.current.toMusicUiStyle(),
+                ) {
+                    com.ljyh.mei.MusicScreen(
+                        openInPlayer = entry.arguments?.getString(Route.MUSIC_PLAYER_ARG) == "1",
+                    )
+                }
             }
             page(Route.THEME) { ThemeScreen(onBack = { nav.popBackStack() }) }
             page(Route.ABOUT) {
@@ -663,6 +718,7 @@ fun RootShell() {
         }
         }
     }
+    }
 
 }
 
@@ -686,7 +742,7 @@ private fun DetailSidebarFrame(
             GlasmioSidebarToolbar(
                 modifier = Modifier.glasmioAdaptiveContent().padding(horizontal = 10.dp),
                 leading = {
-                    GlasmioIconButton(
+                    AppearanceIconButton(
                         onClick = onExpand,
                         modifier = Modifier.semantics { contentDescription = "展开侧栏" },
                     ) {
@@ -821,13 +877,21 @@ private fun ShelfHost(
         enabled = true,
     )
 
+    val visibleStatusShelf = Shelf.entries[pager.currentPage]
+    val statusBarScroll = rememberShelfStatusBarScrollConnection(
+        enabled = !wideLayout &&
+            (visibleStatusShelf == Shelf.Message || visibleStatusShelf == Shelf.Notice),
+        viewport = shelfHeaders.entry(visibleStatusShelf).viewport,
+    )
+
     // 播放器封面不开新路由，直接叠在这一屏上面（见下面 MusicBar 的 open）。
     // 走 Navigation 的话转场结束会把首页从组合里拆掉，涨封面的过程底下露出 NavHost 的纯色底，
     // 用户看到的就是"先进了音乐界面、再弹出封面"两段动作。
-    var coverOpen by remember { mutableStateOf(false) }
+    // 首次打开后保留音乐模块的 coverOnly 层；收回只回到它自己的收起态，
+    // 不再卸载过渡层再重新放置宿主胶囊，避免最后一帧发生玻璃/内容层跳变。
+    var coverLayerMounted by remember { mutableStateOf(false) }
 
-    // 曲目状态挂在这一层：封面叠上去时首页那条胶囊会离开组合，
-    // 状态若跟着走，收合回来要重新 bindService 才拿得到标题 —— 中间几帧是空的。
+    // 曲目连接与胶囊布局保留在宿主，首次切入音乐层后由音乐模块接管胶囊。
     val musicBarState = com.andaxin.feature.music.rememberMusicBarState()
 
     // 点通知进来要落的那一格：RootShell 那层负责退回底栏这一屏，这儿负责把格子滚到位
@@ -901,11 +965,14 @@ private fun ShelfHost(
     }
     val headerSpecs = remember(labels) { labels.map { GlasmioHeaderSpec(title = it) } }
 
+    com.ljyh.mei.MusicTextSelectionHost(backdrop = shelfBackdrop) {
     Box(modifier = Modifier.fillMaxSize()) {
             GlasmioNavigationScaffold(
                 motion = headerMotion,
                 header = { entryKey -> headerSpecs[(entryKey as Shelf).ordinal] },
-                modifier = Modifier.fillMaxSize().nestedScroll(navScroll.nestedScrollConnection),
+                modifier = Modifier.fillMaxSize()
+                    .nestedScroll(navScroll.nestedScrollConnection)
+                    .nestedScroll(statusBarScroll),
                 contentBackdrop = pageBackdrop,
                 // 横屏才给顶栏。库会在这条末尾强制追加一格放大镜，宿主没有搜索页，
                 // 就接「更多功能」页（他定的，别改成打开搜索）。
@@ -914,7 +981,7 @@ private fun ShelfHost(
                         androidx.compose.runtime.CompositionLocalProvider(
                             LocalGlasmioGlassColors provides glassColors,
                         ) {
-                            GlasmioTabBar(
+                            StyledShelfTabBar(
                                 items = shelfTabs,
                                 selectedKey = shelfNav.active,
                                 onSelected = { key ->
@@ -976,7 +1043,11 @@ private fun ShelfHost(
                             ShelfPageEntry(key = shelf, headers = shelfHeaders) {
                                 when (shelf) {
                                     Shelf.Home -> HomeScreen(open = open)
-                                    Shelf.Timetable -> TimetableScreen()
+                                    Shelf.Timetable -> androidx.compose.runtime.CompositionLocalProvider(
+                                        LocalSamplingBackdrop provides pageBackdrop,
+                                    ) {
+                                        TimetableScreen()
+                                    }
                                     Shelf.Message -> MessageScreen()
                                     Shelf.Notice -> NoticeScreen(open = open)
                                     Shelf.Me -> MeScreen(open = open)
@@ -988,6 +1059,24 @@ private fun ShelfHost(
                 }
             }
 
+            val visibleShelf = Shelf.entries[pager.currentPage]
+            if (!wideLayout && (visibleShelf == Shelf.Message || visibleShelf == Shelf.Notice)) {
+                val viewport = shelfHeaders.entry(visibleShelf).viewport
+                val fadeDistance = with(LocalDensity.current) { 12.dp.toPx() }
+                val blurActive by remember(viewport) {
+                    derivedStateOf { viewport?.atStart == false }
+                }
+                Box(
+                    Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                        .height(WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 32.dp)
+                        .progressiveBlurBackdrop(
+                            backdrop = shelfBackdrop,
+                            active = blurActive,
+                            alpha = { (viewport?.distanceToStartPx ?: 0f) / fadeDistance },
+                        ),
+                )
+            }
+
             // 底栏与它上面那条播放条一起收进一个底部 Column：
             // 播放条只在首页出现（"移植到主界面"），没歌时它自己整条不渲染。
             // glasmioAdaptiveContent()：侧栏滑出来时这一列跟着让位，不被侧栏压住。
@@ -996,10 +1085,15 @@ private fun ShelfHost(
             ) {
                 // 播放条还是音乐模块那套 Kyant0 玻璃（MiniPlayerBar 读的是它自己那份 CompositionLocal，
                 // 默认值就是 error(...)），所以 provider 只包住它这一块，不和底栏混用。
-                // 封面叠上来时把首页那条胶囊让给 overlay 里的同一个（位置/材质同源），
-                // 否则两枚胶囊会在同一处重叠一帧。
-                // 每一格都挂：用户要求课程表/消息/公告/我的都有这条胶囊，上游也是全局一层。
-                if (!coverOpen) {
+                // 与音乐内的隐藏层一样保留测量，仅停止放置，避免重复绘制与隐藏控件接收触摸。
+                Box(
+                    modifier = Modifier.layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints)
+                        layout(placeable.width, placeable.height) {
+                            if (!coverLayerMounted) placeable.placeRelative(0, 0)
+                        }
+                    },
+                ) {
                     androidx.compose.runtime.CompositionLocalProvider(
                         // 播放条那一块仍是音乐模块那份 Kyant 玻璃，配色也取它自己那套
                         // （与本屏底栏的 glasmio 配色互不影响）。
@@ -1019,7 +1113,7 @@ private fun ShelfHost(
                             // 封面不开新页面：Navigation 的转场会把上一页拆掉，涨封面的过程中
                             // 底下露出的是 NavHost 的纯色底，看起来就是"先进音乐界面再弹封面"。
                             // 这里改成叠一层 overlay，首页始终在组合里，胶囊从原位涨起来。
-                            open = { coverOpen = true },
+                            open = { coverLayerMounted = true },
                             // 与底栏共用同一个手势进度：下滑收球时音乐条同步收成胶囊
                             // （MeiloXNavigationScrollState 的 animateFloatAsState 已经带弹簧，这里不再插值）。
                             compactProgress = navScroll.compactProgress,
@@ -1029,7 +1123,7 @@ private fun ShelfHost(
                             // 这里必须乘连续值：早前 roundToInt() 把 progress 压成 0/1 两档，
                             // 竖向位移只会在过半那一刻整段跳一下，横向却跟着手指连续变 —— 就是"不跟手"。
                             modifier = Modifier.offset {
-                                IntOffset(0, ((NavigationBarHeight - 16.dp).toPx() * navScroll.compactProgress.value).roundToInt())
+                                IntOffset(0, (com.ljyh.mei.constants.MiniPlayerInlineVerticalTravel.toPx() * navScroll.compactProgress.value).roundToInt())
                             },
                         )
                     }
@@ -1075,12 +1169,19 @@ private fun ShelfHost(
         // 播放器封面：直接叠在首页这一屏上，只渲染封面（coverOnly）。
         // 这样"涨起来"的那一帧底下就是首页本身和它那条胶囊，跟 MeiloX 里
         // 胶囊原地长成封面的手感一致；返回键也回到这里，而不是落进音乐主页。
-        if (coverOpen) {
-            com.ljyh.mei.MusicScreen(
-                openInPlayer = true,
-                coverOnly = true,
-                onCoverBack = { coverOpen = false },
-            )
+        if (coverLayerMounted) {
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.ljyh.mei.LocalMusicUiStyle provides LocalAppearanceStyle.current.toMusicUiStyle(),
+            ) {
+                com.ljyh.mei.MusicScreen(
+                    openInPlayer = true,
+                    coverOnly = true,
+                    coverCompactProgress = navScroll.compactProgress,
+                    coverBackdrop = shelfBackdrop,
+                    inheritTextSelectionHost = true,
+                )
+            }
         }
+    }
     }
 }

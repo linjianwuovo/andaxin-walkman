@@ -1,5 +1,11 @@
 package com.ljyh.mei.ui.screen.history
 
+import androidx.compose.foundation.layout.BoxScope
+import com.ljyh.mei.LocalMusicUiStyle
+import com.ljyh.mei.MusicUiStyle
+import com.ljyh.mei.ui.style.MusicNativeCard
+import com.ljyh.mei.ui.style.MusicCircularProgressIndicator
+
 import com.ljyh.mei.ui.navigation.meiloxHeaderAction
 import android.text.format.DateUtils
 import androidx.annotation.OptIn
@@ -28,7 +34,7 @@ import com.ljyh.mei.data.model.toMediaItem
 import com.ljyh.mei.playback.queue.ListQueue
 import com.ljyh.mei.ui.component.globalProfileHeaderAction
 import io.github.neoruaa.glasmio.ui.GlasmioCard
-import io.github.neoruaa.glasmio.ui.GlasmioListRow
+import com.ljyh.mei.ui.coui.CouiListRow as GlasmioListRow
 import com.ljyh.mei.ui.navigation.MeiloXPinnedListPage
 import io.github.neoruaa.glasmio.core.IosTypography
 import io.github.neoruaa.glasmio.core.LocalGlassColors
@@ -78,7 +84,7 @@ fun HistoryScreen(
                     Modifier.fillMaxWidth().padding(top = 62.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    androidx.compose.material3.CircularProgressIndicator()
+                    MusicCircularProgressIndicator()
                 }
             }
 
@@ -127,7 +133,7 @@ fun HistoryScreen(
 @Composable
 private fun EmptyHistoryState(error: String?) {
     val colors = LocalGlassColors.current
-    GlasmioCard(Modifier.fillMaxWidth().padding(top = 42.dp)) {
+    HistoryEmptyCard(Modifier.fillMaxWidth().padding(top = 42.dp)) {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 52.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -157,3 +163,17 @@ private fun relativeTime(timestamp: Long): String = DateUtils.getRelativeTimeSpa
     DateUtils.MINUTE_IN_MILLIS,
     DateUtils.FORMAT_ABBREV_RELATIVE,
 ).toString()
+
+@Composable
+private fun HistoryEmptyCard(
+    modifier: Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    if (LocalMusicUiStyle.current == MusicUiStyle.Glass) {
+        GlasmioCard(modifier = modifier, content = content)
+    } else {
+        MusicNativeCard(modifier = modifier) {
+            Box(modifier = Modifier.fillMaxWidth(), content = content)
+        }
+    }
+}

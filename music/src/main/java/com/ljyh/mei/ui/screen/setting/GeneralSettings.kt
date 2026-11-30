@@ -28,17 +28,18 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ljyh.mei.R
+import com.ljyh.mei.LocalMusicHostAppearance
 import com.ljyh.mei.constants.AppAppearance
 import com.ljyh.mei.constants.AppAppearanceKey
 import com.ljyh.mei.constants.RecognizeClipboardLinksKey
-import com.ljyh.mei.ui.component.MeiloXSwitch
+import com.ljyh.mei.ui.miuix.MiuixSwitch as MeiloXSwitch
 import com.ljyh.mei.ui.screen.Screen
-import com.ljyh.mei.ui.navigation.MeiloXPinnedListPage
-import io.github.neoruaa.glasmio.ui.GlasmioPopUpButton
+import com.ljyh.mei.ui.miuix.MiuixPinnedListPage as MeiloXPinnedListPage
+import com.ljyh.mei.ui.style.MusicPopUpButton as GlasmioPopUpButton
 import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonRole
 import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonSpec
-import io.github.neoruaa.glasmio.ui.GlasmioAlertDialog
-import io.github.neoruaa.glasmio.ui.GlasmioListRow
+import com.ljyh.mei.ui.coui.CouiAlertDialog as GlasmioAlertDialog
+import com.ljyh.mei.ui.miuix.MiuixListRow as GlasmioListRow
 import io.github.neoruaa.glasmio.icons.SfIcon
 import io.github.neoruaa.glasmio.icons.SfSymbol
 import com.ljyh.mei.ui.local.LocalNavController
@@ -56,7 +57,9 @@ fun GeneralSettings() {
     val navController = LocalNavController.current
     val context = LocalContext.current
     val insets = LocalPlayerAwareWindowInsets.current.asPaddingValues()
-    val (appearance, setAppearance) = rememberEnumPreference(AppAppearanceKey, AppAppearance.System)
+    val (storedAppearance, setAppearance) = rememberEnumPreference(AppAppearanceKey, AppAppearance.System)
+    val hostAppearance = LocalMusicHostAppearance.current
+    val appearance = hostAppearance?.preference ?: storedAppearance
     val (recognizeClipboard, setRecognizeClipboard) = rememberPreference(RecognizeClipboardLinksKey, false)
     val profileViewModel: com.ljyh.mei.ui.screen.source.SourceProfileViewModel = androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel(LocalActivity.current as ComponentActivity)
     val profile by profileViewModel.state.collectAsState()
@@ -86,7 +89,7 @@ fun GeneralSettings() {
                     selected = appearance,
                     values = AppAppearance.entries,
                     valueLabel = { themeLabel(it) },
-                    onSelected = setAppearance,
+                    onSelected = hostAppearance?.onPreferenceChange ?: setAppearance,
                 )
                 Text(
                     stringResource(R.string.general_theme_hint),

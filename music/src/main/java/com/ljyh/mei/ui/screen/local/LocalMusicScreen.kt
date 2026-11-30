@@ -40,7 +40,7 @@ import com.ljyh.mei.ui.screen.local.component.EmptyLocalMusic
 import com.ljyh.mei.ui.screen.local.component.FolderItem
 import com.ljyh.mei.ui.screen.local.component.ManagementCard
 import com.ljyh.mei.ui.screen.local.component.SectionHeader
-import com.ljyh.mei.ui.navigation.MeiloXPinnedListPage
+import com.ljyh.mei.ui.miuix.MiuixPinnedListPage as MeiloXPinnedListPage
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,6 +68,18 @@ fun LocalMusicScreen(
             .sortedBy { it.first }
     }
 
+    if (com.ljyh.mei.ui.miuix.isMiuix) {
+        fun open(type: String, value: String) { Screen.LocalSongList.navigate(navController) { addPath(type); addPath(value) } }
+        com.ljyh.mei.ui.miuix.MiuixLocalLibrary(
+            LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding(), localSongs.size,
+            navController::navigateUp, { open("all", "all") },
+            artists.map { name -> com.ljyh.mei.ui.miuix.MiuixLocalItem(name, name,
+                "${localSongs.count { name in it.artist }} 首歌曲") { open("artist", name) } },
+            albums.map { name -> com.ljyh.mei.ui.miuix.MiuixLocalItem(name, name, "专辑") { open("album", name) } },
+            folders.map { (path, info) -> com.ljyh.mei.ui.miuix.MiuixLocalItem(path, info.name,
+                "${info.count} 首歌曲") { open("folder", URLEncoder.encode(path, "UTF-8")) } })
+        return
+    }
     MeiloXPinnedListPage(
         title = "本地音乐",
         onNavigateBack = navController::navigateUp,

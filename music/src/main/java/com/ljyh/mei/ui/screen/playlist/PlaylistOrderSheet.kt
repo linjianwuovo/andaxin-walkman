@@ -1,5 +1,7 @@
 package com.ljyh.mei.ui.screen.playlist
 
+import com.ljyh.mei.ui.coui.CouiSheetTopToolbar as GlasmioSheetTopToolbar
+
 import com.ljyh.mei.ui.component.sheet.MeiloXBottomSheet
 import io.github.neoruaa.glasmio.ui.glasmioGroupedListBackground
 import com.ljyh.mei.ui.component.sheet.rememberMeiloXSheetDismissal
@@ -18,7 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.CircularProgressIndicator
+import com.ljyh.mei.ui.style.MusicCircularProgressIndicator as CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,8 +48,8 @@ import coil3.compose.AsyncImage
 import com.ljyh.mei.R
 import io.github.neoruaa.glasmio.scaffold.rememberGlasmioHeaderScrollEdge
 import io.github.neoruaa.glasmio.ui.LocalGlasmioSheetContentPadding
-import io.github.neoruaa.glasmio.ui.GlasmioSheetButton
-import io.github.neoruaa.glasmio.ui.GlasmioSheetTopToolbar
+import com.ljyh.mei.ui.coui.CouiButton as GlasmioSheetButton
+import io.github.neoruaa.glasmio.glass.GlassSurfaceStyle
 import io.github.neoruaa.glasmio.ui.GlasmioSheetValue
 import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.icons.SfIcon
@@ -112,13 +114,14 @@ fun <Id : Any> PlaylistOrderSheet(
             GlasmioSheetTopToolbar(
                 title = stringResource(R.string.playlist_order_title),
                 navigation = {
-                    GlasmioSheetButton(onClick = { dismissal.requestDismiss() }, enabled = visible && !state.saving) {
+                    GlasmioSheetButton(onClick = { dismissal.requestDismiss() }, enabled = visible && !state.saving, style = GlassSurfaceStyle.Navigation) {
                         Text(stringResource(R.string.playlist_order_cancel))
                     }
                 },
                 actions = {
                     GlasmioSheetButton(
                         onClick = onSave,
+                        style = GlassSurfaceStyle.Navigation,
                         enabled = visible && !state.loading && !state.saving &&
                             state.error != PlaylistOrderError.LoadFailed && state.error != PlaylistOrderError.PlaylistChanged,
                         modifier = Modifier.testTag("playlist-order-save"),
@@ -160,7 +163,7 @@ fun <Id : Any> PlaylistOrderSheet(
                             PlaylistOrderError.PlaylistChanged -> R.string.playlist_order_changed
                         }), color = colors.secondaryContent, fontSize = 14.sp)
                         if (error != PlaylistOrderError.SaveFailed) {
-                            GlasmioSheetButton(onClick = onReload, modifier = Modifier.padding(top = 8.dp)) {
+                            GlasmioSheetButton(onClick = onReload, modifier = Modifier.padding(top = 8.dp), style = GlassSurfaceStyle.Navigation) {
                                 Text(stringResource(R.string.playlist_order_reload))
                             }
                         }

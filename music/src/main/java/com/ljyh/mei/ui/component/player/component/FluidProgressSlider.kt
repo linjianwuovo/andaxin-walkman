@@ -59,6 +59,11 @@ fun FluidProgressSlider(
     onQualityMenuVisibilityChanged: (Boolean) -> Unit = {},
     viewportBounds: Rect? = null,
 ) {
+    if (com.ljyh.mei.ui.coui.isCoui) {
+        CouiPlayerProgress(position, duration, onPositionChange, modifier,
+            onTrackTopChanged, onQualityMenuVisibilityChanged, viewportBounds)
+        return
+    }
     val playerStyle by rememberEnumPreference(PlayerStyleKey, PlayerStyle.AppleMusic)
     if (playerStyle == PlayerStyle.AppleMusic) {
         AppleMusicProgressSlider(position, duration, onPositionChange, modifier, onTrackTopChanged,

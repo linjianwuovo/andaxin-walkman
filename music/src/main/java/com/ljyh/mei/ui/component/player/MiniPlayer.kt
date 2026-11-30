@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.IconButton
+import com.ljyh.mei.ui.coui.CouiMaterialIconButton as IconButton
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -90,10 +90,26 @@ import com.ljyh.mei.ui.component.sheet.MiniPlayerChromeHint
 import io.github.neoruaa.glasmio.scaffold.glasmioNavigationScrollHint
 import io.github.neoruaa.glasmio.scaffold.glasmioAdaptiveContent
 import kotlin.math.roundToInt
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
+import com.ljyh.mei.LocalMusicUiStyle
+import com.ljyh.mei.MusicUiStyle
+import com.ljyh.mei.ui.style.MusicNativeCard
+import com.ljyh.mei.ui.style.musicContentColor
+import io.github.neoruaa.glasmio.glass.GlassPressHighlight
+import io.github.neoruaa.glasmio.glass.InteractiveHighlight
+import io.github.neoruaa.glasmio.glass.applyGlassDragScale
 
 internal val LocalMiniPlayerAppearance = staticCompositionLocalOf<Boolean?> { null }
 
-private fun Modifier.compactMiniPlayerHorizontalPadding(
+internal fun Modifier.compactMiniPlayerHorizontalPadding(
     compactProgress: State<Float>,
 ): Modifier = layout { measurable, constraints ->
     val progress = compactProgress.value
@@ -113,7 +129,7 @@ private fun Modifier.compactMiniPlayerHorizontalPadding(
     }
 }
 
-private fun Modifier.compactMiniPlayerHeight(compactProgress: State<Float>): Modifier =
+internal fun Modifier.compactMiniPlayerHeight(compactProgress: State<Float>): Modifier =
     layout { measurable, constraints ->
         val progress = compactProgress.value
         val height = constraints.constrainHeight(
@@ -173,7 +189,11 @@ fun MiniPlayer(
             isDark = appearance,
         ) {
             CompositionLocalProvider(
-                LocalGlassColors provides defaultGlassColors(appearance, MaterialTheme.colorScheme.primary),
+                LocalGlassColors provides if (LocalMusicUiStyle.current == MusicUiStyle.Glass) {
+                    defaultGlassColors(appearance, MaterialTheme.colorScheme.primary)
+                } else {
+                    LocalGlassColors.current
+                },
             ) {
                 MiniPlayerContent(
                     contentModifier, backdrop, compactProgress, onClick, onCoverBoundsChanged,
@@ -226,7 +246,7 @@ private fun MiniPlayerContent(
     val showNextButton by remember(compactProgress) {
         derivedStateOf { 1f - compactProgress.value.coerceIn(0f, 1f) > 0.001f }
     }
-    GlassSurface(
+    MiniPlayerPresentationSurface(
         modifier = modifier
             .fillMaxWidth()
             .compactMiniPlayerHeight(verticalProgress)
@@ -452,6 +472,87 @@ fun MiniMediaInfo(
                     enabled = marqueeEnabled && allowMarquee,
                 )
             }
+        }
+    }
+}
+
+@Composable
+internal fun MiniPlayerPresentationSurface(
+    modifier: Modifier,
+    backdrop: Backdrop,
+    shape: Shape,
+    style: GlassSurfaceStyle,
+    onVisualBoundsChanged: ((Rect, GlassPressHighlight) -> Unit)? = null,
+    cancelPressFeedback: Boolean = false,
+    pressHighlight: (() -> GlassPressHighlight?)? = null,
+    morphProgress: State<Float>? = null,
+    morphVerticalTravel: Dp = 0.dp,
+    onClick: () -> Unit,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    if (LocalMusicUiStyle.current == MusicUiStyle.Glass) {
+        GlassSurface(
+            modifier = modifier,
+            backdrop = backdrop,
+            shape = shape,
+            style = style,
+            onVisualBoundsChanged = onVisualBoundsChanged,
+            cancelPressFeedback = cancelPressFeedback,
+            pressHighlight = pressHighlight,
+            morphProgress = morphProgress,
+            morphVerticalTravel = morphVerticalTravel,
+            onClick = onClick,
+            content = content,
+        )
+        return
+    }
+    val animationScope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val interactiveHighlight = remember(animationScope, density) {
+        InteractiveHighlight(animationScope = animationScope)
+    }
+    LaunchedEffect(interactiveHighlight, cancelPressFeedback) {
+        if (cancelPressFeedback) interactiveHighlight.cancelPress()
+    }
+    val currentVisualBoundsChanged = rememberUpdatedState(onVisualBoundsChanged)
+    val foreground = musicContentColor
+    MusicNativeCard(
+        modifier = modifier
+            .graphicsLayer {
+                applyGlassDragScale(
+                    pressProgress = interactiveHighlight.pressProgress,
+                    offset = interactiveHighlight.offset,
+                    nativeButtonLift = true,
+                )
+                currentVisualBoundsChanged.value?.invoke(
+                    Rect(
+                        size.width * (1f - scaleX) / 2f + translationX,
+                        size.height * (1f - scaleY) / 2f + translationY,
+                        size.width * (1f + scaleX) / 2f + translationX,
+                        size.height * (1f + scaleY) / 2f + translationY,
+                    ),
+                    GlassPressHighlight(
+                        interactiveHighlight.pressProgress,
+                        interactiveHighlight.highlightPosition(size).let {
+                            Offset(it.x / size.width.coerceAtLeast(1f), it.y / size.height.coerceAtLeast(1f))
+                        },
+                        interactiveHighlight.glowProgress,
+                        interactiveHighlight.dissipationProgress,
+                    ),
+                )
+            }
+            .clip(shape)
+            .clickable(
+                interactionSource = null,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .then(interactiveHighlight.gestureModifier),
+        cornerRadius = 0.dp,
+    ) {
+        MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(onSurface = foreground)) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center, content = content)
         }
     }
 }

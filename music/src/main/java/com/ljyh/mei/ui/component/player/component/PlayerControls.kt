@@ -163,6 +163,13 @@ internal fun PlayerTransportButton(
     pressOffsetX: Dp = 0.dp,
     content: @Composable (clickCount: Int) -> Unit,
 ) {
+    if (com.ljyh.mei.ui.coui.isCoui) {
+        var clicks by remember { mutableIntStateOf(0) }
+        com.ljyh.mei.ui.coui.CouiIconButton({ clicks++; onClick() }, modifier, enabled = enabled) {
+            content(clicks)
+        }
+        return
+    }
     if (appleMusicStyle) {
         val interactionSource = remember { MutableInteractionSource() }
         val pressed by interactionSource.collectIsPressedAsState()

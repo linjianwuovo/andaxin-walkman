@@ -80,6 +80,18 @@ fun SuggestionItem(
     onDelete: () -> Unit = {},
     onFillTextField: () -> Unit,
 ) {
+    if (com.ljyh.mei.ui.miuix.isMiuix) {
+        com.ljyh.mei.ui.miuix.MiuixListRow(query, onClick = onClick,
+            systemName = if (type == SearchType.History) "clock" else "magnifyingglass",
+            trailing = {
+                Row {
+                    if (type == SearchType.History) top.yukonga.miuix.kmp.basic.TextButton("删除", onDelete)
+                    top.yukonga.miuix.kmp.basic.TextButton("填入", onFillTextField)
+                }
+            })
+        return
+    }
+
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier

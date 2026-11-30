@@ -1,19 +1,21 @@
 package com.ljyh.mei.ui.screen.account
 
+import com.ljyh.mei.ui.coui.CouiSheetTopToolbar as GlasmioSheetTopToolbar
+import com.ljyh.mei.ui.coui.CouiSheetToolbarButton as GlasmioSheetToolbarButton
+
 import com.ljyh.mei.ui.component.sheet.MeiloXBottomSheet
 import io.github.neoruaa.glasmio.ui.GlasmioButtonSize
 import com.ljyh.mei.ui.component.sheet.rememberMeiloXSheetScrollEdge
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import io.github.neoruaa.glasmio.ui.LocalGlasmioSheetContentPadding
-import io.github.neoruaa.glasmio.ui.GlasmioSheetToolbarButton
-import io.github.neoruaa.glasmio.ui.GlasmioSheetTopToolbar
 import io.github.neoruaa.glasmio.ui.GlasmioSheetValue
 import com.ljyh.mei.ui.component.sheet.rememberMeiloXSheetDismissal
 import android.annotation.SuppressLint
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -29,7 +31,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.CircularProgressIndicator
+import com.ljyh.mei.ui.style.MusicCircularProgressIndicator as CircularProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,16 +54,21 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ljyh.mei.R
+import com.ljyh.mei.LocalMusicUiStyle
+import com.ljyh.mei.MusicUiStyle
+import com.ljyh.mei.ui.coui.CouiIconButton
+import com.ljyh.mei.ui.style.musicAccentColor
+import com.ljyh.mei.ui.style.musicSecondaryColor
 import com.ljyh.mei.source.shared.SharedOnlineRepository
-import io.github.neoruaa.glasmio.ui.GlasmioButton
+import com.ljyh.mei.ui.coui.CouiButton as GlasmioButton
 import io.github.neoruaa.glasmio.glass.GlassEmphasis
 import io.github.neoruaa.glasmio.glass.GlassSurfaceStyle
-import io.github.neoruaa.glasmio.ui.GlasmioGroupedList
+import com.ljyh.mei.ui.coui.CouiGroupedList as GlasmioGroupedList
 import com.ljyh.mei.ui.navigation.meiloxHeaderAction
 import com.ljyh.mei.ui.navigation.MeiloXPinnedListPage
 import com.ljyh.mei.ui.navigation.MeiloXPinnedPage
 import io.github.neoruaa.glasmio.scaffold.glasmioAdaptiveContent
-import io.github.neoruaa.glasmio.ui.GlasmioTextField
+import com.ljyh.mei.ui.coui.CouiTextField as GlasmioTextField
 import io.github.neoruaa.glasmio.core.IosTypography
 import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.icons.SfIcon
@@ -167,7 +174,7 @@ fun NeteaseWebLoginScreen(viewModel: NeteaseLoginViewModel = hiltViewModel()) {
         onNavigateBack = navController::navigateUp,
         actions = {
             if (detected) listOf(meiloxHeaderAction("done", stringResource(R.string.done), navController::finishNeteaseLogin) {
-                Text(stringResource(R.string.done), color = LocalGlassColors.current.accent)
+                NeteaseActionText(stringResource(R.string.done), color = musicAccentColor)
             }) else emptyList()
         },
     ) { padding ->
@@ -199,6 +206,27 @@ fun NeteaseWebLoginScreen(viewModel: NeteaseLoginViewModel = hiltViewModel()) {
 internal fun MeiNavigator.finishNeteaseLogin() {
     // A successful login leaves both the entry page and its WebView child behind.
     navigateTopLevel(Screen.Home.route)
+}
+
+@Composable
+private fun NeteaseCookieClearButton(
+    onClick: () -> Unit,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    if (LocalMusicUiStyle.current == MusicUiStyle.Glass) {
+        Box(
+            modifier = Modifier.size(32.dp).clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+            content = content,
+        )
+    } else {
+        CouiIconButton(
+            onClick = onClick,
+            modifier = Modifier.size(32.dp),
+            size = 32.dp,
+            content = content,
+        )
+    }
 }
 
 @Composable
@@ -291,17 +319,12 @@ private fun NeteaseCookieLoginSheet(
                     keyboardActions = KeyboardActions(onDone = { submit() }),
                     trailing = {
                         if (cookieValue.isNotEmpty() && !isSubmitting) {
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clickable { cookieValue = "" },
-                                contentAlignment = Alignment.Center,
-                            ) {
+                            NeteaseCookieClearButton(onClick = { cookieValue = "" }) {
                                 SfIcon(
                                     "xmark.circle",
                                     stringResource(R.string.clear),
                                     size = 18.dp,
-                                    tint = colors.secondaryContent,
+                                    tint = musicSecondaryColor,
                                 )
                             }
                         }

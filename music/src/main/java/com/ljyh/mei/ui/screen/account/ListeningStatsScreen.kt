@@ -21,7 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.CircularProgressIndicator
+import com.ljyh.mei.ui.style.MusicCircularProgressIndicator as CircularProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -53,21 +53,24 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.ljyh.mei.LocalMusicUiStyle
+import com.ljyh.mei.MusicUiStyle
+import com.ljyh.mei.ui.style.musicContentColor
 import com.ljyh.mei.R
 import com.ljyh.mei.data.model.melox.ListeningStatsBin
 import com.ljyh.mei.data.model.melox.ListeningStatsPeriod
 import com.ljyh.mei.data.model.melox.ListeningStatsSectionType
 import com.ljyh.mei.data.model.melox.ListeningStatsReport
 import com.ljyh.mei.data.model.melox.ListeningStatsYear
-import io.github.neoruaa.glasmio.ui.GlasmioButton
+import com.ljyh.mei.ui.coui.CouiButton as GlasmioButton
 import io.github.neoruaa.glasmio.ui.GlasmioCard
-import io.github.neoruaa.glasmio.ui.GlasmioIconButton
-import io.github.neoruaa.glasmio.ui.GlasmioSegmentedControl
+import com.ljyh.mei.ui.coui.CouiIconButton as GlasmioIconButton
+import com.ljyh.mei.ui.coui.CouiSegmentedControl as GlasmioSegmentedControl
 import io.github.neoruaa.glasmio.glass.GlassSurfaceStyle
 import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonRole
 import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonSpec
-import io.github.neoruaa.glasmio.ui.GlasmioAlertDialog
-import io.github.neoruaa.glasmio.ui.GlasmioListRow
+import com.ljyh.mei.ui.coui.CouiAlertDialog as GlasmioAlertDialog
+import com.ljyh.mei.ui.coui.CouiListRow as GlasmioListRow
 import com.ljyh.mei.ui.navigation.meiloxHeaderAction
 import com.ljyh.mei.ui.navigation.MeiloXPinnedListPage
 import io.github.neoruaa.glasmio.core.LocalGlassColors
@@ -422,7 +425,11 @@ private fun ListeningDayArrow(
             size = 24.dp,
             fontSize = 20.sp,
             weight = FontWeight.Medium,
-            tint = if (enabled) colors.content else colors.tertiaryContent,
+            tint = if (LocalMusicUiStyle.current == MusicUiStyle.Glass) {
+                if (enabled) colors.content else colors.tertiaryContent
+            } else {
+                musicContentColor.copy(alpha = if (enabled) 1f else .38f)
+            },
         )
     }
 }

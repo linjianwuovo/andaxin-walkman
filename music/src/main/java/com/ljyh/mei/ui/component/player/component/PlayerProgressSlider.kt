@@ -74,6 +74,11 @@ fun PlayerProgressSlider(
     onTrackTopChanged: ((Float) -> Unit)? = null,
     viewportBounds: Rect? = null,
 ) {
+    if (com.ljyh.mei.ui.coui.isCoui) {
+        CouiPlayerProgress(position, duration, onPositionChange, modifier,
+            onTrackTopChanged, onQualityMenuVisibilityChanged, viewportBounds)
+        return
+    }
     val playerConnection = LocalPlayerConnection.current
     val qualityMediaId = playerConnection?.mediaMetadata?.collectAsStateWithLifecycle()?.value?.trackRef
         ?.let(TrackRefCodec::mediaId)

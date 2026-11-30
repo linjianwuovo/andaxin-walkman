@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +42,15 @@ import androidx.compose.ui.unit.sp
 import sh.calvin.reorderable.ReorderableColumn
 import kotlin.math.abs
 
+class GlasmioReorderPresentation(
+    val elevatedBackground: Color,
+    val separator: Color,
+    val handleColor: Color,
+    val surface: @Composable (Modifier, @Composable () -> Unit) -> Unit,
+)
+
+val LocalGlasmioReorderPresentation = staticCompositionLocalOf<GlasmioReorderPresentation?> { null }
+
 /**
  * Figma 5707:47196 grouped rows with a trailing iOS grabber.
  *
@@ -59,7 +69,12 @@ fun <T> GlasmioReorderableGroup(
 ) {
     if (items.isEmpty()) return
 
-    val colors = LocalGlassColors.current
+    val presentation = LocalGlasmioReorderPresentation.current
+    val glassColors = LocalGlassColors.current
+    val colors = presentation?.let {
+        glassColors.copy(elevatedBackground = it.elevatedBackground, separator = it.separator,
+            tertiaryContent = it.handleColor)
+    } ?: glassColors
     val hapticFeedback = LocalHapticFeedback.current
     val rowHeightPx = with(LocalDensity.current) { 52.dp.roundToPx() }
     var liftedIndex by remember { mutableStateOf<Int?>(null) }
@@ -100,7 +115,11 @@ fun <T> GlasmioReorderableGroup(
         }
     }
 
-    GlasmioGroupedList(modifier = modifier) {
+    val groupSurface: @Composable (Modifier, @Composable () -> Unit) -> Unit =
+        presentation?.surface ?: { groupModifier, groupContent ->
+            GlasmioGroupedList(modifier = groupModifier) { groupContent() }
+        }
+    groupSurface(modifier) {
         ReorderableColumn(
             list = items,
             onSettle = { fromIndex, toIndex ->

@@ -1,5 +1,8 @@
 package com.ljyh.mei.ui.screen.playlist.component
 
+import com.ljyh.mei.LocalMusicUiStyle
+import com.ljyh.mei.MusicUiStyle
+
 import com.ljyh.mei.ui.component.home.homeArtworkBorder
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,7 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.CircularProgressIndicator
+import com.ljyh.mei.ui.style.MusicCircularProgressIndicator as CircularProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -69,8 +72,8 @@ import io.github.neoruaa.glasmio.core.LocalGroupedListBackgroundAlpha
 import io.github.neoruaa.glasmio.glass.GlassEmphasis
 import io.github.neoruaa.glasmio.glass.GlassSurfaceStyle
 import io.github.neoruaa.glasmio.icons.SfIcon
-import io.github.neoruaa.glasmio.ui.GlasmioButton
-import io.github.neoruaa.glasmio.ui.GlasmioIconButton
+import com.ljyh.mei.ui.coui.CouiButton as GlasmioButton
+import com.ljyh.mei.ui.coui.CouiIconButton as GlasmioIconButton
 
 /**
  * iOS-style playlist hero. The cover and actions intentionally stay self-contained so the playlist
@@ -238,6 +241,46 @@ fun PlaylistHeader(
                                     .clip(Capsule())
                                     .background(colors.content.copy(alpha = 0.15f))
                             )
+                        }
+                    } else if (detailAction && LocalMusicUiStyle.current != MusicUiStyle.Glass) {
+                        GlasmioIconButton(
+                            onClick = onShufflePlay,
+                            enabled = count > 0,
+                            size = actionHeight,
+                            style = GlassSurfaceStyle.Navigation,
+                            detailAction = true,
+                        ) {
+                            SfIcon("shuffle", stringResource(R.string.notification_mode_shuffle), size = 24.dp)
+                        }
+                        GlasmioButton(
+                            onClick = onPlayAll,
+                            modifier = Modifier.size(width = playWidth, height = actionHeight),
+                            enabled = count > 0,
+                            style = GlassSurfaceStyle.Navigation,
+                            detailAction = true,
+                            emphasis = GlassEmphasis.Prominent,
+                        ) {
+                            SfIcon("play.fill", null, size = playIconSize)
+                            Spacer(Modifier.width(playIconSpacing))
+                            Text(playLabel, style = playTextStyle)
+                        }
+                        if (showSubscriptionAction) GlasmioIconButton(
+                            onClick = { onSubscribed(isSubscribed) },
+                            enabled = !isSubscriptionPending,
+                            size = actionHeight,
+                            style = GlassSurfaceStyle.Navigation,
+                            detailAction = true,
+                            emphasis = if (isSubscribed) GlassEmphasis.Prominent else GlassEmphasis.Regular,
+                        ) {
+                            if (isSubscriptionPending) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(22.dp).semantics { contentDescription = actionLabel },
+                                    color = LocalContentColor.current,
+                                    strokeWidth = 2.dp,
+                                )
+                            } else {
+                                SfIcon(if (isSubscribed) "checkmark" else "plus", actionLabel, size = 23.dp)
+                            }
                         }
                     } else if (detailAction) {
                         FlatDetailIconButton(

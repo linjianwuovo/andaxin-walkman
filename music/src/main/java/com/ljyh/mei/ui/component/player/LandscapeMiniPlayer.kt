@@ -43,7 +43,6 @@ import com.ljyh.mei.ui.component.sheet.recordPlayerContent
 import com.ljyh.mei.ui.local.LocalPlayerConnection
 import io.github.neoruaa.glasmio.core.IosTypography
 import io.github.neoruaa.glasmio.core.LocalGlassColors
-import io.github.neoruaa.glasmio.glass.GlassSurface
 import io.github.neoruaa.glasmio.glass.GlassSurfaceStyle
 import io.github.neoruaa.glasmio.glass.render.Backdrop
 import io.github.neoruaa.glasmio.icons.SfIcon
@@ -99,7 +98,7 @@ internal fun LandscapeMiniPlayer(
             .padding(horizontal = 24.dp),
         contentAlignment = Alignment.Center,
     ) {
-        GlassSurface(
+        MiniPlayerPresentationSurface(
             modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth().height(LandscapeMiniPlayerHeight)
                 .then(gestureModifier)
                 .testTag("MeiloXLandscapeMiniPlayer")

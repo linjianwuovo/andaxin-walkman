@@ -1,6 +1,6 @@
 package com.andaxin.feature.modules
 
-import io.github.neoruaa.glasmio.ui.GlasmioTextField
+import com.andaxin.core.design.SecondaryTextField
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -85,7 +85,7 @@ fun GroupScreen(onBack: () -> Unit) {
         }
 
         if (people.isNotEmpty()) {
-            GlasmioTextField(
+            SecondaryTextField(
                 value = query,
                 onValueChange = { query = it },
                 placeholder = "按姓名或学号在本机筛一下",

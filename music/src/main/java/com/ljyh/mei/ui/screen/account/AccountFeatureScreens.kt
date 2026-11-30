@@ -1,12 +1,24 @@
 package com.ljyh.mei.ui.screen.account
 
+import com.ljyh.mei.ui.coui.CouiSheetTopToolbar as GlasmioSheetTopToolbar
+
 import com.ljyh.mei.ui.component.sheet.MeiloXBottomSheet
 import com.ljyh.mei.ui.component.sheet.rememberMeiloXSheetDismissal
 import com.ljyh.mei.ui.component.utils.rememberAlertContent
+import com.ljyh.mei.LocalMusicUiStyle
+import com.ljyh.mei.MusicUiStyle
+import com.ljyh.mei.ui.coui.CouiIconButton
+import androidx.compose.ui.semantics.role
 import io.github.neoruaa.glasmio.core.*
 import io.github.neoruaa.glasmio.glass.*
 import io.github.neoruaa.glasmio.icons.*
 import io.github.neoruaa.glasmio.ui.*
+import com.ljyh.mei.ui.coui.CouiButton as GlasmioButton
+import com.ljyh.mei.ui.coui.CouiGroupedList as GlasmioGroupedList
+import com.ljyh.mei.ui.coui.CouiListRow as GlasmioListRow
+import com.ljyh.mei.ui.coui.CouiAlertDialog as GlasmioAlertDialog
+import com.ljyh.mei.ui.coui.CouiTextField as GlasmioTextField
+import com.ljyh.mei.ui.coui.CouiSegmentedControl as GlasmioSegmentedControl
 import io.github.neoruaa.glasmio.scaffold.*
 import com.ljyh.mei.ui.navigation.meiloxHeaderAction
 import com.ljyh.mei.ui.navigation.MeiloXPinnedListPage
@@ -17,7 +29,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.CircularProgressIndicator
+import com.ljyh.mei.ui.style.MusicCircularProgressIndicator as CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -375,6 +387,23 @@ internal fun LazyListScope.accountDeviceRecordItems(
 
 @Composable
 private fun AccountDestructiveIconAction(description: String, enabled: Boolean, onClick: () -> Unit) {
+    if (LocalMusicUiStyle.current != MusicUiStyle.Glass) {
+        CouiIconButton(
+            onClick = onClick,
+            modifier = Modifier.size(44.dp)
+                .alpha(if (enabled) 1f else .4f)
+                .semantics { contentDescription = description; role = Role.Button },
+            enabled = enabled,
+            size = 44.dp,
+        ) {
+            SfIcon(
+                "trash", null, size = 22.dp, fontSize = 17.sp,
+                weight = FontWeight.Normal, tint = LocalGlassColors.current.destructive,
+                fontFeatureSettings = "'ss16' 1", fitGlyphToBounds = false,
+            )
+        }
+        return
+    }
     Box(
         Modifier.size(44.dp)
             .alpha(if (enabled) 1f else .4f)

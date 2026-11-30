@@ -75,14 +75,14 @@ import com.ljyh.mei.constants.ProgressBarStyle
 import com.ljyh.mei.constants.ProgressBarStyleKey
 import com.ljyh.mei.constants.TabletAnimationStyle
 import com.ljyh.mei.constants.TabletAnimationStyleKey
-import io.github.neoruaa.glasmio.ui.GlasmioSlider
-import com.ljyh.mei.ui.component.MeiloXSwitch
+import com.ljyh.mei.ui.miuix.MiuixSlider as GlasmioSlider
+import com.ljyh.mei.ui.miuix.MiuixSwitch as MeiloXSwitch
 import io.github.neoruaa.glasmio.icons.SfIcon
 import io.github.neoruaa.glasmio.icons.SfSymbol
-import io.github.neoruaa.glasmio.ui.GlasmioColorPicker
+import com.ljyh.mei.ui.style.MusicColorPicker as GlasmioColorPicker
 import io.github.neoruaa.glasmio.ui.GlasmioColorPickerLabels
-import com.ljyh.mei.ui.navigation.MeiloXPinnedListPage
-import io.github.neoruaa.glasmio.ui.GlasmioPopUpButton
+import com.ljyh.mei.ui.miuix.MiuixPinnedListPage as MeiloXPinnedListPage
+import com.ljyh.mei.ui.style.MusicPopUpButton as GlasmioPopUpButton
 import io.github.neoruaa.glasmio.core.IosTypography
 import com.ljyh.mei.ui.local.LocalNavController
 import com.ljyh.mei.ui.local.LocalPlayerAwareWindowInsets

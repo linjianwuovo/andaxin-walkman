@@ -1,5 +1,6 @@
 package com.ljyh.mei.ui.screen.setting
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,11 +33,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.ljyh.mei.R
 import com.ljyh.mei.ui.component.globalProfileHeaderAction
-import io.github.neoruaa.glasmio.ui.GlasmioGroupedList
+import com.ljyh.mei.ui.miuix.MiuixGroupedList as GlasmioGroupedList
 import io.github.neoruaa.glasmio.ui.GlasmioCard
 import io.github.neoruaa.glasmio.ui.glasmioGroupedListSeparator
-import com.ljyh.mei.ui.navigation.MeiloXPinnedListPage
-import io.github.neoruaa.glasmio.ui.GlasmioListRow
+import com.ljyh.mei.ui.miuix.MiuixPinnedListPage as MeiloXPinnedListPage
+import com.ljyh.mei.ui.miuix.MiuixListRow as GlasmioListRow
 import io.github.neoruaa.glasmio.core.IosTypography
 import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.core.LocalGlassContentColor
@@ -173,6 +174,13 @@ internal fun SettingsCard(
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    if (com.ljyh.mei.ui.miuix.isMiuix) {
+        top.yukonga.miuix.kmp.basic.Card(modifier = modifier.fillMaxWidth(),
+            insideMargin = PaddingValues(0.dp)) {
+            Box(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier), content = content)
+        }
+        return
+    }
     if (!LocalSettingsGroup.current) {
         GlasmioCard(modifier = modifier, onClick = onClick, content = content)
         return

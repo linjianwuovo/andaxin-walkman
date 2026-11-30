@@ -1,17 +1,19 @@
 package com.andaxin.feature.brief
 
-import com.andaxin.core.design.LocalSamplingBackdrop
+import com.andaxin.core.design.AppearanceIconButton
+import com.andaxin.core.design.LocalAppearanceStyle
+import com.andaxin.core.design.SecondarySelectionSurface
+import com.andaxin.core.design.appearancePageBackground
+import com.andaxin.core.settings.AppearanceStyle
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.andaxin.core.design.NoSamplingBackdrop
-import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
+import com.andaxin.core.design.SecondaryActionButton
+import com.andaxin.core.design.SecondaryTextField
 import com.andaxin.core.design.safeGlassSurface
-import com.andaxin.core.design.glassEdge
 import com.andaxin.core.design.glassPageBackground
-import androidx.compose.material3.HorizontalDivider
 import io.github.neoruaa.glasmio.glass.GlasmioBackdropHost
-import io.github.neoruaa.glasmio.glass.rememberCrossWindowBackdrop
 import io.github.neoruaa.glasmio.glass.progressiveBlurBackdrop
-import io.github.neoruaa.glasmio.glass.render.drawPlainBackdrop
-import io.github.neoruaa.glasmio.glass.render.effects.blur
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.WindowInsets
@@ -20,8 +22,6 @@ import androidx.compose.foundation.layout.statusBars
 import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.scaffold.GlasmioScaffold
 import androidx.compose.ui.text.input.ImeAction
-import io.github.neoruaa.glasmio.ui.GlasmioTextField
-import io.github.neoruaa.glasmio.ui.GlasmioButton
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -41,9 +41,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.window.Dialog
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -117,7 +114,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /* ───────────────────────── 状态 ───────────────────────── */
 
-// ios 分支：dangerColors() 那套 Miuix 配色随 ButtonDefaults 退场 —— 危险那一档改走 GlasmioButton(destructive=true),
+// ios 分支：dangerColors() 那套 Miuix 配色随 ButtonDefaults 退场 —— 危险那一档改走 SecondaryActionButton(destructive=true),
 // 红底白字由库的 iOS destructive 语义色管（adxGlassColors 已把玫红映射进去）。
 
 @Immutable
@@ -348,7 +345,7 @@ fun BriefDetailPage(
                         Text(g.label, fontSize = Type.meta, color = ink.muted)
                         Spacer(Modifier.height(Gap.xs))
                         if (g.freeText) {
-                            GlasmioTextField(
+                            SecondaryTextField(
                                 value = answers[g.key].orEmpty(),
                                 onValueChange = { answers[g.key] = it },
                                 placeholder = g.options.firstOrNull().orEmpty(),
@@ -366,7 +363,7 @@ fun BriefDetailPage(
                         Text(it, fontSize = Type.micro, color = ink.faint, lineHeight = Type.metaLine)
                     }
                 }
-                GlasmioButton(
+                SecondaryActionButton(
                     onClick = {
                         if (armed) {
                             // 该选的没选齐 —— 在这儿说清楚缺哪一句，**一发都不往外发**
@@ -375,7 +372,7 @@ fun BriefDetailPage(
                                 ?.map { it.label }
                             if (!miss.isNullOrEmpty()) {
                                 promptWhy = "还没选：" + miss.joinToString("、")
-                                return@GlasmioButton
+                                return@SecondaryActionButton
                             }
                             promptWhy = null
                             armedKey = null
@@ -454,7 +451,7 @@ fun BriefFormPage(
              * 外层的 Gate 看见"没登录又不在逛"就把登录那一屏端上来（和「我的」里那颗「去登录」同一条路）。
              */
             Text(
-                text = "登录后才能填这张表。",
+                text = if (state.spec?.title == "新建报修") "报修演示 · 可试填，不会提交" else "登录后才能填这张表。",
                 fontSize = Type.title,
                 color = ink.strong,
                 fontWeight = FontWeight.Medium,
@@ -468,7 +465,7 @@ fun BriefFormPage(
                 lineHeight = Type.metaLine,
             )
             Spacer(Modifier.height(Gap.lg))
-            GlasmioButton(
+            SecondaryActionButton(
                 onClick = { scope.launch { graph.session.leaveBrowsing() } },
                 modifier = Modifier.fillMaxWidth(),
                 navigationSurfaceColor = MaterialTheme.colorScheme.primary,
@@ -481,7 +478,7 @@ fun BriefFormPage(
             }
             Spacer(Modifier.height(Gap.md))
         }
-        if (!sample) state.spec?.fields?.forEach { field ->
+        if (!sample || state.spec?.title == "新建报修") state.spec?.fields?.forEach { field ->
             FieldRow(
                 field,
                 get = { values[it].orEmpty() },
@@ -505,7 +502,7 @@ fun BriefFormPage(
                 Text(it, fontSize = Type.meta, color = ink.faint, lineHeight = Type.metaLine)
                 Spacer(Modifier.height(Gap.md))
             }
-            GlasmioButton(
+            SecondaryActionButton(
                 onClick = {
                     if (armed) {
                         armed = false
@@ -630,11 +627,13 @@ private fun FieldRow(
     var picking by remember { mutableStateOf(false) }
     when (field) {
         is Field.Text -> Column(
-            Modifier.fillMaxWidth().safeGlassSurface(Radius.field).padding(Gap.md),
+            Modifier.fillMaxWidth()
+                .then(if (LocalAppearanceStyle.current == AppearanceStyle.Glass) Modifier.safeGlassSurface(Radius.field) else Modifier)
+                .padding(Gap.md),
         ) {
             Text(field.label, fontSize = Type.meta, color = ink.muted)
             Spacer(Modifier.height(Gap.xs))
-            GlasmioTextField(
+            SecondaryTextField(
                 value = get(field.key),
                 onValueChange = { put(field.key, it) },
                 // Miuix 这个输入框没有 placeholder 槽，提示语走 `label`
@@ -674,36 +673,22 @@ private fun FieldRow(
                 picked.forEach { uri ->
                     Box(Modifier.size(PhotoTile)) {
                         PhotoThumb(uri = uri, modifier = Modifier.fillMaxSize())
-                        Text(
-                            "✕",
-                            fontSize = Type.meta,
-                            color = ink.strong,
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .clip(Radius.tag)
-                                .background(ink.offFill)
-                                .pressClick { put(field.key, (picked - uri).joinToString(",")) }
-                                .padding(horizontal = 7.dp, vertical = 1.dp),
-                        )
+                        AppearanceIconButton(
+                            onClick = { put(field.key, (picked - uri).joinToString(",")) },
+                            modifier = Modifier.align(Alignment.TopEnd).semantics { contentDescription = "移除照片" },
+                        ) { Text("✕", fontSize = Type.meta, color = ink.strong) }
                     }
                 }
                 if (picked.size < field.max) {
-                    Box(
-                        modifier = Modifier
-                            .size(PhotoTile)
-                            .clip(Radius.tag)
-                            .background(ink.offFill)
-                            .pressClick {
-                                pick.launch(
-                                    PickVisualMediaRequest(
-                                        ActivityResultContracts.PickVisualMedia.ImageOnly,
-                                    ),
-                                )
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("＋", fontSize = Type.title, color = ink.muted)
-                    }
+                    AppearanceIconButton(
+                        onClick = {
+                            pick.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                            )
+                        },
+                        modifier = Modifier.size(PhotoTile).semantics { contentDescription = "添加照片" },
+                        size = PhotoTile,
+                    ) { Text("＋", fontSize = Type.title, color = ink.muted) }
                 }
             }
             Spacer(Modifier.height(Gap.xs))
@@ -757,19 +742,22 @@ private fun FieldRow(
                     onDismiss = { picking = false },
                 )
             }
-            Column(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .safeGlassSurface(Radius.field)
-                    .pressClick(shrink = false) { picking = true }
-                    .padding(Gap.md),
+            val anchor = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            SecondarySelectionSurface(
+                onClick = { picking = true },
+                modifier = anchor,
+                glassModifier = anchor.safeGlassSurface(Radius.field)
+                    .pressClick(shrink = false) { picking = true },
             ) {
-                Text(field.label, fontSize = Type.meta, color = ink.muted)
-                Spacer(Modifier.height(Gap.xs))
-                Text(
-                    text = chosen.ifBlank { "点选日期" },
-                    fontSize = Type.title,
-                    color = if (chosen.isBlank()) ink.ghost else ink.strong,
-                )
+                Column(Modifier.fillMaxWidth().padding(Gap.md)) {
+                    Text(field.label, fontSize = Type.meta, color = ink.muted)
+                    Spacer(Modifier.height(Gap.xs))
+                    Text(
+                        text = chosen.ifBlank { "点选日期" },
+                        fontSize = Type.title,
+                        color = if (chosen.isBlank()) ink.ghost else ink.strong,
+                    )
+                }
             }
         }
         is Field.Choice -> Column {
@@ -789,137 +777,15 @@ private fun FieldRow(
                     }
                 }
             } else {
-                /*
-                 * 57 条、98 条这种东西不该摊在屏上让人一行行扫。这里是一行"点这里选"，
-                 * 点开是一屏列表：按校方字典自己的一级 / 楼栋分节，选中那条右边打个勾，点一下就收起。
-                 * （10-25 他拿别的 App 那种下拉列表问「报修里面为什么不能做成这样选」。）
-                 * 值仍是整条原文 —— 提交时那两张"整条 → id"的对照表一个字没改。
-                 */
-                val cur = get(field.key)
-                var open by remember(field.key) { mutableStateOf(false) }
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .safeGlassSurface(Radius.field)
-                        .pressClick(shrink = false) { open = true }
-                        .padding(Gap.md),
-                ) {
-                    Text(field.label, fontSize = Type.meta, color = ink.muted)
-                    Spacer(Modifier.height(Gap.xxs))
-                    Text(
-                        text = cur.ifBlank { "点这里选" },
-                        fontSize = Type.title,
-                        color = if (cur.isBlank()) ink.faint else ink.strong,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (open) PickDialog(
-                    field, cur,
-                    onPick = { put(field.key, it); open = false },
-                    onDismiss = { open = false },
-                )
+                RepairChoiceMenu(field, get(field.key)) { put(field.key, it) }
             }
+        }
+        is Field.TimeRange -> RepairTimeMenu(field, get(field.key), get(field.endKey)) { start, end ->
+            put(field.key, start)
+            put(field.endKey, end)
         }
     }
 }
-
-/**
- * 选项很多时的那一屏列表：分节 + 勾，点一条就收起。
- *
- * 高度封顶 460dp：地点那一族 98 条，不封顶这个弹窗会比屏幕还长，最后几条永远点不到。
- * 单选，所以没有"确定"那颗键；按返回或点外面也一样收起，什么都不改。
- */
-@Composable
-private fun PickDialog(
-    field: Field.Choice,
-    cur: String,
-    onPick: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val ink = LocalInk.current
-    val accent = MaterialTheme.colorScheme.primary
-    // 这个弹窗在**独立窗口**里：layerBackdrop 用 localPositionOf 换算坐标，跨 compose owner
-    // 会静默算出错位、玻璃采不到东西。库为此提供了 rememberCrossWindowBackdrop —— 它改走
-    // 屏幕坐标，把两个窗口的变换都算进去。Dialog 里的 LocalGlassBackdrop.current 继承的正是
-    // 调用方那一屏的页面层（ScaffoldPage 的 host），所以这里采到的就是背后那一页。
-    // 这一屏的业务内容在采样层里（NoSamplingBackdrop 把 LocalGlassBackdrop 换成了空层，
-    // 否则玻璃件会采到正在录制的自己 —— 见 GlassSafe.kt）。但 Dialog 开在另一个 window，
-    // 采的是宿主已录好的那一页贴图，不构成递归，所以要拿回被顶掉的那层。
-    val pageBackdrop = rememberCrossWindowBackdrop(
-        LocalSamplingBackdrop.current ?: LocalGlassBackdrop.current
-    )
-    val glass = LocalGlassColors.current
-    val sheetShape = RoundedCornerShape(24.dp)
-    val shellTint = glass.elevatedBackground.copy(alpha = if (ink.dark) 0.86f else 0.90f)
-    val blurPx = with(LocalDensity.current) { 24.dp.toPx() }
-    Dialog(onDismissRequest = onDismiss) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .drawPlainBackdrop(
-                    backdrop = pageBackdrop,
-                    shape = { sheetShape },
-                    effects = { blur(blurPx) },
-                    onDrawSurface = { drawRect(shellTint) },
-                )
-                .clip(sheetShape)
-                .glassEdge(sheetShape)
-                .padding(top = Gap.md, bottom = Gap.xs),
-        ) {
-            Text(
-                field.label,
-                fontSize = Type.title,
-                fontWeight = FontWeight.SemiBold,
-                color = ink.strong,
-                modifier = Modifier.padding(horizontal = Gap.md, vertical = Gap.xs),
-            )
-            Column(Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
-                field.groups.forEach { g ->
-                    Text(
-                        g.name,
-                        fontSize = Type.micro,
-                        color = ink.faint,
-                        modifier = Modifier.padding(start = Gap.md, end = Gap.md, top = Gap.sm, bottom = Gap.xxs),
-                    )
-                    g.options.forEach { o ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .then(if (o == cur) Modifier.safeGlassSurface(Radius.field, selected = true) else Modifier)
-                                .pressClick(shrink = false) { onPick(o) }
-                                .padding(horizontal = Gap.md, vertical = Gap.sm),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = optionTail(g.name, o),
-                                fontSize = Type.body,
-                                color = if (o == cur) accent else ink.strong,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (o == cur) Text("✓", fontSize = Type.body, color = accent)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * 第二排那几颗丸子上不必把堆名再念一遍：「电 · 插座」在"电"这一堆底下只显示"插座"。
- *
- * 只管显示 —— 值仍是整条原文（提交要拿它去查那张 id 对照表）。两种脱法对应两族字典的写法：
- * 故障类型是「一级 · 二级」，地点是「楼栋 楼层」。脱完变空串（整条就等于堆名，比如没楼层的楼栋）
- * 就退回原文，免得摆一颗没有字的丸子。
- */
-private fun optionTail(group: String, opt: String): String =
-    opt.removePrefix("$group · ").removePrefix("$group ").ifBlank { opt }
-
 
 /**
  * 审批链的一环：左边一个圆点 + 一根连到下一环的竖线，右边"环节 · 谁 · 状态 · 时间"。
@@ -1013,7 +879,10 @@ fun ScaffoldPage(
             // 递归），11-02 报修单页就是这么崩的。业务 content() 里的 GlasmioButton 全在这层里，
             // 所以这里统一把采样关掉。
             NoSamplingBackdrop {
-            Box(Modifier.fillMaxSize().glassPageBackground()) {
+            Box(Modifier.fillMaxSize().then(
+                if (LocalAppearanceStyle.current == AppearanceStyle.Glass) Modifier.glassPageBackground()
+                else Modifier.appearancePageBackground(),
+            )) {
                 Refreshable(onRefresh, Modifier.fillMaxSize()) {
                     Column(
                         Modifier
@@ -1053,7 +922,7 @@ fun ScaffoldPage(
             // 11-14 顶部那片渐变模糊。高度取「状态栏 + 返回钮再往下一点」:库里那趟
             // 模糊是沿画布 Y 从上往下递减的（ProgressiveBackdropBlur.kt:128-160）,
             // 所以这层多高,糊就往下拖多深。progress 为 0 时它压根不画。
-            Box(
+            if (LocalAppearanceStyle.current == AppearanceStyle.Glass) Box(
                 Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()

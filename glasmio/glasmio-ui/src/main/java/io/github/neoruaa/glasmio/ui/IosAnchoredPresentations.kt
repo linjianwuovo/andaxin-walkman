@@ -124,6 +124,7 @@ fun GlasmioTooltip(
         Box(modifier, propagateMinConstraints = true) { anchor() }
         return
     }
+    val presentation = io.github.neoruaa.glasmio.glass.LocalGlasmioMenuPresentation.current
     var hovered by remember { mutableStateOf(false) }
     var hoverVisible by remember { mutableStateOf(false) }
     var touchRequest by remember { mutableIntStateOf(0) }
@@ -192,6 +193,7 @@ fun GlasmioTooltip(
     ) {
         anchor()
         AnchoredPopup(visible = windowFocused && (touchRequest != 0 || hoverVisible), tooltip = true) { _, bounds, _ ->
+            if (presentation == null) {
             Text(
                 text = text,
                 modifier = Modifier
@@ -208,6 +210,19 @@ fun GlasmioTooltip(
                 color = colors.content,
                 style = IosTypography.footnote,
             )
+            } else {
+                val shape = RoundedCornerShape(presentation.cornerRadius)
+                Box(Modifier.widthIn(max = minOf(232.dp, bounds.width)).heightIn(max = bounds.height)
+                    .semantics { liveRegion = LiveRegionMode.Polite }) {
+                    presentation.surface(Modifier.matchParentSize(), shape)
+                    Box(Modifier.padding(horizontal = 12.dp, vertical = 7.dp)) {
+                        presentation.provideContent(presentation.contentColor) {
+                            presentation.text(text, presentation.contentColor, presentation.subtitleStyle, null,
+                                Int.MAX_VALUE, androidx.compose.ui.text.style.TextOverflow.Clip)
+                        }
+                    }
+                }
+            }
         }
     }
 }

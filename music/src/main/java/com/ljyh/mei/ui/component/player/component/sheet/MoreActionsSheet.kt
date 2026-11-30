@@ -1,7 +1,14 @@
 package com.ljyh.mei.ui.component.player.component.sheet
 
+import com.ljyh.mei.ui.coui.CouiSheetTopToolbar as GlasmioSheetTopToolbar
+import com.ljyh.mei.ui.coui.CouiSheetToolbarButton as GlasmioSheetToolbarButton
+
 import com.ljyh.mei.ui.component.sheet.MeiloXBottomSheet
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.RowScope
+import com.ljyh.mei.LocalMusicUiStyle
+import com.ljyh.mei.MusicUiStyle
+import com.ljyh.mei.ui.coui.CouiButton
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.PaddingValues
@@ -31,12 +38,10 @@ import com.ljyh.mei.ui.component.sheet.rememberMeiloXSheetDismissal
 import com.ljyh.mei.ui.component.player.PlayerViewModel
 import com.ljyh.mei.ui.component.player.component.PrivateFmModeSelector
 import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
-import io.github.neoruaa.glasmio.ui.GlasmioGroupedList
-import io.github.neoruaa.glasmio.ui.GlasmioListRow
+import com.ljyh.mei.ui.coui.CouiGroupedList as GlasmioGroupedList
+import com.ljyh.mei.ui.coui.CouiListRow as GlasmioListRow
 import io.github.neoruaa.glasmio.ui.GlasmioMenuItem
 import io.github.neoruaa.glasmio.ui.GlasmioMenu
-import io.github.neoruaa.glasmio.ui.GlasmioSheetTopToolbar
-import io.github.neoruaa.glasmio.ui.GlasmioSheetToolbarButton
 import io.github.neoruaa.glasmio.ui.GlasmioSheetButton
 import io.github.neoruaa.glasmio.core.IosTypography
 import java.util.Locale
@@ -90,7 +95,7 @@ fun MoreActionsSheet(
                     }
                 },
                 actions = {
-                    GlasmioSheetButton(onClick = {
+                    MoreActionsDoneButton(onClick = {
                         draft?.let(viewModel::saveMoreActionOrder)
                         draft = null
                     }) { Text(stringResource(R.string.more_actions_order_done)) }
@@ -235,6 +240,20 @@ fun MoreActionsSheet(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MoreActionsDoneButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit,
+) {
+    if (LocalMusicUiStyle.current == MusicUiStyle.Glass) {
+        GlasmioSheetButton(onClick = onClick, modifier = modifier, enabled = enabled, content = content)
+    } else {
+        CouiButton(onClick = onClick, modifier = modifier, enabled = enabled, content = content)
     }
 }
 

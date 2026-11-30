@@ -311,9 +311,11 @@ fun GlasmioContextMenu(
     morphSourceUsesShadowLift: Boolean = true,
     morphSourceUsesInnerShadows: Boolean = true,
     morphSourceNativeMaterial: GlassMaterialSource? = null,
+    backgroundAlpha: Float = 1f,
     content: @Composable ColumnScope.(LayerBackdrop) -> Unit,
 ) {
     if (!visible) return
+    val presentation = LocalGlasmioMenuPresentation.current
     val currentContent by rememberUpdatedState(content)
     val panelMotion = LocalMenuPanelMotion.current
     val isInteractive = LocalIosPopupMenuInteractive.current
@@ -354,7 +356,7 @@ fun GlasmioContextMenu(
     val panelGesture = if (panelMotion != null && isInteractive) Modifier.menuPanelDrag(panelMotion) else Modifier
     val progress = animationProgress.coerceIn(0f, 1f)
     val menuHeight = heightOverride ?: with(LocalDensity.current) { paddedMenuHeight(44.dp.roundToPx() * itemCount) }
-    val radius = reveal?.cornerRadius ?: 34.dp
+    val radius = presentation?.cornerRadius ?: reveal?.cornerRadius ?: 34.dp
     var menuScreenOrigin by remember { mutableStateOf<Offset?>(null) }
     val menuShape = remember(radius) { ContinuousRoundedRectangle(radius) }
     val transitionScale = 0.2f + 0.8f * animationProgress
@@ -377,7 +379,7 @@ fun GlasmioContextMenu(
     val samplingCoordinatesProvider = remember { { samplingCoordinates } }
     // Sample from the stable host, then compensate the live menu transform explicitly.
     // The animated graphics layer's coordinates can lag behind its current draw transform.
-    val popupBackdrop = if (appearance.usesBackdrop) {
+    val popupBackdrop = if (presentation == null && appearance.usesBackdrop) {
         val host = rememberMenuBackdropHost {
             val motionSettled = if (morphMotion == null) animationProgress == 1f && menuAlpha == 1f
                 else morphMotion.isExpandedSettled && morphSourceAcquired
@@ -387,7 +389,7 @@ fun GlasmioContextMenu(
         }
         rememberSettledBackdrop(backdrop, host.view, host.isSettled)
     } else backdrop
-    val samplingBackdrop = if (appearance.usesBackdrop) {
+    val samplingBackdrop = if (presentation == null && appearance.usesBackdrop) {
         rememberStationaryBackdrop(popupBackdrop, samplingCoordinatesProvider)
     } else {
         emptyBackdrop()
@@ -492,15 +494,21 @@ fun GlasmioContextMenu(
                         menuScale = menuScale,
                         transformOrigin = startOrigin,
                         menuScaleOrigin = menuScaleOrigin,
+                        backgroundAlpha = backgroundAlpha,
                         highlight = interactiveHighlight,
                         contentModifier = selection?.modifier ?: Modifier,
                         panelTransform = panel?.let { flex ->
                             { flex.applyTo(this, morphMotion.frame.contentProgress) }
                         },
-                        content = { childBackdrop -> retainedContent(this, childBackdrop) },
+                        content = { childBackdrop ->
+                            val contentScope = this
+                            val body: @Composable () -> Unit = { retainedContent(contentScope, childBackdrop) }
+                            if (presentation == null) body()
+                            else presentation.provideContent(presentation.contentColor, body)
+                        },
                     )
                 } else {
-                    val surface = Modifier.navigationGlassBackground(
+                    val surface = if (presentation != null) Modifier.graphicsLayer(menuLayerBlock) else Modifier.navigationGlassBackground(
                         backdrop = samplingBackdrop,
                         exportedBackdrop = childBackdrop.takeIf { exportChildBackdrop && appearance.usesBackdrop },
                         shape = { menuShape },
@@ -517,6 +525,11 @@ fun GlasmioContextMenu(
                         shadowAlpha = shadowAlpha,
                         layerBlock = menuLayerBlock,
                     )
+                    @Composable
+                    fun MenuBacking(modifier: Modifier) {
+                        if (presentation == null) Spacer(modifier.then(surface))
+                        else presentation.surface(modifier.then(surface), menuShape)
+                    }
                     val contents = Modifier.clip(menuShape).padding(contentInset)
                         .then(
                             if (reveal != null) Modifier.wrapContentWidth(androidx.compose.ui.AbsoluteAlignment.Left, unbounded = true)
@@ -526,17 +539,34 @@ fun GlasmioContextMenu(
                         .graphicsLayer { alpha = contentAlpha.coerceIn(0f, 1f) }
                         .then(selection?.modifier ?: Modifier)
                     val rowContent: @Composable ColumnScope.() -> Unit = {
+                        val rowScope = this
+                        val body: @Composable () -> Unit = { retainedContent(rowScope, childBackdrop) }
                         ProvideGlassMaterialContext(materialContext) {
-                            retainedContent(this, childBackdrop)
+                            if (presentation == null) body()
+                            else presentation.provideContent(presentation.contentColor, body)
                         }
                     }
                     if (reveal == null) {
                         val press = if (panel == null) interactiveHighlight.modifier.then(interactiveHighlight.gestureModifier)
                             else Modifier
-                        Column(Modifier.fillMaxSize().then(surface).then(press).then(contents), content = rowContent)
+                        if (backgroundAlpha < 1f || presentation != null) {
+                            Box(Modifier.fillMaxSize()) {
+                                MenuBacking(
+                                    Modifier.matchParentSize()
+                                        .graphicsLayer { alpha = backgroundAlpha.coerceIn(0f, 1f) }
+                                        ,
+                                )
+                                Column(
+                                    Modifier.fillMaxSize().graphicsLayer(menuLayerBlock).then(press).then(contents),
+                                    content = rowContent,
+                                )
+                            }
+                        } else {
+                            Column(Modifier.fillMaxSize().then(surface).then(press).then(contents), content = rowContent)
+                        }
                     } else {
                         Box(Modifier.fillMaxSize()) {
-                            Spacer(
+                            MenuBacking(
                                 Modifier.matchParentSize()
                                     .drawWithContent {
                                         // The recessed glass rim starts outside the source-row clip.
@@ -556,10 +586,10 @@ fun GlasmioContextMenu(
                                     }
                                     .onGloballyPositioned { samplingCoordinates = it }
                                     .graphicsLayer {
-                                        alpha = reveal.progress
+                                        alpha = reveal.progress * backgroundAlpha.coerceIn(0f, 1f)
                                         outsets = PopupMenuShadowOutsets
                                     }
-                                    .then(surface),
+                                    ,
                             )
                             Column(
                                 Modifier.matchParentSize().graphicsLayer(menuLayerBlock).then(contents),
@@ -579,6 +609,7 @@ fun GlasmioContextMenu(
  * the compact popup transition. The source returns only after the physical surface settles.
  * [morphFromAnchor] controls the source transfer independently of anchor measurement.
  * [anchorEnabled] controls opening from the local anchor, including its hold gesture.
+ * [backgroundAlpha] changes the glass backing without fading menu content.
  */
 @Composable
 fun GlasmioMenu(
@@ -607,8 +638,11 @@ fun GlasmioMenu(
     morphFromAnchor: Boolean = true,
     viewportBounds: Rect? = null,
     anchorEnabled: Boolean = true,
+    backgroundAlpha: Float = 1f,
     content: @Composable ColumnScope.(LayerBackdrop, close: () -> Unit) -> Unit,
 ) {
+    val presentation = LocalGlasmioMenuPresentation.current
+    val targetCornerRadius = presentation?.cornerRadius ?: 34.dp
     var anchorSize by remember { mutableStateOf(IntSize.Zero) }
     var popupAlive by remember { mutableStateOf(false) }
     var transitionStarted by remember { mutableStateOf(false) }
@@ -626,8 +660,8 @@ fun GlasmioMenu(
             localMenuAnchor.bind(toolbarGroup, externalAnchorBounds)
         }
     }
-    LaunchedEffect(sourceAnchor, toolbarGroup) {
-        if (toolbarGroup != null) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+    LaunchedEffect(sourceAnchor, toolbarGroup, presentation == null) {
+        if (presentation == null && toolbarGroup != null) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             sourceAnchor.prewarmShaders()
         }
     }
@@ -672,14 +706,14 @@ fun GlasmioMenu(
                     liquidMotion.initialize(
                         morphSourceBounds!!,
                         requireNotNull(measuredMorphTarget),
-                        with(density) { 34.dp.toPx() },
+                        with(density) { targetCornerRadius.toPx() },
                         density.density,
                         through = sourceAnchor.previewBounds?.translate(windowScreenOffset) ?: morphSourceBounds!!,
                     )
                 }
                 // Reopening during collapse retains the live contour and every velocity.
                 // Its content may have changed while the source lease remained acquired.
-                liquidMotion.updateTarget(requireNotNull(measuredMorphTarget), with(density) { 34.dp.toPx() })
+                liquidMotion.updateTarget(requireNotNull(measuredMorphTarget), with(density) { targetCornerRadius.toPx() })
             }
             coroutineScope {
                 if (morphSourceBounds != null) launch {
@@ -744,10 +778,10 @@ fun GlasmioMenu(
 
     // The live content can change its measured destination while the opening is still running.
     // Geometry follows that size without restarting the native optical timeline or source lease.
-    LaunchedEffect(measuredMorphTarget, popupAlive, usesMorph, expanded) {
+    LaunchedEffect(measuredMorphTarget, popupAlive, usesMorph, expanded, targetCornerRadius) {
         if (popupAlive && usesMorph && expanded && liquidMotion.initialized) {
             measuredMorphTarget?.let { target ->
-                liquidMotion.animateToTarget(target, with(density) { 34.dp.toPx() })
+                liquidMotion.animateToTarget(target, with(density) { targetCornerRadius.toPx() })
             }
         }
     }
@@ -954,6 +988,7 @@ fun GlasmioMenu(
                                     heightOverride = menuHeight,
                                     menuScale = menuScale,
                                     exportChildBackdrop = exportChildBackdrop,
+                                    backgroundAlpha = backgroundAlpha,
                                     initialTransformOrigin = if (expandFromAnchor != null) {
                                         TransformOrigin(anchorFractionX, if (opensAbove) 1f else 0f)
                                     } else null,
@@ -1061,7 +1096,10 @@ fun <T> GlasmioPopUpButton(
     }
 }
 
-/** [rowHeight] overrides the complete row height, including subtitle or explicit title lines. */
+/**
+ * [rowHeight] overrides the complete row height, including subtitle or explicit title lines.
+ * [centered] centers title-only rows without reserving the icon gutter.
+ */
 @Composable
 fun GlasmioMenuItem(
     title: String,
@@ -1075,6 +1113,7 @@ fun GlasmioMenuItem(
     fontWeight: FontWeight? = null,
     subtitle: String? = null,
     rowHeight: androidx.compose.ui.unit.Dp? = null,
+    centered: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     GlasmioMenuItem(
@@ -1089,6 +1128,7 @@ fun GlasmioMenuItem(
         fontWeight = fontWeight,
         subtitle = subtitle,
         rowHeight = rowHeight,
+        centered = centered,
         icon = null,
         trailing = trailing,
     )
@@ -1109,8 +1149,12 @@ fun GlasmioMenuItem(
     subtitle: String? = null,
     rowHeight: androidx.compose.ui.unit.Dp? = null,
     icon: (@Composable () -> Unit)?,
+    centered: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
 ) {
+    val presentation = LocalGlasmioMenuPresentation.current
+    val foreground = if (destructive) presentation?.destructiveColor ?: LocalGlassColors.current.destructive else presentation?.contentColor ?: LocalGlassColors.current.content
+    val secondary = presentation?.secondaryContentColor ?: LocalGlassColors.current.secondaryContent
     val scope = rememberCoroutineScope()
     val interactive = LocalIosPopupMenuInteractive.current
     val highlight = remember(scope) { InteractiveHighlight(scope) }
@@ -1135,31 +1179,36 @@ fun GlasmioMenuItem(
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Fixed-width gutter keeps every title's left edge aligned, whether or not the
-        // row shows a checkmark (iOS context-menu alignment).
-        Box(Modifier.width(20.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
-            if (icon != null) {
-                icon()
-            } else if (systemName != null) {
-                SfIcon(systemName, null, size = 20.dp, tint = iconTint ?: if (destructive) LocalGlassColors.current.destructive else LocalGlassColors.current.content)
+        if (!centered || icon != null || systemName != null) {
+            Box(Modifier.width(20.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+                if (icon != null) {
+                    if (presentation == null) icon() else presentation.provideContent(iconTint ?: foreground, icon)
+                } else if (systemName != null) {
+                    SfIcon(systemName, null, size = 20.dp, tint = iconTint ?: foreground)
+                }
             }
+            Spacer(Modifier.width(12.dp))
         }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
+        Column(
+            Modifier.weight(1f),
+            horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
+        ) {
+            if (presentation != null) presentation.text(title, foreground, presentation.bodyStyle, fontWeight, if ('\n' in title) 2 else 1, TextOverflow.Ellipsis)
+            else Text(
                 title, style = IosTypography.body,
                 fontWeight = fontWeight, maxLines = if ('\n' in title) 2 else 1, overflow = TextOverflow.Ellipsis,
                 color = if (destructive) LocalGlassColors.current.destructive else LocalGlassColors.current.content,
             )
             subtitle?.let {
-                Text(
+                if (presentation != null) presentation.text(it, secondary, presentation.subtitleStyle, null, 1, TextOverflow.Ellipsis)
+                else Text(
                     it, style = MaterialTheme.typography.bodySmall,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                     color = LocalGlassColors.current.secondaryContent,
                 )
             }
         }
-        trailing?.invoke()
+        trailing?.let { if (presentation == null) it() else presentation.provideContent(foreground, it) }
     }
 }
 

@@ -53,9 +53,9 @@ import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.glass.GlassEmphasis
 import io.github.neoruaa.glasmio.icons.SfIcon
 import io.github.neoruaa.glasmio.icons.SfSymbol
-import io.github.neoruaa.glasmio.ui.GlasmioButton
+import com.ljyh.mei.ui.coui.CouiButton as GlasmioButton
 import io.github.neoruaa.glasmio.ui.GlasmioCard
-import io.github.neoruaa.glasmio.ui.GlasmioSegmentedControl
+import com.ljyh.mei.ui.coui.CouiSegmentedControl as GlasmioSegmentedControl
 
 @Composable
 fun SongRecognitionScreen(viewModel: SongRecognitionViewModel = hiltViewModel(), providerId: String? = null) {

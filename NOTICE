@@ -51,13 +51,12 @@ Apache-2.0、MIT、BSD、CC BY 4.0 都与 GPLv3 兼容，可以并入并按 GPLv
 
 四、对应源码（GPLv3 §6）
 ------------------------
-每个二进制（APK）对应的完整源码，就是发布该 APK 的那个 git tag：
-
-    https://github.com/linjianwuovo/andaxin-walkman/tree/<tag>
-
-例如 v0.9.21 的 APK 对应 https://github.com/linjianwuovo/andaxin-walkman/tree/v0.9.21 。
-构建方式见 README 的「构建」一节，用的就是仓库里这份源码，没有另外的私有补丁。
-（构建用的签名密钥不进仓库，它只影响 APK 签名，不属于"对应源码"。）
+本版本的对应源码交付方式为：与同版本 APK 一并私下提供匹配的 Corresponding Source ZIP 源码包。
+请从 APK 的提供者或同一私下交付渠道取得该源码包；不以不存在或尚未公开的同名 git tag 代替。
+交付时须按清单核对源码包与 APK 的版本、完整性及重建所需内容；本说明不宣称 APK 或源码包已完成验收。
+源码包须覆盖本版本全部修改、新增源码及必要构建脚本，包括 buildSrc 的 MaterialColorArtifactTransform.java
+和 MaterialColorAbiIsolationPlugin.java（即使被本地 ignore 规则忽略也须纳入）。构建说明与依赖版本须随源码交付。
+个人凭证、签名密钥、账号数据、本地配置和缓存不属于交付内容；排除这些私密文件不能遗漏重建所需源码或脚本。
 
 
 五、上游谱系

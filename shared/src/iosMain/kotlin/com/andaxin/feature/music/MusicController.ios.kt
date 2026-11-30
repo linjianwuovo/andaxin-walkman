@@ -27,10 +27,6 @@ import platform.UIKit.UIImage
 import kotlin.coroutines.resume
 import kotlin.time.TimeSource
 
-private const val MODE_LIST = 0
-private const val MODE_ONE = 1
-private const val MODE_SHUFFLE = 2
-private const val MODE_REPEAT_ALL = 3
 
 /*
  * 音乐 tab 的全部状态和网络调用都收在这里，composable 只负责画。
@@ -55,11 +51,17 @@ class MusicController(
         private set
     var likedIds by mutableStateOf<Set<Long>>(emptySet())
         private set
-    var playMode by mutableStateOf(MusicStore.loadPlayMode())
+    private var playbackMode by mutableStateOf(MusicStore.loadPlaybackMode())
+        private set
+    var loopPlaybackEnabled by mutableStateOf(MusicStore.loadLoopPlayback())
+        private set
+    var alwaysPrevious by mutableStateOf(MusicStore.loadAlwaysPrevious())
         private set
     var bitrate by mutableStateOf(MusicStore.loadBitrate())
         private set
     var lyricsVisible by mutableStateOf(MusicStore.loadLyricsVisible())
+        private set
+    var restorePlaybackPosition by mutableStateOf(MusicStore.loadRestorePlaybackPosition())
         private set
     var sleepMinutes by mutableStateOf(MusicStore.loadSleepMinutes())
         private set
@@ -70,6 +72,8 @@ class MusicController(
     var lyricColor by mutableStateOf(MusicStore.loadLyricColor())
         private set
     var translateLyrics by mutableStateOf(MusicStore.loadTranslateLyrics())
+        private set
+    var romanizeLyrics by mutableStateOf(MusicStore.loadRomanizeLyrics())
         private set
     var tabOrder by mutableStateOf(MusicStore.loadTabOrder())
         private set
@@ -96,6 +100,9 @@ class MusicController(
     private var librarySongs = MusicStore.loadLibrarySongs()
 
     private var index = -1
+    private val queueSlots = MusicQueueSlots()
+    private var shuffleQueue = emptyList<MusicSong>()
+    private var shuffleOrder = MusicStore.loadShuffleOrder()
     private var loaded = false
     private var endHandled = false
     private var lastTickPosition = 0.0
@@ -122,18 +129,14 @@ class MusicController(
     )
 
     init {
-        // 用户 11-16 的决定：上次在放，重开接着放。restore() 把队列/位置摆好，
-        // 这里只在"上次确实在放"时才真的出声，位置由 startAt 接上。
-        val wasPlaying = restore()
+        restore()
         history = MusicStore.loadRecent()
         historyPlayedAt = MusicStore.loadRecentTimes()
         likedIds = MusicStore.loadLikedIds()
         scope.launch { ticker() }
-        if (wasPlaying && index >= 0) {
-            val resumeAt = position
-            scope.launch { playAt(index, startAt = resumeAt) }
-        }
     }
+
+    val currentQueueIndex: Int get() = index
 
     fun queueIndexOf(song: MusicSong): Int = queue.indexOfFirst { it.id == song.id }
 
@@ -156,9 +159,42 @@ class MusicController(
         MusicStore.saveLikedIds(likedIds)
     }
 
-    fun setPlayMode(value: Int) {
-        playMode = if (value in MODE_LIST..MODE_REPEAT_ALL) value else MODE_LIST
-        MusicStore.savePlayMode(playMode)
+    fun cyclePlayMode() {
+        val previous = playbackMode
+        playbackMode = nextMusicPlaybackMode(playbackMode, loopPlaybackEnabled)
+        if (playbackMode.shuffleEnabled && !previous.shuffleEnabled) resetShuffleOrder()
+        MusicStore.savePlaybackMode(playbackMode)
+    }
+
+    fun toggleShuffle() {
+        playbackMode = playbackMode.copy(shuffleEnabled = !playbackMode.shuffleEnabled)
+        if (playbackMode.shuffleEnabled) resetShuffleOrder()
+        MusicStore.savePlaybackMode(playbackMode)
+    }
+
+    fun cycleRepeatMode() {
+        val repeatMode = nextMusicRepeatMode(playbackMode.repeatMode)
+        playbackMode = playbackMode.copy(repeatMode = repeatMode)
+        setLoopPlaybackEnabled(repeatMode != MUSIC_REPEAT_OFF)
+        MusicStore.savePlaybackMode(playbackMode)
+    }
+
+    val shuffleEnabled: Boolean get() = playbackMode.shuffleEnabled
+
+    fun repeatModeLabel(): String = when (playbackMode.repeatMode) {
+        MUSIC_REPEAT_ONE -> "单曲循环"
+        MUSIC_REPEAT_ALL -> "全部循环"
+        else -> "循环关闭"
+    }
+
+    fun setLoopPlaybackEnabled(value: Boolean) {
+        loopPlaybackEnabled = value
+        MusicStore.saveLoopPlayback(value)
+    }
+
+    fun setAlwaysPrevious(value: Boolean) {
+        alwaysPrevious = value
+        MusicStore.saveAlwaysPrevious(value)
     }
 
     fun loadSelectedTabLabel(): String = MusicStore.loadSelectedTab().ifEmpty { "首页" }
@@ -168,8 +204,6 @@ class MusicController(
     }
 
     suspend fun fetchText(call: HttpCall): String = engine.execute(call).bodyText
-
-    fun cyclePlayMode() = setPlayMode((playMode + 1) % 4)
 
     fun setBitrate(value: Int) {
         bitrate = if (value == 320000) 320000 else 128000
@@ -181,13 +215,19 @@ class MusicController(
         MusicStore.saveLyricsVisible(value)
     }
 
+    fun setRestorePlaybackPosition(value: Boolean) {
+        restorePlaybackPosition = value
+        MusicStore.saveRestorePlaybackPosition(value)
+    }
+
     fun reloadLyrics() {
         val song = current ?: return
         scope.launch { loadLyrics(song) }
     }
 
     fun playQueueAt(index: Int) {
-        if (queue.indices.contains(index)) scope.launch { playAt(index) }
+        val slot = queueSlots.keyAt(index) ?: return
+        requestPlaybackAtOccurrence(slot)
     }
 
     fun addToQueue(song: MusicSong, playNext: Boolean = false) {
@@ -196,25 +236,25 @@ class MusicController(
             return
         }
         val nextIndex = if (index >= 0) index + 1 else queue.size
+        val insertionIndex = if (playNext && nextIndex <= queue.size) nextIndex else queue.size
         queue = if (playNext && nextIndex <= queue.size) {
             queue.toMutableList().also { it.add(nextIndex, song) }
         } else queue + song
+        queueSlots.insert(insertionIndex)
         MusicStore.saveQueue(queue, index.coerceAtLeast(0))
         message = if (playNext) "已插播到下一首" else "已加入播放队列"
     }
 
-    fun removeFromQueue(songId: Long) {
-        val target = queue.indexOfFirst { it.id == songId }
-        if (target < 0) return
+    fun removeQueueItemAt(target: Int) {
+        val edit = removeMusicQueueItem(queue, index, target) ?: run {
+            if (queue.size == 1 && target == 0) message = "至少保留一首歌曲"
+            return
+        }
         val removingCurrent = target == index
         val wasPlaying = playing
-        queue = queue.toMutableList().also { it.removeAt(target) }
-        index = when {
-            queue.isEmpty() -> -1
-            target < index -> index - 1
-            removingCurrent -> index.coerceAtMost(queue.lastIndex)
-            else -> index
-        }
+        queueSlots.remove(target)
+        queue = edit.queue
+        index = edit.index
         if (removingCurrent) {
             playbackRequest++
             lyricRequest++
@@ -231,30 +271,22 @@ class MusicController(
             lastTickPosition = 0.0
             lastSavedPosition = 0.0
             MusicStore.savePosition(0.0)
-            MusicStore.savePlaying(false)
             nowPlaying.clear()
             refreshNowPlaying()
             if (wasPlaying && index >= 0) {
-                val nextSong = current ?: return
-                scope.launch { play(nextSong) }
+                val nextSlot = queueSlots.keyAt(index) ?: return
+                requestPlaybackAtOccurrence(nextSlot)
             }
         }
         MusicStore.saveQueue(queue, index.coerceAtLeast(0))
     }
 
     fun moveQueueItem(from: Int, to: Int) {
-        if (from !in queue.indices || to !in queue.indices || from == to) return
-        val mutable = queue.toMutableList()
-        val item = mutable.removeAt(from)
-        mutable.add(to, item)
-        queue = mutable
-        index = when (index) {
-            from -> to
-            in (from + 1)..to -> index - 1
-            in to until from -> index + 1
-            else -> index
-        }
-        MusicStore.saveQueue(queue, index.coerceAtLeast(0))
+        val edit = moveMusicQueueItem(queue, index, from, to) ?: return
+        queueSlots.move(from, to)
+        queue = edit.queue
+        index = edit.index
+        MusicStore.saveQueue(queue, index)
     }
 
     fun setSleepMinutes(value: Int) {
@@ -281,8 +313,19 @@ class MusicController(
         MusicStore.saveTranslateLyrics(value)
     }
 
+    fun setRomanizeLyrics(value: Boolean) {
+        romanizeLyrics = value
+        MusicStore.saveRomanizeLyrics(value)
+    }
+
     fun setTabOrder(order: List<String>) {
         tabOrder = (order + tabOrder.filterNot { it in order }).distinct()
+        MusicStore.saveTabOrder(tabOrder)
+    }
+
+    fun moveTabOrder(label: String, toIndex: Int) {
+        val next = moveMusicTabOrder(tabOrder, label, toIndex) ?: return
+        tabOrder = next
         MusicStore.saveTabOrder(tabOrder)
     }
 
@@ -356,11 +399,11 @@ class MusicController(
         }
     }
 
-    fun playModeLabel(): String = when (playMode) {
-        MODE_ONE -> "单曲循环"
-        MODE_SHUFFLE -> "随机播放"
-        MODE_REPEAT_ALL -> "全部循环"
-        else -> "列表循环"
+    fun playModeLabel(): String = when {
+        playbackMode.shuffleEnabled -> "随机播放"
+        playbackMode.repeatMode == MUSIC_REPEAT_ONE -> "单曲循环"
+        playbackMode.repeatMode == MUSIC_REPEAT_ALL -> "全部循环"
+        else -> "顺序播放"
     }
     fun clearSearchHistory() = MusicStore.saveSearchHistory(emptyList())
 
@@ -377,17 +420,21 @@ class MusicController(
 
     /** 从当前列表里把某首歌挑出来放；缺歌时不往队列里塞占位数据。 */
     suspend fun play(song: MusicSong) {
-        val list = when {
-            queue.any { it.id == song.id } -> queue
-            songs.any { it.id == song.id } -> songs
-            else -> queue + song
+        if (queue.none { it.id == song.id }) {
+            if (songs.any { it.id == song.id }) {
+                val active = current
+                queue = if (active != null && songs.none { it.id == active.id }) listOf(active) + songs else songs
+                queueSlots.reset(queue.size)
+                index = active?.let { item -> queue.indexOfFirst { it.id == item.id } } ?: -1
+            } else {
+                addToQueue(song)
+            }
         }
-        val active = current
-        queue = if (active != null && list.none { it.id == active.id }) listOf(active) + list else list
-        index = active?.let { item -> queue.indexOfFirst { it.id == item.id } } ?: -1
+        val target = index.takeIf { queue.getOrNull(it)?.id == song.id }
+            ?: queue.indexOfFirst { it.id == song.id }
+        val slot = queueSlots.keyAt(target) ?: return
         MusicStore.saveQueue(queue, index.coerceAtLeast(0))
-        // 播放历史的落点只有 playAt：它同时覆盖点选、下一首、队列与自动续播。
-        playAt(queue.indexOfFirst { it.id == song.id })
+        playAtOccurrence(slot)
     }
 
     /** 首页/发现点推荐卡片：搜到什么就把结果装进队列，供播放器“下一首”走。 */
@@ -399,6 +446,7 @@ class MusicController(
         if (results.isNotEmpty()) {
             val active = current
             queue = if (active != null && results.none { it.id == active.id }) listOf(active) + results else results
+            queueSlots.reset(queue.size)
             index = active?.let { song -> queue.indexOfFirst { it.id == song.id } } ?: -1
             MusicStore.saveQueue(queue, index.coerceAtLeast(0))
             message = "「$trimmed」已放入播放队列"
@@ -444,9 +492,11 @@ class MusicController(
     }
 
     fun toggle() {
-        val song = current ?: return
+        if (current == null) return
         if (!loaded) {
-            scope.launch { playAt(index, startAt = position) }
+            val slot = queueSlots.keyAt(index) ?: return
+            val startAt = position
+            requestPlaybackAtOccurrence(slot, startAt = startAt)
             return
         }
         if (playing) {
@@ -457,43 +507,52 @@ class MusicController(
             sleepTick = TimeSource.Monotonic.markNow()
             playing = true
         }
-        MusicStore.savePlaying(playing)
         refreshNowPlaying()
     }
 
-    fun next() {
+    fun next() = advanceQueue(automatic = false)
+
+    private fun advanceQueue(automatic: Boolean) {
         if (queue.isEmpty()) return
-        if (playMode != MODE_REPEAT_ALL && playMode != MODE_SHUFFLE && index >= queue.lastIndex) {
-            message = "已播放到队列末尾"
-            pauseFromRemote()
+        val target = if (automatic && playbackMode.repeatMode == MUSIC_REPEAT_ONE) index else {
+            musicQueueNavigationIndex(index, queue.size, playbackMode.repeatMode, forward = true, navigationOrder())
+        }
+        if (target == null) {
+            if (automatic) {
+                message = "已播放到队列末尾"
+                pauseFromRemote()
+            }
             return
         }
-        val target = when (playMode) {
-            MODE_ONE -> index
-            MODE_SHUFFLE -> randomOther()
-            MODE_REPEAT_ALL -> (index + 1) % queue.size
-            else -> index + 1
-        }
-        val request = ++playbackRequest
-        scope.launch {
-            if (request == playbackRequest) playAt(target)
-        }
+        val slot = queueSlots.keyAt(target) ?: return
+        requestPlaybackAtOccurrence(slot)
     }
 
     fun previous() {
         if (queue.isEmpty()) return
-        val target = if (playMode == MODE_SHUFFLE) randomOther() else index - 1
-        val request = ++playbackRequest
-        scope.launch {
-            if (request == playbackRequest) playAt(target)
-        }
+        val target = previousMusicQueueIndex(
+            index, queue.size, position, alwaysPrevious,
+            repeatMode = playbackMode.repeatMode, shuffleOrder = navigationOrder(),
+        )
+        val slot = queueSlots.keyAt(target) ?: return
+        requestPlaybackAtOccurrence(slot)
     }
 
-    /** 随机挑一首不是当前这首的曲目；单曲队列停在原处。 */
-    private fun randomOther(): Int {
-        if (queue.size <= 1) return index
-        val pick = (0 until queue.size).random()
-        return if (pick == index) (pick + 1) % queue.size else pick
+    private fun resetShuffleOrder() {
+        shuffleQueue = emptyList()
+        shuffleOrder = emptyList()
+        MusicStore.saveShuffleOrder(shuffleOrder)
+    }
+
+    private fun navigationOrder(): List<Int>? {
+        if (!playbackMode.shuffleEnabled) return null
+        if ((shuffleQueue.isNotEmpty() && shuffleQueue != queue) || !isMusicShuffleOrder(shuffleOrder, queue.size)) {
+            val remaining = queue.indices.filter { it != index }.shuffled()
+            shuffleOrder = if (index in queue.indices) listOf(index) + remaining else remaining
+            MusicStore.saveShuffleOrder(shuffleOrder)
+        }
+        shuffleQueue = queue
+        return shuffleOrder
     }
 
     fun seekTo(seconds: Double) {
@@ -510,16 +569,23 @@ class MusicController(
         refreshNowPlaying()
     }
 
-    private suspend fun playAt(target: Int, startAt: Double = 0.0): Boolean {
+    private fun requestPlaybackAtOccurrence(slot: Any, startAt: Double = 0.0) {
+        val request = ++playbackRequest
+        scope.launch {
+            if (request == playbackRequest) playAtOccurrence(slot, startAt)
+        }
+    }
+
+    private suspend fun playAtOccurrence(slot: Any, startAt: Double = 0.0): Boolean {
         val list = queue
-        if (list.isEmpty()) return false
-        val i = ((target % list.size) + list.size) % list.size
+        val i = queueSlots.indexOf(slot)
+        if (i !in list.indices) return false
         val song = list[i]
         val request = ++playbackRequest
         message = null
         val url = resolve(song, bitrate)
         if (request != playbackRequest || !scope.isActive) return false
-        val liveIndex = queue.indexOfFirst { it.id == song.id }
+        val liveIndex = queueSlots.indexOf(slot)
         if (liveIndex < 0) return false
         // 续播（startAt > 0）不是新的收听，别把恢复当成又听了一次。
         val newListen = current?.id != song.id && startAt <= 0.5
@@ -547,7 +613,6 @@ class MusicController(
         lastSavedPosition = position
         MusicStore.saveQueue(queue, index)
         MusicStore.savePosition(position)
-        MusicStore.savePlaying(true)
         refreshNowPlaying()
         loadCover(song)
         if (newListen) recordHistory(song)
@@ -594,18 +659,20 @@ class MusicController(
         return direct?.takeIf { it.isNotBlank() } ?: neteaseOuterUrl(song.id)
     }
 
-    /** 恢复队列和位置，并返回上次是否正在播放。 */
-    private fun restore(): Boolean {
-        val saved = MusicStore.loadQueue()
-        if (saved.isEmpty()) return false
-        val savedIndex = MusicStore.loadIndex().coerceIn(0, saved.lastIndex)
-        queue = saved
-        index = savedIndex
-        current = saved[savedIndex]
-        position = MusicStore.loadPosition()
-        playing = false
+    private fun restore() {
+        val restored = restoreMusicPlayback(
+            queue = MusicStore.loadQueue(),
+            index = MusicStore.loadIndex(),
+            positionSeconds = MusicStore.loadPosition(),
+            restorePosition = restorePlaybackPosition,
+        )
+        queue = restored.queue
+        queueSlots.reset(queue.size)
+        index = restored.index
+        current = restored.current
+        position = restored.positionSeconds
+        playing = restored.playing
         refreshNowPlaying()
-        return MusicStore.loadPlaying()
     }
 
     private suspend fun ticker() {
@@ -648,8 +715,7 @@ class MusicController(
             lastTickPosition = position
             if (playing && !player.seeking && (atTail || rewound) && !endHandled) {
                 endHandled = true
-                // 单曲循环绕过 next()，确保自动续播也停在同一首。
-                if (playMode == MODE_ONE) scope.launch { playAt(index) } else next()
+                advanceQueue(automatic = true)
             }
             if (position - lastSavedPosition >= 5.0) {
                 lastSavedPosition = position
@@ -705,13 +771,14 @@ class MusicController(
     private fun resumeFromRemote() {
         if (current == null) return
         if (!loaded) {
-            scope.launch { playAt(index, startAt = position) }
+            val slot = queueSlots.keyAt(index) ?: return
+            val startAt = position
+            requestPlaybackAtOccurrence(slot, startAt = startAt)
             return
         }
         player.resume()
         sleepTick = TimeSource.Monotonic.markNow()
         playing = true
-        MusicStore.savePlaying(true)
         refreshNowPlaying()
     }
 
@@ -719,7 +786,6 @@ class MusicController(
     fun dispose() {
         playbackRequest++
         MusicStore.savePosition(position)
-        MusicStore.savePlaying(playing)
         scopeJob.cancel()
         player.stop()
         playing = false
@@ -733,7 +799,6 @@ class MusicController(
         playing = false
         lastSavedPosition = position
         MusicStore.savePosition(position)
-        MusicStore.savePlaying(false)
         refreshNowPlaying()
     }
 }

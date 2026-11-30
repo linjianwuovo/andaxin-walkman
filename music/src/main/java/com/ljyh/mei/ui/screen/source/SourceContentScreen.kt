@@ -7,6 +7,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.platform.LocalDensity
@@ -16,7 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import com.ljyh.mei.data.model.mediaId
 import com.ljyh.mei.data.model.supportsNeteaseSongActions
 import com.ljyh.mei.ui.screen.playlist.SongListDetailData
-import com.ljyh.mei.ui.screen.playlist.SongListDetailScreen
+import com.ljyh.mei.ui.miuix.MiuixSongListDetailScreen as SongListDetailScreen
 import com.ljyh.mei.ui.screen.playlist.SongListLandscapeLayout
 import com.ljyh.mei.ui.screen.playlist.DetailSelectionToolbar
 import com.ljyh.mei.ui.screen.playlist.PlaylistOrderError
@@ -75,7 +76,8 @@ import io.github.neoruaa.glasmio.scaffold.glasmioHorizontalContentPadding
 import io.github.neoruaa.glasmio.scaffold.glasmioHorizontalEdgeToEdge
 import com.ljyh.mei.ui.local.LocalPlayerConnection
 import com.ljyh.mei.ui.navigation.MeiNavigator
-import com.ljyh.mei.ui.navigation.MeiloXPinnedListPage
+import com.ljyh.mei.ui.miuix.MiuixPinnedPage as MeiloXPinnedPage
+import com.ljyh.mei.ui.miuix.MiuixPinnedListPage as MeiloXPinnedListPage
 import com.ljyh.mei.ui.navigation.meiloxHeaderAction
 import com.ljyh.mei.ui.screen.Screen
 import com.ljyh.mei.ui.screen.main.library.component.groupedLazyItems
@@ -93,6 +95,14 @@ import com.ljyh.mei.ui.component.item.TrackMenuTrigger
 import io.github.neoruaa.glasmio.icons.SfIcon
 import io.github.neoruaa.glasmio.scaffold.GlasmioHeaderAction
 import io.github.neoruaa.glasmio.ui.*
+import com.ljyh.mei.ui.coui.CouiAlertDialog as GlasmioAlertDialog
+import com.ljyh.mei.ui.coui.CouiSearchBar as GlasmioSearchBar
+import com.ljyh.mei.ui.coui.CouiTextField as GlasmioTextField
+import com.ljyh.mei.ui.coui.CouiGroupedList as GlasmioGroupedList
+import com.ljyh.mei.ui.coui.CouiListRow as GlasmioListRow
+import com.ljyh.mei.ui.coui.CouiQueueMenu as GlasmioMenu
+import com.ljyh.mei.ui.coui.CouiQueueMenuItem as GlasmioMenuItem
+import com.ljyh.mei.ui.style.MusicLinearProgressIndicator as LinearProgressIndicator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -676,6 +686,54 @@ private fun SourceArtistDetail(
     val onAllAlbums = {
         Screen.SourceArtistAlbums.navigate(nav) { addPath(Uri.encode(ref.providerId)); addPath(Uri.encode(ref.artistId)) }
     }
+    // Miuix artist presentation: Melox layout adaptation (GPL-3.0-only), commit
+    // ecd04c5e8d77993071263a38b4cee5b5ddcec8ba; modified for existing provider/actions.
+    // Source and modification ledger: assets/licenses/melox-adaptations.txt.
+    if (com.ljyh.mei.ui.miuix.isMiuix) {
+        MeiloXPinnedPage(title = state.title, onNavigateBack = nav::navigateUp,
+            bottomPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding()) { padding ->
+            LazyColumn(state = scroll, contentPadding = padding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item("artist-header") {
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        AsyncImage(state.artworkUrl, null, Modifier.size(180.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(90.dp)), contentScale = ContentScale.Crop)
+                        Text(state.title, style = MaterialTheme.typography.headlineSmall)
+                        if (subtitle.isNotBlank()) Text(subtitle)
+                        Row {
+                            if (canFollow) top.yukonga.miuix.kmp.basic.TextButton(if (followed == true) "取消关注" else "关注", onFollow, enabled = !followLoading)
+                            top.yukonga.miuix.kmp.basic.TextButton("艺人信息", onInformation)
+                        }
+                    }
+                }
+                if (state.loading) item("loading") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                state.error?.let { error -> item("native-artist-retry") {
+                    GlasmioListRow(sourceErrorMessage(error), onClick = viewModel::refresh)
+                } }
+                state.albumsError?.let { error -> item("native-artist-albums-retry") {
+                    GlasmioListRow(sourceErrorMessage(error), onClick = viewModel::loadMoreArtistAlbums)
+                } }
+                item("songs-header") { top.yukonga.miuix.kmp.basic.TextButton("全部歌曲", onAllSongs) }
+                items(tracks.size, key = { "${tracks[it].ref}:$it" }) { index ->
+                    val track = tracks[index]
+                    GlasmioListRow(track.title, subtitle = track.artists.joinToString(" / ") { it.name },
+                        onClick = { onPlay(tracks, index) }, trailing = {
+                            TrackMenuTrigger(menuAnchorState, { onMore(track, it) }) { modifier, open ->
+                                top.yukonga.miuix.kmp.basic.IconButton(open, modifier = modifier) { SfIcon("ellipsis", "更多") }
+                            }
+                        })
+                }
+                item("albums-header") { top.yukonga.miuix.kmp.basic.TextButton("全部专辑", onAllAlbums) }
+                items(albums, key = { it.ref.toString() }) { album ->
+                    GlasmioListRow(album.title, onClick = { navigateSourceContent(nav, album.ref) },
+                        leading = { AsyncImage(album.artworkUrl, null, Modifier.size(56.dp), contentScale = ContentScale.Crop) })
+                }
+                if (state.albumsHasMore || state.albumsError != null) item("albums-more") {
+                    top.yukonga.miuix.kmp.basic.TextButton("加载更多专辑", { viewModel.loadMoreArtistAlbums() }, enabled = !state.albumsLoading)
+                }
+            }
+            SourceTrackActions(selection, onDismissMenu, viewModel, menuAnchorState = menuAnchorState)
+        }
+        return
+    }
     ArtistDetailTheme(route = "${Screen.SourceContent.route}/${Uri.encode(ref.providerId)}/artist/${Uri.encode(ref.artistId)}",
         coverUrl = state.artworkUrl) { background ->
         val accent = remember(background) { ColorExtractionUtils.detailAccentColor(
@@ -902,7 +960,7 @@ fun SourceArtistCatalogScreen(ref: ArtistRef, albums: Boolean, viewModel: Source
                     modifier = Modifier.padding(horizontal = if (landscape) 32.dp else 20.dp),
                     album = track.album.title, favorite = track.toMediaMetadata().mediaId in favoriteIds,
                     showDivider = indexed != visibleTracks.lastOrNull(), fullWidthTrackPress = true,
-                    onMore = { menu = track to it }, menuAnchorState = trackMenuAnchor)
+                    onMore = { menu = track to it }, menuAnchorState = trackMenuAnchor, trackRef = track.ref)
             }
             sourceDetailPagingStatus(state, viewModel::refresh, {
                 if (query.text.isBlank()) viewModel.loadMore() else viewModel.continueArtistCatalogSearch()

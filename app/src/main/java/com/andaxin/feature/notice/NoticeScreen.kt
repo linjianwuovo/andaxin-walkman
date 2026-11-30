@@ -13,6 +13,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import com.andaxin.core.design.appearancePageBackground
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -20,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.andaxin.app.LocalAppGraph
@@ -54,15 +56,18 @@ import com.andaxin.shell.Refreshable
 const val NOTICE_ROUTE = "notice/detail/"
 
 @Composable
-fun NoticeScreen(open: (String) -> Unit = {}, modifier: Modifier = Modifier) {
+fun NoticeScreen(
+    open: (String) -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
     val model = adxViewModel { NoticeModel(it.notices) }
     val state by model.state.collectAsStateWithLifecycle()
     // 换分类不重新发请求：数据本来就是一次全拉的，这一层只是筛
     var picked by remember { mutableStateOf<String?>(null) }
 
+    val scroll = rememberScrollState()
     // 只有列表这一支需要下拉刷新，详情那一屏没什么可刷的
-    Refreshable({ model.refresh() }, modifier.fillMaxSize()) {
-        val scroll = rememberScrollState()
+    Refreshable({ model.refresh() }, modifier.fillMaxSize().appearancePageBackground()) {
         // 把这一屏的滚动范围报给底栏，收起/展开才有判据（见 ShelfPageViewport.kt）。
         registerShelfNavigationViewport(scroll)
         Column(

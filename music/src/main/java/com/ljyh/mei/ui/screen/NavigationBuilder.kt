@@ -51,7 +51,7 @@ import com.ljyh.mei.ui.screen.comment.CommentScreen
 import com.ljyh.mei.ui.screen.cloud.CloudMusicScreen
 import com.ljyh.mei.ui.screen.podcast.PodcastDetailScreen
 import com.ljyh.mei.ui.screen.podcast.PodcastScreen
-import com.ljyh.mei.ui.screen.search.SearchLandingScreen
+import com.ljyh.mei.ui.miuix.MiuixSearchLandingScreen as SearchLandingScreen
 import com.ljyh.mei.ui.screen.social.ConversationScreen
 import com.ljyh.mei.ui.screen.social.ConversationsScreen
 import com.ljyh.mei.ui.screen.social.MessageContactsScreen
@@ -669,8 +669,8 @@ private fun sourceFeatureRouteProvider(route: String): String? = runCatching {
 private fun MissingSourceContentPage() {
     val nav = com.ljyh.mei.ui.local.LocalNavController.current
     com.ljyh.mei.ui.navigation.MeiloXPinnedListPage("内容不可用", onNavigateBack = nav::navigateUp) {
-        item { io.github.neoruaa.glasmio.ui.GlasmioGroupedList {
-            io.github.neoruaa.glasmio.ui.GlasmioListRow("来源或内容不存在", showDisclosure = false)
+        item { com.ljyh.mei.ui.coui.CouiGroupedList {
+            com.ljyh.mei.ui.coui.CouiListRow("来源或内容不存在", showDisclosure = false)
         } }
     }
 }

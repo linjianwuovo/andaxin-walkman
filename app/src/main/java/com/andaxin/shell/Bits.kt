@@ -37,6 +37,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import com.andaxin.core.design.AppearanceButton
+import com.andaxin.core.design.AppearanceCircularProgressIndicator
+import com.andaxin.core.design.AppearanceContentRow
+import com.andaxin.core.design.LocalAppearanceStyle
+import com.andaxin.core.settings.AppearanceStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Immutable
@@ -214,9 +219,27 @@ fun Refreshable(
         },
         state = pull,
         modifier = modifier,
-        indicator = { IosRefreshSpinner(pull = pull, refreshing = refreshing) },
+        indicator = {
+            when (LocalAppearanceStyle.current) {
+                AppearanceStyle.Glass -> IosRefreshSpinner(pull = pull, refreshing = refreshing)
+                AppearanceStyle.Xiaomi, AppearanceStyle.COUI -> FamilyRefreshSpinner(pull, refreshing)
+                AppearanceStyle.Auto -> error("Appearance style must be resolved at the app boundary")
+            }
+        },
         content = { content() },
     )
+}
+
+@Composable
+private fun BoxScope.FamilyRefreshSpinner(pull: PullToRefreshState, refreshing: Boolean) {
+    val fraction = pull.distanceFraction.coerceIn(0f, 1f)
+    if (refreshing || fraction > 0f) {
+        AppearanceCircularProgressIndicator(
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = Gap.sm)
+                .size(20.dp).alpha(if (refreshing) 1f else fraction),
+            progress = if (refreshing) null else ({ fraction }),
+        )
+    }
 }
 
 /**
@@ -275,10 +298,31 @@ fun Sheet(
     modifier: Modifier = Modifier,
     tint: Color = MaterialTheme.colorScheme.surface,
     contentPadding: Dp = Rhythm.cardPad,
+    onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val inset = PaddingValues(contentPadding)
+    when (LocalAppearanceStyle.current) {
+        AppearanceStyle.Xiaomi -> {
+            top.yukonga.miuix.kmp.basic.Card(
+                modifier = modifier.fillMaxWidth(), insideMargin = inset,
+                onClick = onClick, content = content,
+            )
+            return
+        }
+        AppearanceStyle.COUI -> {
+            io.github.suqi8.coui.kmp.basic.Card(
+                modifier = modifier.fillMaxWidth(), insideMargin = inset,
+                onClick = onClick, content = content,
+            )
+            return
+        }
+        AppearanceStyle.Glass -> Unit
+        AppearanceStyle.Auto -> error("Appearance style must be resolved at the app boundary")
+    }
     Column(
-        modifier = modifier.fillMaxWidth().clip(Radius.card).safeGlassSurface(Radius.card, tint = tint),
+        modifier = modifier.fillMaxWidth().clip(Radius.card).safeGlassSurface(Radius.card, tint = tint)
+            .then(if (onClick != null) Modifier.pressClick(shrink = false, onClick = onClick) else Modifier),
     ) {
         Column(Modifier.fillMaxWidth().padding(contentPadding), content = content)
     }
@@ -335,8 +379,8 @@ internal fun ServiceTile(
     val accent = MaterialTheme.colorScheme.primary
     Sheet(
         modifier = modifier
-            .heightIn(min = if (horizontal) 88.dp else 124.dp)
-            .pressClick(shrink = false, onClick = onClick),
+            .heightIn(min = if (horizontal) 88.dp else 124.dp),
+        onClick = onClick,
     ) {
         if (horizontal) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -440,13 +484,15 @@ fun RowLine(
         Flag.Unread -> MaterialTheme.colorScheme.primary
         Flag.None -> ink.faint
     }
+    val glass = LocalAppearanceStyle.current == AppearanceStyle.Glass
+    AppearanceContentRow(onClick = onClick) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val stacked = fontScale > 1.3f || maxWidth < 280.dp
         val rightWidth = minOf(150.dp, maxWidth * Rhythm.rightMax)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (onClick != null) Modifier.heightIn(min = 48.dp).pressClick(onClick = onClick, shrink = false) else Modifier)
+                .then(if (glass && onClick != null) Modifier.heightIn(min = 48.dp).pressClick(onClick = onClick, shrink = false) else Modifier)
                 .padding(vertical = Rhythm.rowV),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -498,6 +544,7 @@ fun RowLine(
                 Text("›", fontSize = Type.title, color = ink.faint)
             }
         }
+    }
     }
 }
 
@@ -557,6 +604,12 @@ fun MetricCell(
  */
 @Composable
 fun Chip(text: String, picked: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    if (LocalAppearanceStyle.current != AppearanceStyle.Glass) {
+        AppearanceButton(onClick = onClick, modifier = modifier, selected = picked) {
+            Text(text, fontSize = Type.meta, color = LocalInk.current.strong)
+        }
+        return
+    }
     val ink = LocalInk.current
     Text(
         text = text,
@@ -694,16 +747,22 @@ fun ErrorLine(text: String, modifier: Modifier = Modifier, retry: (() -> Unit)? 
         )
         if (retry != null) {
             Spacer(Modifier.width(Gap.sm))
-            Text(
-                text = "重试",
-                fontSize = Type.meta,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .pressClick(onClick = retry, shrink = false)
-                    .heightIn(min = 48.dp)
-                    .wrapContentHeight(Alignment.CenterVertically)
-                    .padding(horizontal = Gap.sm),
-            )
+            if (LocalAppearanceStyle.current == AppearanceStyle.Glass) {
+                Text(
+                    text = "重试",
+                    fontSize = Type.meta,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .pressClick(onClick = retry, shrink = false)
+                        .heightIn(min = 48.dp)
+                        .wrapContentHeight(Alignment.CenterVertically)
+                        .padding(horizontal = Gap.sm),
+                )
+            } else {
+                AppearanceButton(onClick = retry, compact = true) {
+                    Text("重试", fontSize = Type.meta)
+                }
+            }
         }
     }
 }
@@ -756,7 +815,7 @@ fun LoadWhy(why: String?, modifier: Modifier = Modifier, wide: Boolean = true) {
         if (needsLogin) {
             Spacer(Modifier.height(if (wide) Gap.lg else Gap.sm))
             if (wide) {
-                GlasmioButton(
+                AppearanceButton(
                     onClick = { scope.launch { graph.session.leaveBrowsing() } },
                     modifier = Modifier.fillMaxWidth(),
                     sampleBackdrop = false,
@@ -769,13 +828,19 @@ fun LoadWhy(why: String?, modifier: Modifier = Modifier, wide: Boolean = true) {
                     )
                 }
             } else {
-                Text(
-                    text = "去登录",
-                    fontSize = Type.meta,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.pressClick { scope.launch { graph.session.leaveBrowsing() } }
-                        .heightIn(min = 48.dp).wrapContentHeight(Alignment.CenterVertically),
-                )
+                if (LocalAppearanceStyle.current == AppearanceStyle.Glass) {
+                    Text(
+                        text = "去登录",
+                        fontSize = Type.meta,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.pressClick { scope.launch { graph.session.leaveBrowsing() } }
+                            .heightIn(min = 48.dp).wrapContentHeight(Alignment.CenterVertically),
+                    )
+                } else {
+                    AppearanceButton(
+                        onClick = { scope.launch { graph.session.leaveBrowsing() } }, compact = true,
+                    ) { Text("去登录", fontSize = Type.meta) }
+                }
             }
         }
     }

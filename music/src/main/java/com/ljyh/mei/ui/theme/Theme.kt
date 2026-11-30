@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyant.capsule.ContinuousRoundedRectangle
+import com.ljyh.mei.LocalMusicHostDark
 import com.ljyh.mei.constants.DefaultInterfaceLetterSpacing
 import com.ljyh.mei.constants.InterfaceLetterSpacingKey
 import com.ljyh.mei.constants.MaxInterfaceLetterSpacing
@@ -55,7 +56,7 @@ private val AppShapes = GlasmioShapes(
 @Composable
 fun MusicTheme(
     seedColor: Color,
-    isDark: Boolean = isSystemInDarkTheme(),
+    isDark: Boolean = LocalMusicHostDark.current ?: isSystemInDarkTheme(),
     dynamicAccent: Boolean = LocalDynamicAccent.current,
     content: @Composable () -> Unit,
 ) {
@@ -139,7 +140,15 @@ fun MusicTheme(
                 LocalShimmerProgress provides shimmerProgress,
                 LocalContentColor provides colorScheme.onBackground,
                 LocalTextStyle provides typography.bodyLarge,
-                content = content,
+                content = { com.ljyh.mei.ui.miuix.MiuixMusicTheme(isDark, accent) {
+                    com.ljyh.mei.ui.style.MusicContainerStyle {
+                    com.ljyh.mei.ui.style.MusicRefreshStyle {
+                        com.ljyh.mei.ui.style.MusicReorderStyle {
+                            com.ljyh.mei.ui.style.MusicMenuStyle(content)
+                        }
+                    }
+                    }
+                } },
             )
         }
     }

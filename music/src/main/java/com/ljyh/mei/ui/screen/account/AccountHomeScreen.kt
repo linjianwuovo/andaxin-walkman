@@ -1,9 +1,16 @@
 package com.ljyh.mei.ui.screen.account
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
+import com.ljyh.mei.LocalMusicUiStyle
+import com.ljyh.mei.MusicUiStyle
+import com.ljyh.mei.ui.style.MusicNativeCard
+import com.ljyh.mei.ui.style.MusicTypography
 import io.github.neoruaa.glasmio.core.*
 import io.github.neoruaa.glasmio.glass.*
 import io.github.neoruaa.glasmio.icons.*
 import io.github.neoruaa.glasmio.ui.*
+import com.ljyh.mei.ui.coui.CouiGroupedList as GlasmioGroupedList
 import io.github.neoruaa.glasmio.scaffold.*
 
 import androidx.annotation.OptIn
@@ -28,7 +35,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
+import com.ljyh.mei.ui.style.MusicCircularProgressIndicator as CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -67,13 +74,13 @@ import com.ljyh.mei.data.model.melox.ListeningStatsSummary
 import com.ljyh.mei.source.shared.OnlineUserPlayRecord as UserPlayRecord
 import com.ljyh.mei.source.shared.SharedOnlineRepository
 import com.ljyh.mei.playback.queue.ListQueue
-import io.github.neoruaa.glasmio.ui.GlasmioButton
+import com.ljyh.mei.ui.coui.CouiButton as GlasmioButton
 import io.github.neoruaa.glasmio.ui.GlasmioCard
 import io.github.neoruaa.glasmio.glass.GlassEmphasis
 import io.github.neoruaa.glasmio.ui.GlasmioIconButton
-import io.github.neoruaa.glasmio.ui.GlasmioSegmentedControl
+import com.ljyh.mei.ui.coui.CouiSegmentedControl as GlasmioSegmentedControl
 import io.github.neoruaa.glasmio.core.IosTypography
-import io.github.neoruaa.glasmio.ui.GlasmioListRow
+import com.ljyh.mei.ui.coui.CouiListRow as GlasmioListRow
 import com.ljyh.mei.ui.navigation.meiloxHeaderAction
 import com.ljyh.mei.ui.navigation.MeiloXPinnedListPage
 import com.ljyh.mei.ui.navigation.MeiloXPinnedPage
@@ -394,6 +401,32 @@ private fun AccountMetric(value: Int?, label: String, modifier: Modifier = Modif
     val scope = rememberCoroutineScope()
     val highlight = remember(scope) { InteractiveHighlight(scope) }
     val shape = ContinuousRoundedRectangle(24.dp)
+    if (LocalMusicUiStyle.current != MusicUiStyle.Glass && onClick != null) {
+        MusicNativeCard(
+            modifier = modifier
+                .heightIn(min = 76.dp)
+                .clip(shape)
+                .background(Color.Black.copy(alpha = 0.15f * highlight.pressProgress), shape)
+                .then(highlight.gestureModifier)
+                .semantics { role = Role.Button },
+            cornerRadius = 24.dp,
+            onClick = onClick,
+        ) {
+            Column(
+                Modifier.fillMaxWidth().heightIn(min = 76.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(value?.toString() ?: "—", style = MusicTypography.headline,
+                    fontWeight = FontWeight.Bold, color = colors.content)
+                Spacer(Modifier.height(6.dp))
+                Text(label, style = MusicTypography.body, color = colors.content,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        return
+    }
     Column(
         modifier
             .heightIn(min = 76.dp)

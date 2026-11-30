@@ -53,11 +53,14 @@ jobs:
           restore-keys: |
             mac-gradle-
 
+      - name: Test lyrics fixture readiness parser
+        run: python3 -B -m unittest discover -s .github/scripts -p test_ios_lyrics_smoke.py -v
+
       - name: Verify committed production inputs
         run: python3 .github/scripts/ios_lyrics_smoke.py guard write "$RUNNER_TEMP/ios-production-source.json"
 
       - name: Test shared music protocols and metadata
-        run: ./gradlew :shared:jvmTest --tests 'com.andaxin.feature.music.*' --console=plain
+        run: ./gradlew :shared:jvmTest --tests 'com.andaxin.feature.music.*' --tests 'com.andaxin.core.schedule.*' --console=plain
 
       - name: 链真机 release framework（本机做不了的那步，在这出证据）
         run: |
@@ -294,6 +297,56 @@ jobs:
           path: ${{ runner.temp }}/ios-parity-visual/
           if-no-files-found: error
 
+      - name: Exercise music restore, queue and playback preferences on iOS
+        id: music_ui_test
+        timeout-minutes: 40
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/ios-music-ui"
+          mkdir -p "$ROOT"
+          xcodebuild build-for-testing -project iosApp/AndaXin.xcodeproj \
+            -scheme AndaXin -configuration Debug \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO | xcbeautify
+          tests=(
+            testMyMusicEntryReturnsAndSharesPausedPlayer
+            testLegacyPlayingFlagDoesNotAutoplayAfterRelaunch
+            testRestorePositionPreferencePersistsAcrossRelaunch
+            testQueueReorderPersistsAndKeepsCurrentPausedSong
+            testQueueRemovalBeforeCurrentPreservesPausedPosition
+            testQueueCurrentRemovalSelectsNeighbourAndKeepsLastSong
+            testRepeatAndShuffleControlsRemainIndependent
+            testMusicPageReorderControlsPersistAcrossRelaunch
+            testMusicPageVisibilityControlsToggle
+            testPlaybackPreferencesPersistAndTranslationDefaultsEnabled
+            testRomanizationIsEnabledByDefaultAndIndependentFromTranslation
+            testEqualizerSettingsPersistAcrossRelaunch
+          )
+          status=0
+          for test in "${tests[@]}"; do
+            if xcrun simctl get_app_container "$SIM_UDID" com.andaxin.ios app >/dev/null 2>&1; then
+              xcrun simctl uninstall "$SIM_UDID" com.andaxin.ios
+            fi
+            if ! xcodebuild test-without-building -project iosApp/AndaXin.xcodeproj \
+              -scheme AndaXin -configuration Debug \
+              -destination "platform=iOS Simulator,id=$SIM_UDID" \
+              -derivedDataPath build \
+              -resultBundlePath "$ROOT/$test.xcresult" \
+              -parallel-testing-enabled NO \
+              "-only-testing:AndaXinUITests/MusicParityTests/$test" \
+              CODE_SIGNING_ALLOWED=NO | xcbeautify; then
+              status=1
+            fi
+          done
+          exit "$status"
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && (steps.music_ui_test.outcome == 'success' || steps.music_ui_test.outcome == 'failure') }}
+        with:
+          name: ios-music-ui
+          path: ${{ runner.temp }}/ios-music-ui/
+          if-no-files-found: error
+
       - name: Capture deterministic native iOS lyrics
         timeout-minutes: 25
         run: |
@@ -376,14 +429,14 @@ jobs:
                       "IPA Info.plist differs from the built app")
           print(f"Validated unsigned IPA: {info['CFBundleShortVersionString']}/{info['CFBundleVersion']}, icon {icon}")
           PY
-          unzip -l AndaXin-unsigned.ipa | head -5
+          unzip -l AndaXin-unsigned.ipa > ipa_list.txt
+          head -5 ipa_list.txt
           # 拆过 60c026a 那发：包里带 Payload/AndaXin.app/Frameworks/shared.framework/shared，
           # 一个 33,128 字节的空壳 —— 而符号早在主二进制里（47,891,544 字节、一次都没有 @rpath）。
           # 静态 framework 不该被嵌入；真机 amfi 校验这空壳过不去，就是重签后启动闪退。
           # 这条检查先把关：以后再嵌进去，CI 直接红，不用等你在手机上复现。
           #  listing 先落文件再 grep，不走管道 —— 这一步开了 pipefail，grep -q 提前退出
           #  会让 unzip 吃 SIGPIPE，把"检查通过"变成"流水线失败"。
-          unzip -l AndaXin-unsigned.ipa > ipa_list.txt
           echo "主二进制: $(wc -c < "$APP/AndaXin") 字节"
           echo "包里 Frameworks 相关条目: $(grep -c 'Payload/AndaXin.app/Frameworks/' ipa_list.txt) 条"
           if grep -q 'Payload/AndaXin.app/Frameworks/' ipa_list.txt; then

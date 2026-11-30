@@ -1,5 +1,13 @@
 package com.ljyh.mei.ui.screen.listentogether
 
+import com.ljyh.mei.LocalMusicUiStyle
+import com.ljyh.mei.MusicUiStyle
+import androidx.compose.foundation.layout.Box
+import com.ljyh.mei.ui.style.MusicNativeCard
+import com.ljyh.mei.ui.style.MusicTypography
+import com.ljyh.mei.ui.style.musicContentColor
+import com.ljyh.mei.ui.style.musicSecondaryColor
+
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -33,7 +41,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.kyant.capsule.ContinuousRoundedRectangle
 import com.ljyh.mei.R
 import com.ljyh.mei.playback.ListenTogetherStore
-import io.github.neoruaa.glasmio.ui.GlasmioButton
+import com.ljyh.mei.ui.coui.CouiButton as GlasmioButton
 import io.github.neoruaa.glasmio.ui.GlasmioCard
 import io.github.neoruaa.glasmio.glass.GlassEmphasis
 import io.github.neoruaa.glasmio.ui.GlasmioIconButton
@@ -154,6 +162,24 @@ class ListenTogetherStoreHolder @javax.inject.Inject constructor(
 
 @Composable
 private fun ListenTextField(value: String, onValueChange: (String) -> Unit, placeholder: String) {
+    if (LocalMusicUiStyle.current != MusicUiStyle.Glass) {
+        MusicNativeCard(modifier = Modifier.fillMaxWidth()) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    singleLine = true,
+                    textStyle = MusicTypography.body.copy(color = musicContentColor),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp),
+                    decorationBox = { inner ->
+                        if (value.isEmpty()) Text(placeholder, color = musicSecondaryColor)
+                        inner()
+                    },
+                )
+            }
+        }
+        return
+    }
     GlassSurface(modifier = Modifier.fillMaxWidth(), shape = ContinuousRoundedRectangle(50)) {
         BasicTextField(
             value = value,

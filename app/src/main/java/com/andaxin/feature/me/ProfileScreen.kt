@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.andaxin.app.LocalAppGraph
+import com.andaxin.core.design.SecondaryProfileAction
 import com.andaxin.core.design.Gap
 import com.andaxin.core.design.LocalInk
 import com.andaxin.core.design.Palette
@@ -101,17 +102,19 @@ fun ProfileScreen(onBack: () -> Unit) {
     ScaffoldPage(title = "个人信息", onBack = onBack) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
             Spacer(Modifier.height(Gap.lg))
-            Box(
-                Modifier
-                    .size(88.dp)
-                    .clip(CircleShape)
-                    .background(Palette.Sand, Radius.pill)
-                    .pressClick {
+            val pickAvatar: () -> Unit = {
                         picker.launch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )
-                    },
-                contentAlignment = Alignment.Center,
+                    }
+            SecondaryProfileAction(
+                onClick = pickAvatar,
+                modifier = Modifier.size(88.dp),
+                glassModifier = Modifier
+                    .size(88.dp)
+                    .clip(CircleShape)
+                    .background(Palette.Sand, Radius.pill)
+                    .pressClick(onClick = pickAvatar),
             ) {
                 if (avatar != null) {
                     Image(
@@ -194,12 +197,7 @@ fun ProfileScreen(onBack: () -> Unit) {
                  * 退出登录：一颗圆角矩形按钮，字居中，就写"退出登录"（他 10-21 09:3x：
                  * "直接写退出登录、用圆矩框"）。连按两次才真退 —— 不留神碰到就掉登录太亏。
                  */
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .background(ink.offFill, Radius.field)
-                        .pressClick {
+                val signOut: () -> Unit = {
                             if (quitArm.armed) {
                                 /*
                                  * **退出登录不再把口令忘掉**（他 10-21 12:1x：
@@ -220,8 +218,16 @@ fun ProfileScreen(onBack: () -> Unit) {
                             } else {
                                 quitArm.arm()
                             }
-                        },
-                    contentAlignment = Alignment.Center,
+                        }
+                SecondaryProfileAction(
+                    onClick = signOut,
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    glassModifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .background(ink.offFill, Radius.field)
+                        .pressClick(onClick = signOut),
+                    destructive = true,
                 ) {
                     Text(
                         text = if (quitArm.armed) "再点一次就退出 ${quitArm.countdown}s" else "退出登录",

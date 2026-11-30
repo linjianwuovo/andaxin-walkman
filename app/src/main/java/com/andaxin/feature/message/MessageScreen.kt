@@ -20,6 +20,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import com.andaxin.core.design.AppearanceContentRow
+import com.andaxin.core.design.LocalAppearanceStyle
+import com.andaxin.core.design.appearancePageBackground
+import com.andaxin.core.settings.AppearanceStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,7 +63,7 @@ fun MessageScreen(modifier: Modifier = Modifier) {
     var armedRead by remember { mutableStateOf<String?>(null) }
 
     // 下拉一次重拉这一屏：新消息不用杀进程重开才看得见
-    Refreshable({ model.refresh() }, modifier.fillMaxSize()) {
+    Refreshable({ model.refresh() }, modifier.fillMaxSize().appearancePageBackground()) {
         val scroll = rememberScrollState()
         // 把这一屏的滚动范围报给底栏，收起/展开才有判据（见 ShelfPageViewport.kt）。
         registerShelfNavigationViewport(scroll)
@@ -142,10 +146,12 @@ fun MessageScreen(modifier: Modifier = Modifier) {
 private fun MessageRow(item: MessageItem, armed: Boolean = false, onClick: () -> Unit) {
     val ink = LocalInk.current
     val fontScale = LocalDensity.current.fontScale
+    val glass = LocalAppearanceStyle.current == AppearanceStyle.Glass
+    AppearanceContentRow(onClick = onClick) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val stacked = fontScale > 1.3f || maxWidth < 280.dp
         Row(
-            Modifier.fillMaxWidth().pressClick(shrink = false, onClick = onClick)
+            Modifier.fillMaxWidth().then(if (glass) Modifier.pressClick(shrink = false, onClick = onClick) else Modifier)
                 .heightIn(min = 48.dp).padding(vertical = Rhythm.rowV),
         ) {
             if (item.unread) {
@@ -179,6 +185,7 @@ private fun MessageRow(item: MessageItem, armed: Boolean = false, onClick: () ->
                 }
             }
         }
+    }
     }
 }
 

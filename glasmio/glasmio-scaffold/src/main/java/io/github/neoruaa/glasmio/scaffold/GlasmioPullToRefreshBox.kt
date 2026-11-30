@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -39,6 +40,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -54,6 +56,11 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.exp
 import kotlin.math.sqrt
+
+/** Optional indicator paint; pull state, thresholds and callback ownership stay unchanged. */
+val LocalGlasmioRefreshIndicator = staticCompositionLocalOf<
+    (@Composable (Boolean, () -> Float, Modifier) -> Unit)?
+> { null }
 
 private val RefreshReveal = 56.dp
 private val RefreshRingSize = 26.dp
@@ -113,7 +120,19 @@ fun GlasmioPullToRefreshBox(
             content = content,
         )
         Box(Modifier.matchParentSize().padding(indicatorPadding).clipToBounds()) {
-            RefreshRing(state, isRefreshing, motion, Modifier.align(Alignment.TopCenter))
+            val indicator = LocalGlasmioRefreshIndicator.current
+            if (indicator == null) {
+                RefreshRing(state, isRefreshing, motion, Modifier.align(Alignment.TopCenter))
+            } else {
+                indicator(isRefreshing, { state.distanceFraction.coerceIn(0f, 1f) },
+                    Modifier.align(Alignment.TopCenter).size(RefreshRingSize).graphicsLayer {
+                        val reveal = state.distanceFraction.coerceAtLeast(0f) * RefreshReveal.roundToPx()
+                        translationY = (reveal - size.height) / 2f
+                        alpha = (reveal / size.height).coerceIn(0f, 1f)
+                    }.semantics {
+                        if (!isRefreshing && state.distanceFraction <= 0f) hideFromAccessibility()
+                    })
+            }
         }
     }
 }

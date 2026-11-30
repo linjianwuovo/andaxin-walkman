@@ -13,8 +13,8 @@ import com.ljyh.mei.ui.navigation.meiloxHeaderAction
 import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.glass.rememberGlasmioMenuAnchorState
 import io.github.neoruaa.glasmio.scaffold.GlasmioHeaderAction
-import io.github.neoruaa.glasmio.ui.GlasmioMenu
-import io.github.neoruaa.glasmio.ui.GlasmioMenuItem
+import com.ljyh.mei.ui.coui.CouiQueueMenu as GlasmioMenu
+import com.ljyh.mei.ui.coui.CouiQueueMenuItem as GlasmioMenuItem
 
 /** The page owns the popup while its button participates in the shared navigation bar. */
 @Composable

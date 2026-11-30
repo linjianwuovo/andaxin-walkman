@@ -137,6 +137,7 @@ private val Shapes = Shapes(
 fun AndaXinTheme(
     dayNight: DayNight = DayNight.System,
     accentHex: String = "",
+    style: com.andaxin.core.settings.AppearanceStyle = com.andaxin.core.settings.AppearanceStyle.Glass,
     content: @Composable () -> Unit,
 ) {
     val followSystem = isSystemInDarkTheme()
@@ -171,22 +172,17 @@ fun AndaXinTheme(
                 androidx.compose.runtime.CompositionLocalProvider(
                     androidx.compose.material3.LocalTextStyle provides base.copy(fontFamily = MiSans),
                 ) {
-                    // ios 分支：根上摘掉 MiuixTheme（旧栈清零,Miuix 零件全换完后的收尾）。
-                    // 主题吃 Glasmio 的 iOS 语义色板,色值仍来自装机验收过的 Palette；
-                    // 字号仍走 AdxTypography.withMiSans（glasmioTypography 假设 SF 字体,我们不带苹果字体）。
-                    // backdrop 目前是根上的 emptyBackdrop 兜底 —— 逐屏真采样在后续步骤。
-                    // 图标走 SF Symbols 字体（assets/glasmio_symbols.ttf，见 GlasmioSymbols.kt）。
-                    // 官方 demo 就是这么挂的（sample/MainActivity.kt:211-215 GlasmioIconProvider(symbolTypeface = ...)）：
-                    // 少了这层，SfIcon 全部退回 Material 矢量图标（SfSymbol.kt:129-134），底栏字形和 iOS 对不上。
-                    GlasmioIconProvider(symbolTypeface = rememberSfSymbolTypeface()) {
-                        GlasmioTheme(
-                            isDark = dark,
-                            colorScheme = scheme,
-                            typography = AdxTypography.withMiSans(),
-                            colors = adxGlassColors(dark, accent),
-                        ) {
-                            GlasmioBackdropProvider(backdrop = emptyBackdrop()) {
-                                content()
+                    SystemUiStyleTheme(style = style, dark = dark) {
+                        GlasmioIconProvider(symbolTypeface = rememberSfSymbolTypeface()) {
+                            GlasmioTheme(
+                                isDark = dark,
+                                colorScheme = scheme,
+                                typography = AdxTypography.withMiSans(),
+                                colors = adxGlassColors(dark, accent),
+                            ) {
+                                GlasmioBackdropProvider(backdrop = emptyBackdrop()) {
+                                    content()
+                                }
                             }
                         }
                     }

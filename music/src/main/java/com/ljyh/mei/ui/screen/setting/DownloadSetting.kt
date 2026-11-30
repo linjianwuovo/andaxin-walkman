@@ -1,5 +1,22 @@
 package com.ljyh.mei.ui.screen.setting
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.ljyh.mei.LocalMusicUiStyle
+import com.ljyh.mei.MusicUiStyle
+import com.ljyh.mei.ui.style.MusicNativeCard
+import com.ljyh.mei.ui.style.musicContentColor
+import com.ljyh.mei.ui.style.musicSeparatorColor
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -30,8 +47,8 @@ import io.github.neoruaa.glasmio.ui.GlasmioSegmentedControl
 import com.ljyh.mei.ui.component.MeiloXSwitch
 import com.ljyh.mei.ui.navigation.MeiloXPinnedListPage
 import io.github.neoruaa.glasmio.ui.GlasmioStepper
-import io.github.neoruaa.glasmio.ui.GlasmioListRow
-import io.github.neoruaa.glasmio.ui.GlasmioTextField
+import com.ljyh.mei.ui.coui.CouiListRow as GlasmioListRow
+import com.ljyh.mei.ui.coui.CouiTextField as GlasmioTextField
 import io.github.neoruaa.glasmio.icons.SfIcon
 import io.github.neoruaa.glasmio.icons.SfSymbol
 import com.ljyh.mei.ui.local.LocalNavController
@@ -106,7 +123,7 @@ fun DownloadSetting(
                     SettingsCard(Modifier.fillMaxWidth()) {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(stringResource(R.string.automatic_cache_count, threshold), modifier = Modifier.weight(1f))
-                            GlasmioStepper(value = threshold, onValueChange = onThresholdChange, range = 1..100)
+                            DownloadCacheStepper(value = threshold, onValueChange = onThresholdChange, range = 1..100)
                         }
                     }
                 }
@@ -144,6 +161,60 @@ private fun DownloadQualityCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DownloadCacheStepper(
+    value: Int,
+    onValueChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    range: IntRange = Int.MIN_VALUE..Int.MAX_VALUE,
+    enabled: Boolean = true,
+    decreaseContentDescription: String = "Decrease",
+    increaseContentDescription: String = "Increase",
+) {
+    if (LocalMusicUiStyle.current == MusicUiStyle.Glass) {
+        GlasmioStepper(value, onValueChange, modifier, range, enabled,
+            decreaseContentDescription, increaseContentDescription)
+        return
+    }
+    val separator = musicSeparatorColor
+    val tint = musicContentColor
+    MusicNativeCard(
+        modifier = modifier.graphicsLayer { alpha = if (enabled) 1f else 0.45f }.height(32.dp),
+        cornerRadius = 16.dp,
+    ) {
+        Row(
+            Modifier.drawWithContent {
+                drawContent()
+                val lineWidth = 1.dp.toPx()
+                drawRoundRect(
+                    separator,
+                    topLeft = Offset((size.width - lineWidth) / 2f, 4.dp.toPx()),
+                    size = Size(lineWidth, 24.dp.toPx()),
+                    cornerRadius = CornerRadius(lineWidth / 2f),
+                )
+            },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(width = 46.dp, height = 32.dp)
+                    .semantics { contentDescription = decreaseContentDescription }
+                    .clickable(enabled = enabled && value > range.first, role = Role.Button) { onValueChange(value - 1) },
+                contentAlignment = Alignment.Center,
+            ) {
+                SfIcon("minus", null, size = 17.dp, tint = tint)
+            }
+            Box(
+                Modifier.size(width = 46.dp, height = 32.dp)
+                    .semantics { contentDescription = increaseContentDescription }
+                    .clickable(enabled = enabled && value < range.last, role = Role.Button) { onValueChange(value + 1) },
+                contentAlignment = Alignment.Center,
+            ) {
+                SfIcon("plus", null, size = 17.dp, tint = tint)
             }
         }
     }
