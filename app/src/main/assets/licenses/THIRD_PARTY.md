@@ -520,10 +520,10 @@ Copyright 2026, compose-coui-ui contributors
 These exact headers occur in the adopted coui-ui module, including theme/DynamicColors.android.kt and basic/PickerPlatform.android.kt. The reviewed whole fixed COUI source archive has LICENSE and no NOTICE filenames; its LICENSE is normalized-equal to the already packaged original cached license.
 SoftGlass 0.1.4: the reviewed fixed source archive has its Apache LICENSE and no NOTICE filenames; no additional copyright holder/year is fabricated.
 
-Corresponding Source delivery for this private APK
+Corresponding Source delivery for Android 0.9.64
 -------------------------------------------------
-本版本的对应源码交付方式为：与 APK 一并私下提供同版本 ZIP 源码包。请从本 APK 的提供者或同一私下交付渠道取得。源码包须包含本版本全部修改、新增源码及必要构建脚本（包括上述 buildSrc 转换源码），并由实际交付清单核对与 APK 的版本、完整性及重建所需内容。此说明不表示源码包或 APK 已完成验收，也不宣称存在已公开发布的同名 git tag。个人凭证、账号数据、本地配置及缓存不属于交付内容。
-The matching Corresponding Source ZIP is to accompany the APK through the same private delivery channel. This statement neither asserts an existing public release/tag nor claims the ZIP/APK has already passed completeness, packaging or rebuild verification.
+本公开发行版的对应源码随 APK 在 linjianwuovo/andaxin-walkman 的 v0.9.64 GitHub Release 提供。请下载匹配的 Corresponding Source ZIP，并按 verification.json 核对实际源码提交与 APK、源码包的 SHA-256。源码包包含该提交的全部受版本控制文件及必要构建脚本（包括上述 buildSrc 转换源码）；构建步骤见 docs/BUILDING-ANDROID-0.9.64.md。个人凭证、签名密钥、账号数据、本地配置及缓存不属于交付内容。
+The matching Corresponding Source ZIP accompanies the APK in the v0.9.64 GitHub Release of linjianwuovo/andaxin-walkman. Use verification.json to check the source commit and SHA-256 values. Build instructions are in docs/BUILDING-ANDROID-0.9.64.md. Third-party materials retain their own notices and terms; this source-delivery statement does not grant additional rights to them.
 
 
 mcu6-MaterialKolor-MIT.txt — actual adopted MCU6 artifact original full text

@@ -134,10 +134,10 @@ fun LicenseScreen(onBack: () -> Unit) {
         Sheet {
             SectionHeading("第三方组件")
             Spacer(Modifier.height(Gap.xs))
-            Text("本版本的对应源码交付方式为：与 APK 一并私下提供同版本 ZIP 源码包。请从本 APK 的提供者或同一私下交付渠道取得；源码包与 APK 的版本、完整性和重建所需内容须在实际交付时核对。", fontSize = Type.micro, lineHeight = Type.microLine, color = ink.muted)
+            Text("本版本的对应源码随 APK 在 GitHub 的 linjianwuovo/andaxin-walkman → Releases → v0.9.64 提供。请下载同版本源码 ZIP，并按 verification.json 核对提交及 SHA-256；构建步骤见源码内的 docs/BUILDING-ANDROID-0.9.64.md。", fontSize = Type.micro, lineHeight = Type.microLine, color = ink.muted)
             Spacer(Modifier.height(Gap.xs))
             Text(
-                "以下清单已附固定组件来源、实际版权、许可全文及 MCU5/私有 MCU6 的隔离修改声明；5.0.1 与 6.0.0 的确切原文已分别保留；源码归档与发行验收仍须完成。" +
+                "以下清单已附固定组件来源、实际版权、许可全文及 MCU5/私有 MCU6 的隔离修改声明；5.0.1 与 6.0.0 的确切原文已分别保留；本次发行的源码及核验记录见同版本 Release 附件。" +
                     "仓里还有几样不是本项目的东西（网易云音乐的专有运行时、SF Pro 与 MiSans 字体、" +
                     "PV Tool 的模板），它们不在 GPLv3 的授权范围内，NOTICE 第七节列了清单。",
                 fontSize = Type.micro,
