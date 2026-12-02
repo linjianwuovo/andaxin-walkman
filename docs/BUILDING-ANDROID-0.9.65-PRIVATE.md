@@ -11,7 +11,7 @@
 ## Build
 
 Toolchain retained from the accepted host: Java25.0.3 JBR at D:/androidstudio/jbr; Gradle9.6.0; compileSdk37.2; build-tools36.0.0; NDK27.1.12297006; CMake3.22.1; minSdk33; targetSdk35; arm64-v8a.
-Use an ignored local.properties with a forward-slash sdk.dir. Use an ignored keystore.properties pointing to an external signing key; credentials and keys are not part of source delivery.
+Set ANDROID_HOME to the installed Android SDK for the build process; included Glasmio builds also require SDK discovery and do not inherit only the host root local.properties. ANDROID_SDK_ROOT may use the same path. Keep an ignored root local.properties with a forward-slash sdk.dir. Use an ignored keystore.properties pointing to an external signing key; credentials and keys are not part of source delivery.
 Invoke gradle/wrapper/gradle-wrapper.jar through org.gradle.wrapper.GradleWrapperMain with the actual JBR executable and -Dorg.gradle.java.home=D:/androidstudio/jbr; do not depend on a stale global Gradle Java setting.
 Requested tasks: :app:verifyMaterialColorIsolation :music:verifyMaterialColorIsolation :qzxy:verifyMaterialColorIsolation :app:testStableDebugUnitTest :qzxy:testDebugUnitTest :app:assembleStableRelease.
 Use --no-daemon --no-configuration-cache --max-workers=2 --console=plain, in-process Kotlin compilation and one unique build owner. Actual build/test outcomes belong in verification.json.
