@@ -1,4 +1,4 @@
-# Android0.9.65/204 — complete private campus integration
+# Android0.9.65/204 — complete public campus release
 
 ## Scope
 
@@ -6,7 +6,7 @@
 - Full qzxy module restored from the accepted0.9.63 private source ZIP, SHA25671a2824f2e0a7005ccb6b33c536ada841f62a568869f4d9a187798394429060c. All67 module files are copied unchanged; this is an in-process Android library, not an external app launcher or WebView substitute.
 - Entry:更多 → 校园生活 → 趣智校园. Included routes:login,campus,scan,bath,wallet,bill,mine; original session/network/storage/payment/diagnostic code retained.
 - Host supplies resolved Miuix/COUI/Glass style and separate System/Light/Dark mode. Back exits to AndaXin; inner navigation remains in the module.
-- No push remote exists in this private working copy. Do not upload the integrated source/APK or overwrite public v0.9.64.
+- This working copy is the reviewed pre-release checkout. The published release keeps GitHub v0.9.64 untouched and adds a separate v0.9.65 tag, commit and release.
 
 ## Build
 
@@ -16,7 +16,7 @@ Invoke gradle/wrapper/gradle-wrapper.jar through org.gradle.wrapper.GradleWrappe
 Requested tasks: :app:verifyMaterialColorIsolation :music:verifyMaterialColorIsolation :qzxy:verifyMaterialColorIsolation :app:testStableDebugUnitTest :qzxy:testDebugUnitTest :app:assembleStableRelease.
 Use --no-daemon --no-configuration-cache --max-workers=2 --console=plain, in-process Kotlin compilation and one unique build owner. Actual build/test outcomes belong in verification.json.
 
-## Local delivery
+## Public release delivery
 
 Deliver the signed APK, matching full source ZIP, SHA-256 and verification.json together. Include all tracked buildSrc transform/plugin sources, Gradle wrapper and included Glasmio build. Exclude credentials, signing material, local.properties, keystore.properties, accounts, caches and build outputs. Source is identified by the actual private commit and per-file verification.
 
