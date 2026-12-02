@@ -51,9 +51,9 @@ Apache-2.0、MIT、BSD、CC BY 4.0 都与 GPLv3 兼容，可以并入并按 GPLv
 
 四、对应源码（GPLv3 §6）
 ------------------------
-本版本的对应源码交付方式为：与同版本 APK 一并私下提供匹配的 Corresponding Source ZIP 源码包。
-请从 APK 的提供者或同一私下交付渠道取得该源码包；不以不存在或尚未公开的同名 git tag 代替。
-交付时须按清单核对源码包与 APK 的版本、完整性及重建所需内容；本说明不宣称 APK 或源码包已完成验收。
+本公开发行版的对应源码随同版本 APK 在 linjianwuovo/andaxin-walkman 的 GitHub Release 提供。
+请从对应版本的发行页面取得匹配的 Corresponding Source ZIP；发行标签 v0.9.64 指向该次构建使用的源码提交。
+发行附件 verification.json 记录实际提交及 APK、源码包的 SHA-256；请核对后使用。构建步骤见 docs/BUILDING-ANDROID-0.9.64.md。
 源码包须覆盖本版本全部修改、新增源码及必要构建脚本，包括 buildSrc 的 MaterialColorArtifactTransform.java
 和 MaterialColorAbiIsolationPlugin.java（即使被本地 ignore 规则忽略也须纳入）。构建说明与依赖版本须随源码交付。
 个人凭证、签名密钥、账号数据、本地配置和缓存不属于交付内容；排除这些私密文件不能遗漏重建所需源码或脚本。
