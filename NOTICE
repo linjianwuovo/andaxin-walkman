@@ -51,9 +51,9 @@ Apache-2.0、MIT、BSD、CC BY 4.0 都与 GPLv3 兼容，可以并入并按 GPLv
 
 四、对应源码（GPLv3 §6）
 ------------------------
-本公开发行版的对应源码随同版本 APK 在 linjianwuovo/andaxin-walkman 的 GitHub Release 提供。
-请从对应版本的发行页面取得匹配的 Corresponding Source ZIP；发行标签 v0.9.64 指向该次构建使用的源码提交。
-发行附件 verification.json 记录实际提交及 APK、源码包的 SHA-256；请核对后使用。构建步骤见 docs/BUILDING-ANDROID-0.9.64.md。
+本地完整集成版0.9.65的对应源码与 APK 一并通过同一本地交付目录提供。
+请核对本地匹配的 Corresponding Source ZIP 与 verification.json；公开 v0.9.64 仅为宿主基线，不是本集成版的对应源码。
+本地附件 verification.json 记录实际修订及 APK、源码包的 SHA-256；请核对后使用。构建步骤见 docs/BUILDING-ANDROID-0.9.65-PRIVATE.md。趣智校园模块保留原作者与使用限制，仅作本地私有集成。
 源码包须覆盖本版本全部修改、新增源码及必要构建脚本，包括 buildSrc 的 MaterialColorArtifactTransform.java
 和 MaterialColorAbiIsolationPlugin.java（即使被本地 ignore 规则忽略也须纳入）。构建说明与依赖版本须随源码交付。
 个人凭证、签名密钥、账号数据、本地配置和缓存不属于交付内容；排除这些私密文件不能遗漏重建所需源码或脚本。

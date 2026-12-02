@@ -29,8 +29,8 @@ android {
         // ios 分支外观底座=Glasmio：其 AAR 声明 minSdk 33，manifest 合并实测顶死 26
         minSdk = 33
         targetSdk = 35
-        versionCode = 203
-        versionName = "0.9.64"
+        versionCode = 204
+        versionName = "0.9.65"
 
         // 只出 arm64：装机就是米11 和那台 OPPO，多一套 abi 只是让包胖 30%
         ndk { abiFilters += "arm64-v8a" }
@@ -135,6 +135,7 @@ dependencies {
 
     // 音乐：MeiloX 1.55.1 的源码整个并进来（库模块），不是另装一个 App
     implementation(project(":music"))
+    implementation(project(":qzxy"))
     // 首页那条播放条要直接读 MusicService 的 Player，所以要 media3 的类型在编译期可见
     // （库模块的 implementation 不会传给上层）。session 这条不能省：MusicService 的父类
     // MediaLibraryService 在 media3-session 里，只引 exoplayer 会报 supertype 不可访问。

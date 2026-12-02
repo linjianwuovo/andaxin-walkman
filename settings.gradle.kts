@@ -30,6 +30,7 @@ dependencyResolutionManagement {
 rootProject.name = "AndaXin"
 include(":app")
 include(":music")
+include(":qzxy")
 
 // iOS 壳。只出 framework，不挂 android 目标 —— 见 shared/build.gradle.kts 顶上那段。
 include(":shared")
