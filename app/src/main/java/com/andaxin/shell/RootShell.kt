@@ -213,6 +213,7 @@ object Route {
     const val MORE = "more"
     /** 音乐：MeiloX 源码并在这个 APK 里，「我的」那一格点它就把那屏拉起来。 */
     const val MUSIC = "music"
+    const val QZXY = "qzxy"
     /** 带上这个参数（任意非空值）= 从首页胶囊进来，直接展开播放器封面页。 */
     const val MUSIC_PLAYER_ARG = "openPlayer"
     const val NOTIFY = "notify"
@@ -585,6 +586,24 @@ fun RootShell() {
                         openInPlayer = entry.arguments?.getString(Route.MUSIC_PLAYER_ARG) == "1",
                     )
                 }
+            }
+            page(Route.QZXY) {
+                val darkTheme = when (appearance.dayNight) {
+                    DayNight.System -> isSystemInDarkTheme()
+                    DayNight.Light -> false
+                    DayNight.Dark -> true
+                }
+                com.qzxy.lite.QzxyFeature(
+                    onExit = { nav.popBackStack() },
+                    darkTheme = darkTheme,
+                    uiStyle = when (LocalAppearanceStyle.current) {
+                        AppearanceStyle.Xiaomi -> com.qzxy.lite.ui.style.QzxyUiStyle.Miuix
+                        AppearanceStyle.COUI -> com.qzxy.lite.ui.style.QzxyUiStyle.COUI
+                        AppearanceStyle.Glass -> com.qzxy.lite.ui.style.QzxyUiStyle.Glass
+                        AppearanceStyle.Auto -> error("Appearance style must be resolved at the app boundary")
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
             page(Route.THEME) { ThemeScreen(onBack = { nav.popBackStack() }) }
             page(Route.ABOUT) {
