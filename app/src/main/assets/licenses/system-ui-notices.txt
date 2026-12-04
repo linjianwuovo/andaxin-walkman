@@ -53,7 +53,7 @@ Copyright 2026, compose-coui-ui contributors
 These exact headers occur in the adopted coui-ui module, including theme/DynamicColors.android.kt and basic/PickerPlatform.android.kt. The reviewed whole fixed COUI source archive has LICENSE and no NOTICE filenames; its LICENSE is normalized-equal to the already packaged original cached license.
 SoftGlass 0.1.4: the reviewed fixed source archive has its Apache LICENSE and no NOTICE filenames; no additional copyright holder/year is fabricated.
 
-Corresponding Source delivery for this private APK
+Corresponding Source delivery for Android 0.9.66 public release
 -------------------------------------------------
-本版本的对应源码交付方式为：与 APK 一并私下提供同版本 ZIP 源码包。请从本 APK 的提供者或同一私下交付渠道取得。源码包须包含本版本全部修改、新增源码及必要构建脚本（包括上述 buildSrc 转换源码），并由实际交付清单核对与 APK 的版本、完整性及重建所需内容。此说明不表示源码包或 APK 已完成验收，也不宣称存在已公开发布的同名 git tag。个人凭证、账号数据、本地配置及缓存不属于交付内容。
-The matching Corresponding Source ZIP is to accompany the APK through the same private delivery channel. This statement neither asserts an existing public release/tag nor claims the ZIP/APK has already passed completeness, packaging or rebuild verification.
+本版本的对应源码交付方式为：随 APK 一并在 GitHub Release（linjianwuovo/andaxin-walkman，tag v0.9.66）提供同版本 ZIP 源码包。请核对匹配的 verification.json 与 SHA-256。源码包包含本版本全部修改、新增源码及必要构建脚本（包括上述 buildSrc 转换源码），并由实际交付清单核对与 APK 的版本、完整性及重建所需内容。个人凭证、签名密钥、账号数据、本地配置及缓存不属于交付内容。
+The matching Corresponding Source ZIP accompanies this public APK in the GitHub Release. Check verification.json for the exact source revision and hashes.

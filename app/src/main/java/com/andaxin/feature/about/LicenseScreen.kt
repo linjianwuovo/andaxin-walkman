@@ -134,7 +134,7 @@ fun LicenseScreen(onBack: () -> Unit) {
         Sheet {
             SectionHeading("第三方组件")
             Spacer(Modifier.height(Gap.xs))
-            Text("0.9.65 的对应源码 ZIP、APK、verification.json 与 SHA-256随本次发布一并交付。请按 verification.json 核对修订及 SHA-256；构建步骤见 docs/BUILDING-ANDROID-0.9.65.md。公开 v0.9.64 不是本集成版的对应源码。", fontSize = Type.micro, lineHeight = Type.microLine, color = ink.muted)
+            Text("0.9.66 的对应源码 ZIP、APK、verification.json 与 SHA-256随本次 GitHub Release 一并发布。请按 verification.json 核对修订及 SHA-256；构建步骤见 docs/BUILDING-ANDROID-0.9.66.md。公开 v0.9.64 不是本集成版的对应源码。", fontSize = Type.micro, lineHeight = Type.microLine, color = ink.muted)
             Spacer(Modifier.height(Gap.xs))
             Text(
                 "以下清单已附固定组件来源、实际版权、许可全文及 MCU5/私有 MCU6 的隔离修改声明；5.0.1 与 6.0.0 的确切原文已分别保留；对应源码及核验记录随本次发布一并交付。趣智校园保留原作者与使用限制，侵权通知可按平台流程下架。" +
