@@ -12,16 +12,32 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.neoruaa.glasmio.scaffold.GlasmioPullToRefreshBox
 import io.github.neoruaa.glasmio.scaffold.LocalGlasmioRefreshIndicator
+import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonLayout
+import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonRole
+import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonSpec
 import io.github.neoruaa.glasmio.ui.GlasmioAlertDialog
 import io.github.neoruaa.glasmio.ui.GlasmioMenu
 import io.github.neoruaa.glasmio.ui.GlasmioMenuItem
 
+/** Dialog action handed to component libraries that own the button row. */
+internal data class QzDialogAction(
+    val label: String,
+    val onClick: () -> Unit,
+    val dismissive: Boolean = false,
+    val enabled: Boolean = true,
+)
+
+/**
+ * [actions] feeds the native action slot; [confirmButton]/[dismissButton] stay the fallback for
+ * libraries whose dialog has no button slot. The dialog closes only through the owner's callback.
+ */
 @Composable
 internal fun QzAlertDialog(
     visible: Boolean = true,
     onDismissRequest: () -> Unit,
     title: @Composable () -> Unit,
     text: @Composable () -> Unit,
+    actions: List<QzDialogAction>,
     confirmButton: @Composable () -> Unit,
     dismissButton: (@Composable () -> Unit)? = null,
 ) {
@@ -41,14 +57,16 @@ internal fun QzAlertDialog(
         QzxyUiStyle.COUI -> io.github.suqi8.coui.kmp.window.WindowDialog(
             show = visible, onDismissRequest = onDismissRequest, materialStroke = false, content = body)
         QzxyUiStyle.Glass -> GlasmioAlertDialog(
-            onDismissRequest = onDismissRequest, title = "", titleContent = title, visible = visible) {
-            QzContentColor {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.weight(1f, fill = false)) { text() }
-                    confirmButton()
-                    dismissButton?.invoke()
-                }
-            }
+            onDismissRequest = onDismissRequest, title = "", titleContent = title, visible = visible,
+            buttonLayout = GlasmioAlertButtonLayout.Stacked,
+            buttons = actions.map { action ->
+                GlasmioAlertButtonSpec(
+                    label = action.label, onClick = action.onClick, enabled = action.enabled,
+                    role = if (action.dismissive) GlasmioAlertButtonRole.Cancel
+                    else GlasmioAlertButtonRole.Default)
+            },
+        ) {
+            QzContentColor { Box(Modifier.weight(1f, fill = false)) { text() } }
         }
     }
 }

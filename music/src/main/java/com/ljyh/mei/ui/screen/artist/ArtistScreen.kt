@@ -1,5 +1,6 @@
 package com.ljyh.mei.ui.screen.artist
 
+import com.ljyh.mei.LocalMusicHostDark
 import com.ljyh.mei.ui.component.item.trackPressViewport
 import com.ljyh.mei.ui.component.home.homeArtworkBorder
 import com.ljyh.mei.ui.component.item.FixedCardCaption
@@ -299,7 +300,9 @@ internal fun ArtistDetailTheme(
         }
     }
 
-    val isDark = (if (colorfulBackgrounds) coverIsDark else null) ?: LocalGlassColors.current.isDark
+    // The host owns light/dark; a cover may only tint the glass presentation, never the native chrome.
+    val hostDark = LocalMusicHostDark.current
+    val isDark = hostDark ?: (if (colorfulBackgrounds) coverIsDark else null) ?: LocalGlassColors.current.isDark
     val setPageAppearance = LocalPageAppearance.current
     val appearanceOwner = remember(artwork, route) { Any() }
     DisposableEffect(route, appearanceOwner, isDark, setPageAppearance) {

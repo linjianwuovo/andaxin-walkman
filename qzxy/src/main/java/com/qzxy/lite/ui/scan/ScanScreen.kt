@@ -297,8 +297,10 @@ private fun SignalBars(rssi: Int) {
                     .height((4 + i * 4).dp)
                     .clip(RoundedCornerShape(2.dp))
                     .background(
+                        // The card already paints surfaceVariant; an inactive bar needs a
+                        // contrasting track instead of the card's own fill.
                         if (i <= count) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.surfaceVariant,
+                        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
                     ),
             )
         }

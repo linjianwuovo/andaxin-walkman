@@ -51,7 +51,19 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Circle
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import io.github.suqi8.coui.kmp.basic.NavigationBarItem as CouiNavigationBarItem
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBars
@@ -590,10 +602,14 @@ fun MusicScreen(
         isDark = effectiveDark,
         dynamicAccent = dynamicTheme && targetThemeColor != null,
     ) {
+        // Glass owns the palette; native styles only inherit the host accent so the shared glass
+        // locals never keep a stale light/dark decision from a sibling page.
+        val hostGlassColors = LocalGlassColors.current
         val glassColors = if (LocalMusicUiStyle.current == MusicUiStyle.Glass) defaultGlassColors(
             isDark = effectiveDark,
             accent = MaterialTheme.colorScheme.primary,
-        ) else LocalGlassColors.current
+        ) else if (hostGlassColors.isDark == effectiveDark) hostGlassColors
+        else defaultGlassColors(isDark = effectiveDark, accent = MaterialTheme.colorScheme.primary)
         // The regular page backdrop is a static color, so avoid recording a full-screen
         // layer just to replay the same pixels for every glass consumer.
         val staticGlassBackdrop = rememberCanvasBackdrop {
@@ -1501,7 +1517,7 @@ fun MusicScreen(
                                         CompositionLocalProvider(
                                             LocalGlassColors provides (header?.colors ?: glassColors),
                                         ) {
-                                            GlasmioTabBar(
+                                            com.ljyh.mei.ui.miuix.MiuixTabBar(
                                                 items = navigationTabs,
                                                 selectedKey = if (active) Index.Search else selectedIndex,
                                                 searchKey = Index.Search,
@@ -1902,6 +1918,35 @@ private fun AnimatedBottomNavigationRow(
                     modifier = Modifier.weight(1f).onGloballyPositioned {
                         if (item.key == Index.Search) onSearchBoundsChanged(it.boundsInWindow())
                     })
+            }
+        }
+        return
+    }
+    if (com.ljyh.mei.ui.coui.isCoui) {
+        // Use COUI's native navigation items so selection feedback, sizing, and accessibility
+        // semantics follow the same component contract as the host's other native tabs.
+        val allItems = items + GlasmioTabItem(Index.Search, stringResource(R.string.app_tab_search), SfSymbol.Search)
+        val iconResolver = io.github.neoruaa.glasmio.icons.LocalGlasmioIconResolver.current
+        val icons = allItems.map { iconResolver.resolve(it.symbol.systemName) ?: Icons.Filled.Circle }
+        io.github.suqi8.coui.kmp.basic.NavigationBar(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = bottomMargin)
+                .offset {
+                    IntOffset(0, ((bottomMargin + NavigationBarHeight) * playerBottomSheetState.progress.coerceIn(0f, 1f)).roundToPx())
+                }
+                .height(NavigationBarHeight),
+            defaultWindowInsetsPadding = false,
+        ) {
+            allItems.forEachIndexed { index, item ->
+                val selected = item.key == selectedKey
+                val onClick = { if (item.key == Index.Search) onSearchClick() else onSelected(item.key) }
+                CouiNavigationBarItem(
+                    selected = selected, onClick = onClick, icon = icons[index], label = item.label,
+                    modifier = Modifier.onGloballyPositioned {
+                        if (item.key == Index.Search) onSearchBoundsChanged(it.boundsInWindow())
+                    },
+                )
             }
         }
         return

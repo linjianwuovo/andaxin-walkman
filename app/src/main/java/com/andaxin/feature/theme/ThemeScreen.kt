@@ -3,6 +3,8 @@ package com.andaxin.feature.theme
 import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.glass.GlasmioBackdropHost
 import com.andaxin.core.design.AppearanceButton
+import com.andaxin.core.design.appearancePageColor
+import com.andaxin.core.design.appearancePrimary
 import com.andaxin.core.design.SecondarySwitch
 import com.andaxin.core.design.SecondarySelectionSurface
 import androidx.compose.foundation.Canvas
@@ -28,7 +30,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -97,7 +98,7 @@ fun ThemeScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     GlasmioBackdropHost(
         modifier = modifier.fillMaxSize(),
         sampledContent = {
-            androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(LocalGlassColors.current.groupedBackground))
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(appearancePageColor()))
         },
         overlayContent = {
     Box(Modifier.fillMaxSize()) {
@@ -121,7 +122,6 @@ fun ThemeScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             )
             ChoiceRow(
                 options = listOf(
-                    "跟随系统" to com.andaxin.core.settings.AppearanceStyle.Auto,
                     "小米 Miuix" to com.andaxin.core.settings.AppearanceStyle.Xiaomi,
                     "ColorOS / realme" to com.andaxin.core.settings.AppearanceStyle.COUI,
                     "液态玻璃" to com.andaxin.core.settings.AppearanceStyle.Glass,
@@ -176,7 +176,7 @@ fun ThemeScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                                         .aspectRatio(1.8f)
                                         .clip(Radius.field)
                                         .then(
-                                            if (on) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, Radius.field)
+                                            if (on) Modifier.border(2.dp, appearancePrimary(), Radius.field)
                                             else Modifier,
                                         ),
                                 ) {
@@ -403,7 +403,7 @@ private fun IconPreview(ic: LauncherIcon, on: Boolean) {
     AppIconTile(
         ic,
         size = 58.dp,
-        ring = if (on) MaterialTheme.colorScheme.primary else null,
+        ring = if (on) appearancePrimary() else null,
     )
 }
 
@@ -447,7 +447,7 @@ private fun <T : Any> ChoiceRow(options: List<Pair<String, T>>, picked: T, onPic
                     text = label,
                     fontSize = Type.body,
                     fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
-                    color = if (on) MaterialTheme.colorScheme.primary else ink.muted,
+                    color = if (on) appearancePrimary() else ink.muted,
                     modifier = Modifier
                         .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                         .clip(Radius.pill)
@@ -461,7 +461,7 @@ private fun <T : Any> ChoiceRow(options: List<Pair<String, T>>, picked: T, onPic
                         text = label,
                         fontSize = Type.body,
                         fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
-                        color = if (on) MaterialTheme.colorScheme.primary else ink.muted,
+                        color = if (on) appearancePrimary() else ink.muted,
                     )
                 }
             }

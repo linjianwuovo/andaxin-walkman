@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.core.LocalGlassContentColor
+import io.github.neoruaa.glasmio.glass.GlassEmphasis
 import io.github.neoruaa.glasmio.ui.GlasmioButton
 import io.github.neoruaa.glasmio.ui.GlasmioCard
 import io.github.neoruaa.glasmio.ui.GlasmioIconButton
@@ -78,9 +79,13 @@ internal fun QzButton(
             }
         }
         QzxyUiStyle.Glass -> GlasmioButton(onClick = onClick, modifier = target,
-            enabled = enabled, navigationSurfaceColor = when {
+            enabled = enabled,
+            // The library has no selected state: emphasis is its native prominent channel, the
+            // surface color carries an explicit caller tint.
+            emphasis = if (selected == true) GlassEmphasis.Prominent else GlassEmphasis.Regular,
+            navigationSurfaceColor = when {
                 containerColor != Color.Unspecified -> containerColor
-                selected == true -> MaterialTheme.colorScheme.primaryContainer
+                selected == true -> MaterialTheme.colorScheme.primary
                 else -> null
             }) { QzContentColor { content() } }
     }

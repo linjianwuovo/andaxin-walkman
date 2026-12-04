@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.text.KeyboardOptions
@@ -104,7 +103,7 @@ internal fun SecondaryActionButton(
             modifier = modifier.heightIn(min = 48.dp),
             enabled = enabled,
             colors = when {
-                destructive -> MiuixButtonDefaults.buttonColors(color = MaterialTheme.colorScheme.errorContainer)
+                destructive -> MiuixButtonDefaults.buttonColors(color = appearanceErrorContainer())
                 navigationSurfaceColor != null -> MiuixButtonDefaults.buttonColors(color = navigationSurfaceColor)
                 else -> MiuixButtonDefaults.buttonColors()
             },
@@ -116,7 +115,7 @@ internal fun SecondaryActionButton(
             enabled = enabled,
             materialBackdrop = false,
             colors = when {
-                destructive -> CouiButtonDefaults.buttonColors(color = MaterialTheme.colorScheme.errorContainer)
+                destructive -> CouiButtonDefaults.buttonColors(color = appearanceErrorContainer())
                 navigationSurfaceColor != null -> CouiButtonDefaults.buttonColors(color = navigationSurfaceColor)
                 else -> CouiButtonDefaults.buttonColors()
             },

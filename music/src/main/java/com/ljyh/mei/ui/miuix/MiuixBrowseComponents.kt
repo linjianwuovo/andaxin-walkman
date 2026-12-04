@@ -84,9 +84,9 @@ fun MiuixPinnedPage(
                 }
             })
         actionSearch?.let { search ->
-            androidx.compose.material3.OutlinedTextField(search.query, search::updateQuery,
+            com.ljyh.mei.ui.coui.CouiTextField(search.query, search::updateQuery,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                placeholder = { Text(stringResource(R.string.search_bar_search)) }, singleLine = true)
+                placeholder = stringResource(R.string.search_bar_search))
         }
         Box(Modifier.weight(1f)) {
             content(PaddingValues(start = 16.dp, end = 16.dp, bottom = bottomPadding + 16.dp))

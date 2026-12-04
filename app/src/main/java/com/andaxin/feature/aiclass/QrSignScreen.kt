@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -19,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.andaxin.app.LocalAppGraph
 import com.andaxin.core.design.Gap
+import com.andaxin.core.design.appearancePrimary
 import com.andaxin.core.design.LocalInk
 import com.andaxin.core.design.Palette
 import com.andaxin.core.design.Type
@@ -124,7 +124,7 @@ fun QrSignScreen(url: String, onBack: () -> Unit) {
                     fontSize = Type.title,
                     fontWeight = FontWeight.Medium,
                     // 次要动作照 iOS 那档：玻璃胶囊 + 系统蓝字（tinted glass）
-                    color = MaterialTheme.colorScheme.primary,
+                    color = appearancePrimary(),
                 )
             }
         }

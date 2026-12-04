@@ -51,7 +51,9 @@ data class Appearance(
  */
 class AppearanceStore(private val store: Store) {
 
-    val state: Flow<Appearance> = store.raw.map { p ->
+    val state: Flow<Appearance> = store.raw.map(::fromPreferences)
+
+    fun fromPreferences(p: androidx.datastore.preferences.core.Preferences): Appearance =
         Appearance(
             dayNight = parseDayNight(store.peekString(p, KEY_DAY_NIGHT)),
             material = parseMaterial(store.peekString(p, KEY_MATERIAL)),
@@ -64,7 +66,6 @@ class AppearanceStore(private val store: Store) {
             hdr = store.peekString(p, KEY_HDR)?.toBooleanStrictOrNull() ?: false,
             style = AppearanceStyle.parse(store.peekString(p, KEY_STYLE)),
         )
-    }
 
     /** 一次写一整份：拖滑杆时每帧 edit 一次会把磁盘打满。 */
     suspend fun save(a: Appearance) {

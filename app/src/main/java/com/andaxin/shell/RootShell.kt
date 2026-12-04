@@ -69,6 +69,8 @@ import androidx.navigation.compose.rememberNavController
 import com.andaxin.R
 import com.andaxin.app.LocalAppGraph
 import com.andaxin.core.design.AppearanceIconButton
+import com.andaxin.core.design.appearancePageColor
+import com.andaxin.core.design.appearancePrimary
 import com.andaxin.core.design.LocalAppearanceStyle
 import com.andaxin.core.design.toMusicUiStyle
 import com.andaxin.core.design.LocalShelfPageActive
@@ -318,7 +320,7 @@ private fun NavGraphBuilder.page(
         popExitTransition = { slideOutHorizontally(tween(Motion.pageExit, easing = Motion.EaseInOut)) { it } },
         content = { entry ->
             val scope = this
-            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            Box(Modifier.fillMaxSize().background(appearancePageColor())) {
                 // 横屏侧栏展开时整页往右让出那一列（库按展开进度发窗口 inset，被 windowInsetsPadding
                 // 吃掉之后里层不会再加一次）。背景仍铺满整窗，让位的只有内容。
                 Box(Modifier.fillMaxSize().glasmioAdaptiveContent()) {
@@ -380,7 +382,7 @@ private class ShelfSelection {
 private val SidebarWidth = 240.dp
 
 @Composable
-fun RootShell() {
+fun RootShell(initialSession: com.andaxin.core.store.Session = com.andaxin.core.store.Session()) {
     val graph = LocalAppGraph.current
     val appearance by graph.appearance.state
         .collectAsStateWithLifecycle(initialValue = Appearance())
@@ -431,7 +433,7 @@ fun RootShell() {
      * 音乐屏自带一套侧栏（music/src/main/java/com/ljyh/mei/MusicScreen.kt:1068），这一层让开，
      * 不然进去会并排两层。
      */
-    val session by graph.session.state.collectAsStateWithLifecycle(com.andaxin.core.store.Session())
+    val session by graph.session.state.collectAsStateWithLifecycle(initialSession)
     val backEntry by nav.currentBackStackEntryAsState()
     val route = backEntry?.destination?.route
     val sidebarEnabled = wideLayout &&
@@ -560,10 +562,11 @@ fun RootShell() {
             startDestination = Route.SHELF,
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background),
+                .background(appearancePageColor()),
         ) {
             page(Route.SHELF) {
                 Gate(
+                    initialSession = initialSession,
                     appearance = appearance,
                     open = openPage,
                     wideLayout = wideLayout,
@@ -780,6 +783,7 @@ private fun DetailSidebarFrame(
  */
 @Composable
 private fun Gate(
+    initialSession: com.andaxin.core.store.Session,
     appearance: Appearance,
     open: (String) -> Unit,
     wideLayout: Boolean,
@@ -788,7 +792,7 @@ private fun Gate(
     shelfTabs: List<GlasmioTabItem<Any>>,
 ) {
     val graph = LocalAppGraph.current
-    val session by graph.session.state.collectAsStateWithLifecycle(com.andaxin.core.store.Session())
+    val session by graph.session.state.collectAsStateWithLifecycle(initialSession)
     val scope = rememberCoroutineScope()
 
     // 光看 loggedIn 触发不了"进程一直活着、token 半路过期"那一种，所以每次回到前台再查一次。
@@ -930,7 +934,8 @@ private fun ShelfHost(
     //    加了顶上必出一条彩带、图标/文字后面几块纯白、栏体压暗（现在录制层由 scaffold 内部开，
     //    它用的是 layerBackdrop(reuseContent = true)，我们不再自己往上面加 modifier）。
     val pageBackdrop = rememberLayerBackdrop()
-    val pageTint = MaterialTheme.colorScheme.background
+    // 页面底色跟外观走：Xiaomi/COUI 用各自的色板，玻璃那档才是 Material3 的白/黑。
+    val pageTint = appearancePageColor()
     // 播放条（MusicBar/MiniPlayerBar）用的也是 glasmio 那套玻璃，故与底栏共用同一条
     // shopBackdrop —— 早先它自己走 Kyant0 门面才需要再录一条，门面删掉后不必了。
 
@@ -940,7 +945,7 @@ private fun ShelfHost(
     // 两个库的 Backdrop 类型不通用（喂错编译就过不去）。
     val glassColors = glasmioDefaultGlassColors(
         isDark = dark,
-        accent = MaterialTheme.colorScheme.primary,
+        accent = appearancePrimary(),
     )
     val shelfBase = rememberCanvasBackdrop { drawRect(glassColors.groupedBackground) }
     val shelfSource = rememberLayerBackdrop()

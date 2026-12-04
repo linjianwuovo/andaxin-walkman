@@ -1,6 +1,5 @@
 package com.andaxin.feature.modules
 
-import io.github.neoruaa.glasmio.core.LocalGlassColors
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -27,7 +26,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -64,6 +62,9 @@ import com.andaxin.shell.LoadWhy
 import com.andaxin.shell.pressClick
 import com.andaxin.app.LocalAppGraph
 import com.andaxin.core.design.Gap
+import com.andaxin.core.design.appearanceError
+import com.andaxin.core.design.appearanceOnPrimary
+import com.andaxin.core.design.appearancePrimary
 import com.andaxin.core.design.AppearanceButton
 import com.andaxin.core.design.SecondaryActionButton
 import com.andaxin.core.design.SecondarySwitch
@@ -136,6 +137,7 @@ fun MoreScreen(open: (String) -> Unit, onBack: () -> Unit) {
 
 @Composable
 private fun MoreCompactGrid(entries: List<MoreEntry>, open: (String) -> Unit) {
+    val ink = LocalInk.current
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
         val gap = 8.dp
@@ -159,13 +161,13 @@ private fun MoreCompactGrid(entries: List<MoreEntry>, open: (String) -> Unit) {
                                     Image(
                                         painter = painterResource(entry.icon),
                                         contentDescription = null,
-                                        colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurface),
+                                        colorFilter = ColorFilter.tint(ink.strong),
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                     Image(
                                         painter = painterResource(entry.accentIcon),
                                         contentDescription = null,
-                                        colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.primary),
+                                        colorFilter = ColorFilter.tint(appearancePrimary()),
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                 }
@@ -174,7 +176,7 @@ private fun MoreCompactGrid(entries: List<MoreEntry>, open: (String) -> Unit) {
                                     fontSize = 14.sp,
                                     lineHeight = 18.sp,
                                     fontWeight = FontWeight.Medium,
-                                    color = LocalGlassColors.current.content,
+                                    color = ink.strong,
                                     textAlign = TextAlign.Center,
                                 )
                             }
@@ -334,7 +336,7 @@ fun CardFlowsScreen(onBack: () -> Unit) {
             Text(
                 text = why ?: "正在取…",
                 fontSize = Type.body,
-                color = if (why == null) ink.faint else MaterialTheme.colorScheme.error,
+                color = if (why == null) ink.faint else appearanceError(),
             )
         }
         card?.flows?.forEach { f ->
@@ -371,6 +373,12 @@ fun LoginScreen(onDone: () -> Unit, onBack: () -> Unit) {
     val graph = LocalAppGraph.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val ink = LocalInk.current
+    var firstFrameTraced by remember { mutableStateOf(false) }
+    androidx.compose.runtime.SideEffect {
+        if (!firstFrameTraced) {
+            firstFrameTraced = true
+        }
+    }
     var account by remember { mutableStateOf("") }
     var secret by remember { mutableStateOf("") }
     // 默认勾上：这台机器上"每次到期都要手打口令"才是问题，不记是例外
@@ -518,18 +526,18 @@ fun LoginScreen(onDone: () -> Unit, onBack: () -> Unit) {
                 }
             },
             enabled = canLogin,
-            navigationSurfaceColor = MaterialTheme.colorScheme.primary,
+            navigationSurfaceColor = appearancePrimary(),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
                 text = if (busy) "正在登录…" else "登录",
-                color = if (canLogin) MaterialTheme.colorScheme.onPrimary else LocalGlassColors.current.content,
+                color = if (canLogin) appearanceOnPrimary() else ink.muted,
                 fontSize = Type.title, fontWeight = FontWeight.Medium,
             )
         }
         note?.let {
             Spacer(Modifier.height(Gap.md))
-            Text(it, fontSize = Type.body, color = MaterialTheme.colorScheme.error, lineHeight = Type.bodyLine)
+            Text(it, fontSize = Type.body, color = appearanceError(), lineHeight = Type.bodyLine)
         }
         Spacer(Modifier.height(Gap.lg))
         Spacer(Modifier.height(Gap.xl))
@@ -578,9 +586,9 @@ fun OnboardingScreen(onAgree: () -> Unit) {
         SecondaryActionButton(
             onClick = onAgree,
             modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
-            navigationSurfaceColor = MaterialTheme.colorScheme.primary,
+            navigationSurfaceColor = appearancePrimary(),
         ) {
-            Text("知道了", fontSize = Type.title, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onPrimary)
+            Text("知道了", fontSize = Type.title, fontWeight = FontWeight.Medium, color = appearanceOnPrimary())
         }
     }
 }

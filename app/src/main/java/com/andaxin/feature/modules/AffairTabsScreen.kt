@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,6 +23,8 @@ import androidx.compose.ui.text.font.FontWeight
 import com.andaxin.shell.pressClick
 import com.andaxin.app.LocalAppGraph
 import com.andaxin.core.design.Gap
+import com.andaxin.core.design.appearanceError
+import com.andaxin.core.design.appearancePrimary
 import com.andaxin.core.design.LocalInk
 import com.andaxin.core.design.Palette
 import com.andaxin.core.design.Radius
@@ -93,7 +94,7 @@ fun AffairTabsScreen(
 
         if (tab == 0) {
             Sheet(modifier = Modifier.pressClick { open("affair/form") }) {
-                Text("＋ 发起请假", fontSize = Type.body, color = MaterialTheme.colorScheme.primary)
+                Text("＋ 发起请假", fontSize = Type.body, color = appearancePrimary())
             }
             Spacer(Modifier.height(Gap.sm))
         }
@@ -126,8 +127,8 @@ fun AffairTabsScreen(
                         else -> bulk
                     },
                     fontSize = Type.body,
-                    color = if (armedBulk || bulkBusy) MaterialTheme.colorScheme.error
-                    else MaterialTheme.colorScheme.primary,
+                    color = if (armedBulk || bulkBusy) appearanceError()
+                    else appearancePrimary(),
                 )
             }
             Spacer(Modifier.height(Gap.sm))
@@ -167,7 +168,7 @@ fun AffairTabsScreen(
         why?.let {
             if (rows.isNotEmpty()) {
                 Spacer(Modifier.height(Gap.md))
-                Text(it, fontSize = Type.meta, color = MaterialTheme.colorScheme.error)
+                Text(it, fontSize = Type.meta, color = appearanceError())
             }
         }
         bulkWhy?.let {

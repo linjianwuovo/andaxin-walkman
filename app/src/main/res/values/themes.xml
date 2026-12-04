@@ -1,10 +1,50 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 不用 AppCompat：整屏都是 Compose，原生主题只负责状态栏和窗口底色 -->
-    <style name="Theme.AndaXin" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@android:color/white</item>
+    <!-- Match the system launch screen to the selected launcher shortcut. -->
+    <style name="Theme.AndaXin.Splash.Blue" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowSplashScreenBackground">#FF2563EB</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_blue</item>
+        <item name="android:windowBackground">#FF2563EB</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+    <style name="Theme.AndaXin.Splash.Paper" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowSplashScreenBackground">#FFF4F6F9</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_paper</item>
+        <item name="android:windowBackground">#FFF4F6F9</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+    <style name="Theme.AndaXin.Splash.Ink" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowSplashScreenBackground">#FF191C22</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_ink</item>
+        <item name="android:windowBackground">#FF191C22</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+    <style name="Theme.AndaXin.Splash.Teal" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowSplashScreenBackground">#FF0D9488</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_teal</item>
+        <item name="android:windowBackground">#FF0D9488</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+    <style name="Theme.AndaXin.Splash.Indigo" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowSplashScreenBackground">#FF4338CA</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_indigo</item>
+        <item name="android:windowBackground">#FF4338CA</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+
+    <!-- Compose owns appearance after the native launch handoff. -->
+    <style name="Theme.AndaXin" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">?android:attr/colorBackground</item>
+        <item name="android:windowSplashScreenBackground">?android:attr/colorBackground</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightStatusBar">?android:attr/isLightTheme</item>
     </style>
 </resources>

@@ -47,7 +47,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -86,6 +85,9 @@ import com.andaxin.shell.LoadWhy
 import com.andaxin.shell.pressClick
 import com.andaxin.app.LocalAppGraph
 import com.andaxin.core.design.Gap
+import com.andaxin.core.design.appearanceError
+import com.andaxin.core.design.appearanceOnPrimary
+import com.andaxin.core.design.appearancePrimary
 import com.andaxin.core.design.GlassBackButton
 import com.andaxin.core.design.GlassBackInset
 import com.andaxin.core.design.LocalInk
@@ -256,7 +258,7 @@ fun BriefListPage(
         // 有 onNew 才画这一行，没有就一行都不多。
         if (newLabel != null && onNew != null) {
             Sheet(modifier = Modifier.pressClick(onClick = onNew)) {
-                Text(newLabel, fontSize = Type.body, color = MaterialTheme.colorScheme.primary)
+                Text(newLabel, fontSize = Type.body, color = appearancePrimary())
             }
             Spacer(Modifier.height(Gap.sm))
         }
@@ -386,7 +388,7 @@ fun BriefDetailPage(
                     modifier = Modifier.fillMaxWidth(),
                     destructive = armed || a.danger,   // 危险那一档:红底白字由 Glasmio 的 destructive 语义管
                     // 非危险档走 iOS 的主行动色（systemBlue 实心 + 白字），和下面那条提交同一个约定；危险档交给 destructive 的红
-                    navigationSurfaceColor = if (armed || a.danger) null else MaterialTheme.colorScheme.primary,
+                    navigationSurfaceColor = if (armed || a.danger) null else appearancePrimary(),
                 ) {
                     Text(
                         text = when {
@@ -394,7 +396,7 @@ fun BriefDetailPage(
                             armed -> "再按一次，真的${a.label}"
                             else -> a.label
                         },
-                        color = if (!state.acting && !armed && !a.danger) MaterialTheme.colorScheme.onPrimary
+                        color = if (!state.acting && !armed && !a.danger) appearanceOnPrimary()
                             else LocalGlassColors.current.content,
                         fontSize = Type.title,
                         fontWeight = FontWeight.Medium,
@@ -404,14 +406,14 @@ fun BriefDetailPage(
         }
         promptWhy?.let {
             Spacer(Modifier.height(Gap.sm))
-            Text(it, fontSize = Type.meta, color = MaterialTheme.colorScheme.error)
+            Text(it, fontSize = Type.meta, color = appearanceError())
         }
         state.done?.let {
             Spacer(Modifier.height(Gap.md))
             Text(it, fontSize = Type.body, color = if (ink.dark) Palette.NightTeal else Palette.TealInk,
                 lineHeight = Type.bodyLine)
         }
-        state.error?.let { Text(it, fontSize = Type.body, color = MaterialTheme.colorScheme.error) }
+        state.error?.let { Text(it, fontSize = Type.body, color = appearanceError()) }
         Spacer(Modifier.height(Gap.md))
     }
 }
@@ -468,11 +470,11 @@ fun BriefFormPage(
             SecondaryActionButton(
                 onClick = { scope.launch { graph.session.leaveBrowsing() } },
                 modifier = Modifier.fillMaxWidth(),
-                navigationSurfaceColor = MaterialTheme.colorScheme.primary,
+                navigationSurfaceColor = appearancePrimary(),
             ) {
                 Text(
                     "去登录",
-                    color = MaterialTheme.colorScheme.onPrimary,
+                    color = appearanceOnPrimary(),
                     fontSize = Type.title, fontWeight = FontWeight.Medium,
                 )
             }
@@ -514,7 +516,7 @@ fun BriefFormPage(
                 enabled = !state.sending,
                 modifier = Modifier.fillMaxWidth(),
                 destructive = armed,   // 再按一次真发:同上一条,走 destructive 语义
-                navigationSurfaceColor = if (armed) null else MaterialTheme.colorScheme.primary,
+                navigationSurfaceColor = if (armed) null else appearancePrimary(),
             ) {
                 Text(
                     text = when {
@@ -522,7 +524,7 @@ fun BriefFormPage(
                         armed -> "再按一次，真的发给学校"
                         else -> "提交"
                     },
-                    color = if (!state.sending && !armed) MaterialTheme.colorScheme.onPrimary else LocalGlassColors.current.content,
+                    color = if (!state.sending && !armed) appearanceOnPrimary() else LocalGlassColors.current.content,
                     fontSize = Type.title,
                     fontWeight = FontWeight.Medium,
                 )
@@ -812,7 +814,7 @@ private fun StepRow(s: com.andaxin.data.brief.Step, last: Boolean) {
             Box(
                 Modifier
                     .size(8.dp)
-                    .background(MaterialTheme.colorScheme.primary, androidx.compose.foundation.shape.CircleShape),
+                    .background(appearancePrimary(), androidx.compose.foundation.shape.CircleShape),
             )
             if (!last) {
                 Spacer(Modifier.height(2.dp))

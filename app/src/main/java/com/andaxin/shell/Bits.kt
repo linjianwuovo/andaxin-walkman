@@ -38,6 +38,9 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import com.andaxin.core.design.AppearanceButton
+import com.andaxin.core.design.appearanceError
+import com.andaxin.core.design.appearanceOnPrimary
+import com.andaxin.core.design.appearancePrimary
 import com.andaxin.core.design.AppearanceCircularProgressIndicator
 import com.andaxin.core.design.AppearanceContentRow
 import com.andaxin.core.design.LocalAppearanceStyle
@@ -376,7 +379,7 @@ internal fun ServiceTile(
     onClick: () -> Unit,
 ) {
     val ink = LocalInk.current
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = appearancePrimary()
     Sheet(
         modifier = modifier
             .heightIn(min = if (horizontal) 88.dp else 124.dp),
@@ -479,9 +482,9 @@ fun RowLine(
     val fontScale = LocalDensity.current.fontScale
     val statusColor = when (flag) {
         Flag.Ok -> if (ink.dark) Palette.NightTeal else Palette.TealInk
-        Flag.Bad -> MaterialTheme.colorScheme.error
+        Flag.Bad -> appearanceError()
         Flag.Warn -> if (ink.dark) Palette.NightAmber else Palette.AmberInk
-        Flag.Unread -> MaterialTheme.colorScheme.primary
+        Flag.Unread -> appearancePrimary()
         Flag.None -> ink.faint
     }
     val glass = LocalAppearanceStyle.current == AppearanceStyle.Glass
@@ -615,7 +618,7 @@ fun Chip(text: String, picked: Boolean, modifier: Modifier = Modifier, onClick: 
         text = text,
         fontSize = Type.meta,
         fontWeight = if (picked) FontWeight.Medium else FontWeight.Normal,
-        color = if (picked) MaterialTheme.colorScheme.primary else ink.muted,
+        color = if (picked) appearancePrimary() else ink.muted,
         modifier = modifier
             .heightIn(min = 48.dp)
             .widthIn(min = 48.dp)
@@ -740,7 +743,7 @@ fun ErrorLine(text: String, modifier: Modifier = Modifier, retry: (() -> Unit)? 
             text = text,
             fontSize = Type.meta,
             lineHeight = Type.metaLine,
-            color = MaterialTheme.colorScheme.error,
+            color = appearanceError(),
             maxLines = if (largeText) Int.MAX_VALUE else 4,
             overflow = if (largeText) TextOverflow.Clip else TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(vertical = Gap.sm),
@@ -751,7 +754,7 @@ fun ErrorLine(text: String, modifier: Modifier = Modifier, retry: (() -> Unit)? 
                 Text(
                     text = "重试",
                     fontSize = Type.meta,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = appearancePrimary(),
                     modifier = Modifier
                         .pressClick(onClick = retry, shrink = false)
                         .heightIn(min = 48.dp)
@@ -810,7 +813,7 @@ fun LoadWhy(why: String?, modifier: Modifier = Modifier, wide: Boolean = true) {
             text = why,
             fontSize = Type.meta,
             lineHeight = Type.metaLine,
-            color = if (needsLogin) ink.muted else MaterialTheme.colorScheme.error,
+            color = if (needsLogin) ink.muted else appearanceError(),
         )
         if (needsLogin) {
             Spacer(Modifier.height(if (wide) Gap.lg else Gap.sm))
@@ -819,11 +822,11 @@ fun LoadWhy(why: String?, modifier: Modifier = Modifier, wide: Boolean = true) {
                     onClick = { scope.launch { graph.session.leaveBrowsing() } },
                     modifier = Modifier.fillMaxWidth(),
                     sampleBackdrop = false,
-                    navigationSurfaceColor = MaterialTheme.colorScheme.primary,
+                    navigationSurfaceColor = appearancePrimary(),
                 ) {
                     Text(
                         "去登录",
-                        color = MaterialTheme.colorScheme.onPrimary,
+                        color = appearanceOnPrimary(),
                         fontSize = Type.title, fontWeight = FontWeight.Medium,
                     )
                 }
@@ -832,7 +835,7 @@ fun LoadWhy(why: String?, modifier: Modifier = Modifier, wide: Boolean = true) {
                     Text(
                         text = "去登录",
                         fontSize = Type.meta,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = appearancePrimary(),
                         modifier = Modifier.pressClick { scope.launch { graph.session.leaveBrowsing() } }
                             .heightIn(min = 48.dp).wrapContentHeight(Alignment.CenterVertically),
                     )

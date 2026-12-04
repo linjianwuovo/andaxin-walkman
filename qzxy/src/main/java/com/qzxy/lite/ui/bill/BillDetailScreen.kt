@@ -197,6 +197,8 @@ fun BillDetailScreen(onBack: () -> Unit) {
                     DetailRow("支付方式", bill.typeName)
                 }
             },
+            actions = listOf(QzDialogAction(
+                label = "关闭", onClick = { vm.select(null) }, dismissive = true)),
             confirmButton = {
                 QzButton(onClick = { vm.select(null) }) { Text("关闭") }
             },

@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -18,6 +17,7 @@ import com.andaxin.BuildConfig
 import com.andaxin.app.LocalAppGraph
 import com.andaxin.core.design.AppIconTile
 import com.andaxin.core.design.Gap
+import com.andaxin.core.design.appearancePrimary
 import com.andaxin.core.design.LocalInk
 import com.andaxin.core.design.Type
 import com.andaxin.core.launcher.LauncherIcons
@@ -72,7 +72,7 @@ fun AboutScreen(
                     "安大信",
                     fontSize = Type.display,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = appearancePrimary(),
                 )
                 Spacer(Modifier.height(8.dp))
                 Text("让安小信变大", fontSize = Type.meta, color = ink.muted)

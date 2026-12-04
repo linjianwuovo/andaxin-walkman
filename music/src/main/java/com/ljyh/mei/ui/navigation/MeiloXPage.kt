@@ -141,7 +141,8 @@ internal fun MeiloXPageEntry(
     ) {
         Box(Modifier.fillMaxSize().testTag("MeiloXPage:${key.route}")) {
             content()
-            if (LocalMeiloXPageTitleEnabled.current &&
+            // Native page chrome (Miuix/COUI) draws its own title bar; only Glass paints the shared iOS title.
+            if (LocalMeiloXPageTitleEnabled.current && LocalMusicUiStyle.current == MusicUiStyle.Glass &&
                 (!rememberDeviceInfo().isLandscape || LocalGlasmioSidebarExpanded.current)) {
                 GlasmioPageTitle(key.route, Modifier.testTag("MeiloXPageTitle:${key.route}"))
             }
@@ -268,7 +269,7 @@ fun MeiloXPinnedPage(
             header.spec = spec
         }
     }
-    if (header == null && actionSearch == null && LocalMusicUiStyle.current == MusicUiStyle.Glass) {
+    if (header == null && actionSearch == null) {
         // Standalone previews and isolated component tests keep a local toolbar.
         GlasmioPinnedPage(
             title = if (hidesHeading) "" else title, subtitle = subtitle.takeUnless { hidesHeading }, bottomPadding = bottomPadding, modifier = modifier,
@@ -332,7 +333,7 @@ fun MeiloXPinnedPage(
         }
         GlasmioNavigationScaffold(standaloneMotion, header = { spec }) {
             body()
-            GlasmioPageTitle("standalone")
+            if (LocalMusicUiStyle.current == MusicUiStyle.Glass) GlasmioPageTitle("standalone")
         }
     } else {
         body()

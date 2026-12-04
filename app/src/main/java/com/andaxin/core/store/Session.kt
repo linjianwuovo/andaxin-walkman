@@ -64,7 +64,9 @@ data class SchoolIdentity(
 
 class SessionStore(private val store: Store) {
 
-    val state: Flow<Session> = store.raw.map { p ->
+    val state: Flow<Session> = store.raw.map(::fromPreferences)
+
+    fun fromPreferences(p: androidx.datastore.preferences.core.Preferences): Session =
         Session(
             onboarded = store.peekString(p, KEY_ONBOARDED) == "1",
             loggedIn = !store.peekString(p, Store.KEY_TOKEN).isNullOrBlank(),
@@ -77,7 +79,6 @@ class SessionStore(private val store: Store) {
             rememberedWhy = store.peekString(p, KEY_PW_WHY).orEmpty(),
             generation = store.peekString(p, KEY_GEN)?.toLongOrNull() ?: 0L,
         )
-    }
 
     /**
      * 登录成功后落盘。token 只存本机这一份文件里，不进日志、不进仓。

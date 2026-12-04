@@ -4,7 +4,6 @@ import io.github.neoruaa.glasmio.glass.GlasmioBackdropHost
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.statusBarsPadding
-import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.scaffold.GlasmioScaffold
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,6 +34,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.andaxin.shell.pressClick
 import com.andaxin.app.LocalAppGraph
 import com.andaxin.core.design.Gap
+import com.andaxin.core.design.appearancePageColor
 import com.andaxin.core.design.GlassBackButton
 import com.andaxin.core.design.GlassBackInset
 import androidx.compose.ui.text.style.TextOverflow
@@ -88,18 +87,18 @@ fun WebScreen(encoded: String, title: String, onBack: () -> Unit) {
     GlasmioBackdropHost(
         modifier = Modifier.fillMaxSize(),
         sampledContent = {
-            androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(LocalGlassColors.current.groupedBackground))
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(appearancePageColor()))
         },
         overlayContent = {
     Box(Modifier.fillMaxSize()) {
     GlasmioScaffold(
-        containerColor = LocalGlassColors.current.groupedBackground,
+        containerColor = appearancePageColor(),
     ) { bars ->
         Column(
             Modifier
                 .fillMaxSize()
                 .padding(bars)
-                .background(MaterialTheme.colorScheme.background),
+                .background(appearancePageColor()),
         ) {
             // 标题原来在那条 52dp 的假顶栏里；11-02 起跟内容一起放，返回钮浮在它左上方。
             Text(
