@@ -5,26 +5,37 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.lifecycleScope
 import com.andaxin.app.LocalAppGraph
 import com.andaxin.core.design.AndaXinTheme
 import com.andaxin.core.settings.Appearance
+import com.andaxin.core.settings.AppearanceStyle
 import com.andaxin.core.settings.AndroidRomDetector
 import com.andaxin.core.settings.BarMaterial
+import com.andaxin.core.settings.RomSnapshot
 import com.andaxin.core.settings.resolveAppearanceStyle
+import com.andaxin.core.store.Session
 import com.andaxin.shell.RootShell
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.neoruaa.glasmio.glass.render.configureGlassDynamicRange
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 @AndroidEntryPoint
@@ -40,47 +51,84 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val graph = (application as AndaXinApp).graph
         askTab(graph, intent)
-        /*
-         * HDR 输出（ios27 那套液态玻璃的高光就靠它）。
-         *
-         * 窗口的色彩模式必须在这一层材质建立之前定好 —— 建完再改，那几条已经画出去的
-         * 通道还是旧的，得整屏重建才有用。所以沿用上游的顺序：先读一次设置，
-         * configureGlassDynamicRange 下发了再 setContent，而不是在组合里补一脚。
-         *
-         * 读设置这一步放协程里而不是 runBlocking：DataStore 是磁盘读，主线程上堵它是
-         * 首帧卡顿的老来源。代价是多一帧空白，和上游 MeiloX 完全一样。
-         */
-        lifecycleScope.launch {
-            // 读坏了也得有一份能画的：首选项读失败就退回出厂外观，绝不能让这一屏永远不 setContent
-            val initial = runCatching { graph.appearance.state.first() }.getOrDefault(Appearance())
-            val rom = withContext(Dispatchers.IO) { AndroidRomDetector().snapshot() }
-            applyGlassDynamicRange(initial)
-            setContent {
-                // 明暗在根上决定：底栏那层玻璃和整屏必须同一套色，否则暗色下栏体还是白的
-                val appearance by graph.appearance.state
-                    .collectAsStateWithLifecycle(initialValue = initial)
-                val appDark = when (appearance.dayNight) {
-                    com.andaxin.core.settings.DayNight.System -> isSystemInDarkTheme()
-                    com.andaxin.core.settings.DayNight.Light -> false
-                    com.andaxin.core.settings.DayNight.Dark -> true
+        setContent {
+            var initial by remember { mutableStateOf<Appearance?>(null) }
+            var initialRom by remember { mutableStateOf<RomSnapshot?>(null) }
+            var initialSession by remember { mutableStateOf<Session?>(null) }
+            LaunchedEffect(Unit) {
+                val preferences = graph.store.snapshot()
+                val loaded = runCatching { graph.appearance.fromPreferences(preferences) }.getOrDefault(Appearance())
+                val session = runCatching { graph.session.fromPreferences(preferences) }.getOrDefault(Session())
+                initialSession = session
+                if (loaded.style == AppearanceStyle.Auto) {
+                    val detector = AndroidRomDetector()
+                    val build = detector.buildIdentifiers()
+                    val buildStyle = resolveAppearanceStyle(AppearanceStyle.Auto, build)
+                    val firstFrameAppearance = loaded.copy(style = buildStyle)
+                    initialRom = build
+                    applyGlassDynamicRange(firstFrameAppearance)
+                    initial = firstFrameAppearance
+                    withFrameNanos { }
+                    val snapshot = if (buildStyle == AppearanceStyle.Xiaomi) build else {
+                        withContext(Dispatchers.IO) { detector.snapshot(build) }
+                    }
+                    val detectedAppearance = loaded.copy(
+                        style = resolveAppearanceStyle(AppearanceStyle.Auto, snapshot),
+                    )
+                    initialRom = snapshot
+                    applyGlassDynamicRange(detectedAppearance)
+                    initial = detectedAppearance
+                    graph.appearance.save(detectedAppearance)
+                } else {
+                    applyGlassDynamicRange(loaded)
+                    initial = loaded
                 }
-                SideEffect {
-                    WindowCompat.getInsetsController(window, window.decorView)
-                        .isAppearanceLightStatusBars = !appDark
+            }
+            val appearanceFlow = remember(initial) {
+                graph.appearance.state
+                    .map { stored -> if (stored.style == AppearanceStyle.Auto) initial ?: stored else stored }
+                    .catch { emit(initial ?: Appearance()) }
+            }
+            val appearance by appearanceFlow.collectAsStateWithLifecycle(
+                initialValue = initial ?: Appearance(),
+            )
+            val rom = remember(initial) { initialRom }
+            val appDark = when (appearance.dayNight) {
+                com.andaxin.core.settings.DayNight.System -> isSystemInDarkTheme()
+                com.andaxin.core.settings.DayNight.Light -> false
+                com.andaxin.core.settings.DayNight.Dark -> true
+            }
+            SideEffect {
+                WindowCompat.getInsetsController(window, window.decorView)
+                    .isAppearanceLightStatusBars = !appDark
+            }
+            LaunchedEffect(initial, glassHdrOutput(appearance)) {
+                val startupAppearance = initial ?: return@LaunchedEffect
+                if (glassHdrOutput(appearance) != glassHdrOutput(startupAppearance)) recreate()
+            }
+            if (initial == null) {
+                AndaXinTheme(
+                    dayNight = appearance.dayNight,
+                    accentHex = appearance.accent,
+                    style = AppearanceStyle.Glass,
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxSize().background(Color(0xFF2563EB)),
+                        contentAlignment = androidx.compose.ui.Alignment.Center,
+                    ) {
+                        androidx.compose.material3.CircularProgressIndicator(color = Color.White)
+                    }
                 }
-                // 这一档改了就得重建 Activity：色彩模式是窗口级的，改完不重建等于没改。
-                // key 用推导出来的那个布尔而不是 hdr/material 两个原始值：只改实心档
-                // 在 hdr 关着时不该白闪一次重建。
-                LaunchedEffect(glassHdrOutput(appearance)) {
-                    if (glassHdrOutput(appearance) != glassHdrOutput(initial)) recreate()
-                }
+            } else {
                 AndaXinTheme(
                     dayNight = appearance.dayNight,
                     accentHex = appearance.accent,
                     style = resolveAppearanceStyle(appearance.style, rom),
                 ) {
                     CompositionLocalProvider(LocalAppGraph provides graph) {
-                        RootShell()
+                        Box(Modifier.fillMaxSize()) {
+                            RootShell(initialSession ?: Session())
+                        }
                     }
                 }
             }

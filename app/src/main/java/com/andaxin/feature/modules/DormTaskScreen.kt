@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,6 +36,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.andaxin.app.LocalAppGraph
 import com.andaxin.core.design.Gap
+import com.andaxin.core.design.appearanceError
+import com.andaxin.core.design.appearanceOnPrimary
+import com.andaxin.core.design.appearancePrimary
 import com.andaxin.core.design.LocalInk
 import com.andaxin.core.design.Palette
 import com.andaxin.core.design.Type
@@ -254,7 +256,7 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit) {
             if (loading) {
                 Text("正在拉签到详情…", fontSize = Type.body, color = ink.faint)
             } else {
-                Text(why ?: "签到详情没拉到", fontSize = Type.body, color = MaterialTheme.colorScheme.error)
+                Text(why ?: "签到详情没拉到", fontSize = Type.body, color = appearanceError())
                 Spacer(Modifier.height(Gap.md))
                 SecondaryActionButton(
                     onClick = { scope.launch { load() } },
@@ -265,7 +267,7 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit) {
                         fontSize = Type.title,
                         fontWeight = FontWeight.Medium,
                         // 次要动作照 iOS 那档：玻璃胶囊 + 系统蓝字（tinted glass）
-                        color = MaterialTheme.colorScheme.primary,
+                        color = appearancePrimary(),
                     )
                 }
             }
@@ -417,13 +419,13 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit) {
                 SecondaryActionButton(
                     onClick = { snap() },
                     modifier = Modifier.fillMaxWidth(),
-                    navigationSurfaceColor = MaterialTheme.colorScheme.primary,
+                    navigationSurfaceColor = appearancePrimary(),
                 ) {
                     Text(
                         if (bmp == null) "拍一张" else "重拍一张",
                         fontSize = Type.title,
                         fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onPrimary,
+                        color = appearanceOnPrimary(),
                     )
                 }
                 Spacer(Modifier.height(Gap.xs))
@@ -460,7 +462,7 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit) {
                 Text(
                     text = if (locating) "正在定位…" else (locWhy ?: "还没取位置"),
                     fontSize = Type.body,
-                    color = if (locReasonBad(locWhy, locating)) MaterialTheme.colorScheme.error else ink.muted,
+                    color = if (locReasonBad(locWhy, locating)) appearanceError() else ink.muted,
                 )
             }
             Spacer(Modifier.height(Gap.sm))
@@ -478,7 +480,7 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit) {
                     text = if (f == null) "取当前位置" else "重新定位",
                     fontSize = Type.body,
                     fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = appearancePrimary(),
                 )
             }
         }
@@ -489,11 +491,11 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit) {
             onClick = { submit() },
             enabled = canSubmit,
             modifier = Modifier.fillMaxWidth(),
-            navigationSurfaceColor = MaterialTheme.colorScheme.primary,
+            navigationSurfaceColor = appearancePrimary(),
         ) {
             Text(
                 text = if (submitting) "正在提交…" else "提交签到",
-                color = if (canSubmit) MaterialTheme.colorScheme.onPrimary else ink.faint,
+                color = if (canSubmit) appearanceOnPrimary() else ink.faint,
                 fontSize = Type.title,
                 fontWeight = FontWeight.Medium,
             )
@@ -510,7 +512,7 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit) {
             Text(
                 text = it,
                 fontSize = Type.meta,
-                color = if (noteBad) MaterialTheme.colorScheme.error else good,
+                color = if (noteBad) appearanceError() else good,
             )
         }
         Spacer(Modifier.height(Gap.xxl))

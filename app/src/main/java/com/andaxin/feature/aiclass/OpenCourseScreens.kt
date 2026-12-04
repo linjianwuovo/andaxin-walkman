@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,6 +31,7 @@ import com.andaxin.shell.LoadWhy
 import com.andaxin.shell.pressClick
 import com.andaxin.app.LocalAppGraph
 import com.andaxin.core.design.Gap
+import com.andaxin.core.design.appearancePrimary
 import com.andaxin.core.design.LocalInk
 import com.andaxin.core.design.Palette
 import com.andaxin.core.design.Radius
@@ -259,7 +259,7 @@ fun OpenCourseDetailScreen(uid: String, onBack: () -> Unit) {
                         Modifier
                             .fillMaxWidth(p.studied.toFloat() / p.target.coerceAtLeast(1))
                             .height(6.dp)
-                            .background(MaterialTheme.colorScheme.primary, Radius.pill),
+                            .background(appearancePrimary(), Radius.pill),
                     )
                 }
             }

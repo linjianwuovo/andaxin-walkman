@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.andaxin.app.LocalAppGraph
 import com.andaxin.core.design.SecondaryProfileAction
+import com.andaxin.core.design.appearanceError
 import com.andaxin.core.design.Gap
 import com.andaxin.core.design.LocalInk
 import com.andaxin.core.design.Palette
@@ -233,7 +233,7 @@ fun ProfileScreen(onBack: () -> Unit) {
                         text = if (quitArm.armed) "再点一次就退出 ${quitArm.countdown}s" else "退出登录",
                         fontSize = Type.body,
                         fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.error,
+                        color = appearanceError(),
                     )
                 }
             }

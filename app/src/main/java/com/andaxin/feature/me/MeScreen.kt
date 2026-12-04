@@ -20,12 +20,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import com.andaxin.core.design.AppearanceContentRow
 import com.andaxin.core.design.LocalAppearanceStyle
 import com.andaxin.core.settings.AppearanceStyle
 import com.andaxin.core.design.appearancePageBackground
+import com.andaxin.core.design.appearancePrimary
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -273,7 +273,7 @@ private fun MeEntryGrid(entries: List<Entry>, open: (String) -> Unit) {
                                     Image(
                                         painter = painterResource(entry.iconAccent),
                                         contentDescription = null,
-                                        colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.primary),
+                                        colorFilter = ColorFilter.tint(appearancePrimary()),
                                         modifier = Modifier.matchParentSize(),
                                     )
                                 }

@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -41,6 +40,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.andaxin.shell.pressClick
 import com.andaxin.app.LocalAppGraph
 import com.andaxin.core.design.Gap
+import com.andaxin.core.design.appearanceError
+import com.andaxin.core.design.appearancePrimary
 import com.andaxin.core.design.LocalInk
 import com.andaxin.core.design.Radius
 import com.andaxin.core.design.Type
@@ -122,7 +123,7 @@ fun RecordPlayScreen(resourceId: String, onBack: () -> Unit) {
                             .semantics { selected = on }
                             .padding(horizontal = Gap.md, vertical = Gap.sm),
                     ) {
-                        Text(text = s.title, fontSize = Type.body, color = if (on) MaterialTheme.colorScheme.primary else ink.muted)
+                        Text(text = s.title, fontSize = Type.body, color = if (on) appearancePrimary() else ink.muted)
                     }
                 }
             }
@@ -134,7 +135,7 @@ fun RecordPlayScreen(resourceId: String, onBack: () -> Unit) {
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Gap.md), verticalArrangement = Arrangement.spacedBy(Gap.xs)) {
                 Text(cur.sub, fontSize = Type.meta, color = ink.muted)
                 if (cur.extra["path"].isNullOrBlank()) {
-                    Text("这条没给播放地址", fontSize = Type.meta, color = MaterialTheme.colorScheme.error)
+                    Text("这条没给播放地址", fontSize = Type.meta, color = appearanceError())
                 }
             }
             Spacer(Modifier.height(Gap.sm))

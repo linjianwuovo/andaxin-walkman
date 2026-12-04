@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -28,14 +29,64 @@ import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
-internal fun Modifier.appearancePageBackground(): Modifier = background(
-    when (LocalAppearanceStyle.current) {
-        AppearanceStyle.Xiaomi -> MiuixTheme.colorScheme.background
-        AppearanceStyle.COUI -> COUITheme.colorScheme.background
-        AppearanceStyle.Glass -> MaterialTheme.colorScheme.background
-        AppearanceStyle.Auto -> error("Appearance style must be resolved at the app boundary")
-    },
-)
+internal fun Modifier.appearancePageBackground(): Modifier = background(appearancePageColor())
+
+/** 页面底色。非 Glass 走各自的色板，别让二级屏透出 Material3 的白/黑。 */
+@Composable
+internal fun appearancePageColor(): Color = when (LocalAppearanceStyle.current) {
+    AppearanceStyle.Xiaomi -> MiuixTheme.colorScheme.background
+    AppearanceStyle.COUI -> COUITheme.colorScheme.background
+    AppearanceStyle.Glass -> MaterialTheme.colorScheme.background
+    AppearanceStyle.Auto -> error("Appearance style must be resolved at the app boundary")
+}
+
+/**
+ * 主行动色（按钮底、选中态、强调文字）。强调色 accent 只改了 Material3 的 primary，
+ * 所以 Xiaomi/COUI 必须取各自色板的 primary，否则同一个按钮在原生皮肤下仍是 iOS 的系统蓝。
+ */
+@Composable
+internal fun appearancePrimary(): Color = when (LocalAppearanceStyle.current) {
+    AppearanceStyle.Xiaomi -> MiuixTheme.colorScheme.primary
+    AppearanceStyle.COUI -> COUITheme.colorScheme.primary
+    AppearanceStyle.Glass -> MaterialTheme.colorScheme.primary
+    AppearanceStyle.Auto -> error("Appearance style must be resolved at the app boundary")
+}
+
+/** 次级容器色（进度槽、标签底）。 */
+@Composable
+internal fun appearanceSurfaceVariant(): Color = when (LocalAppearanceStyle.current) {
+    AppearanceStyle.Xiaomi -> MiuixTheme.colorScheme.surfaceVariant
+    AppearanceStyle.COUI -> COUITheme.colorScheme.surfaceContainerHighest
+    AppearanceStyle.Glass -> MaterialTheme.colorScheme.surfaceVariant
+    AppearanceStyle.Auto -> error("Appearance style must be resolved at the app boundary")
+}
+
+/** 主行动色上的前景（按钮文字/图标）。 */
+@Composable
+internal fun appearanceOnPrimary(): Color = when (LocalAppearanceStyle.current) {
+    AppearanceStyle.Xiaomi -> MiuixTheme.colorScheme.onPrimary
+    AppearanceStyle.COUI -> COUITheme.colorScheme.onPrimary
+    AppearanceStyle.Glass -> MaterialTheme.colorScheme.onPrimary
+    AppearanceStyle.Auto -> error("Appearance style must be resolved at the app boundary")
+}
+
+/** 错误/危险文字色。 */
+@Composable
+internal fun appearanceError(): Color = when (LocalAppearanceStyle.current) {
+    AppearanceStyle.Xiaomi -> MiuixTheme.colorScheme.error
+    AppearanceStyle.COUI -> COUITheme.colorScheme.error
+    AppearanceStyle.Glass -> MaterialTheme.colorScheme.error
+    AppearanceStyle.Auto -> error("Appearance style must be resolved at the app boundary")
+}
+
+/** 危险按钮的底色。COUI 的色板没有 errorContainer，用它的红色容器。 */
+@Composable
+internal fun appearanceErrorContainer(): Color = when (LocalAppearanceStyle.current) {
+    AppearanceStyle.Xiaomi -> MiuixTheme.colorScheme.errorContainer
+    AppearanceStyle.COUI -> COUITheme.colorScheme.containerRed
+    AppearanceStyle.Glass -> MaterialTheme.colorScheme.errorContainer
+    AppearanceStyle.Auto -> error("Appearance style must be resolved at the app boundary")
+}
 
 @Composable
 internal fun AppearanceButton(

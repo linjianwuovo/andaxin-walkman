@@ -45,8 +45,13 @@ fun detectAppearanceStyle(rom: RomSnapshot?): AppearanceStyle {
         }
     }.joinToString(" ").normalizedRomText()
 
+    val xiaomiFingerprint = rom.fingerprint
+        ?.substringBefore('/')
+        ?.equals("xiaomi", ignoreCase = true) == true
+
     return when {
-        identifiers.contains("hyperos") ||
+        xiaomiFingerprint ||
+            identifiers.contains("hyperos") ||
             identifiers.contains("miui") ||
             identifiers.contains("romiuiuiversionname") -> AppearanceStyle.Xiaomi
         identifiers.contains("coloros") ||

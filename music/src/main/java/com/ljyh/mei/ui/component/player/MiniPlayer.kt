@@ -99,6 +99,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
+import com.ljyh.mei.LocalMusicHostDark
 import com.ljyh.mei.LocalMusicUiStyle
 import com.ljyh.mei.MusicUiStyle
 import com.ljyh.mei.ui.style.MusicNativeCard
@@ -176,7 +177,11 @@ fun MiniPlayer(
     onQueueClick: () -> Unit = {},
     gestureModifier: Modifier = Modifier,
 ) {
-    val appearance = LocalMiniPlayerAppearance.current
+    val pageAppearance = LocalMiniPlayerAppearance.current
+    // Native chrome keeps the host light/dark decision; only the glass presentation follows the cover.
+    val style = LocalMusicUiStyle.current
+    val appearance = if (style == MusicUiStyle.Glass) pageAppearance
+        else pageAppearance?.let { LocalMusicHostDark.current ?: it }
     val contentModifier = modifier.glasmioAdaptiveContent()
     if (appearance == null) {
         MiniPlayerContent(

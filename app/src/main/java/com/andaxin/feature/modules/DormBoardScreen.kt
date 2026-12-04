@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,6 +38,9 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
 import com.andaxin.app.LocalAppGraph
 import com.andaxin.core.design.Gap
+import com.andaxin.core.design.appearanceError
+import com.andaxin.core.design.appearanceOnPrimary
+import com.andaxin.core.design.appearancePrimary
 import com.andaxin.core.design.LocalInk
 import com.andaxin.core.design.Palette
 import com.andaxin.core.design.Type
@@ -131,11 +133,11 @@ fun DormBoardScreen(open: (String) -> Unit, onBack: () -> Unit) {
             SecondaryActionButton(
                 onClick = { scope.launch { graph.session.leaveBrowsing() } },
                 modifier = Modifier.fillMaxWidth(),
-                navigationSurfaceColor = MaterialTheme.colorScheme.primary,
+                navigationSurfaceColor = appearancePrimary(),
             ) {
                 Text(
                     "去登录",
-                    color = MaterialTheme.colorScheme.onPrimary,
+                    color = appearanceOnPrimary(),
                     fontSize = Type.title, fontWeight = FontWeight.Medium,
                 )
             }
@@ -143,7 +145,7 @@ fun DormBoardScreen(open: (String) -> Unit, onBack: () -> Unit) {
             why?.let {
                 Text(
                     it, fontSize = Type.meta,
-                    color = if (b == null) MaterialTheme.colorScheme.error else ink.faint,
+                    color = if (b == null) appearanceError() else ink.faint,
                 )
             }
         }
@@ -165,7 +167,7 @@ fun DormBoardScreen(open: (String) -> Unit, onBack: () -> Unit) {
                     FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = if (LocalDensity.current.fontScale > 1.3f) 2 else 3,
                         horizontalArrangement = Arrangement.spacedBy(Gap.sm), verticalArrangement = Arrangement.spacedBy(Gap.md)) {
                         StatCell("已签", st.signed, if (ink.dark) Palette.NightTeal else Palette.TealInk, Modifier.weight(1f))
-                        StatCell("未签", st.notSigned, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                        StatCell("未签", st.notSigned, appearancePrimary(), Modifier.weight(1f))
                         StatCell("本月总计", st.monthTotal, if (ink.dark) Palette.NightAmber else Palette.AmberInk, Modifier.weight(1f))
                     }
                     Spacer(Modifier.height(Gap.md))
@@ -315,7 +317,7 @@ private fun MonthCalendar(
                             .fillMaxWidth().heightIn(min = 48.dp)
                             .background(
                                 when {
-                                    picked == iso -> MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                    picked == iso -> appearancePrimary().copy(alpha = 0.16f)
                                     isToday -> ink.hairline
                                     else -> Color.Transparent
                                 },
@@ -329,7 +331,7 @@ private fun MonthCalendar(
                             text = "${d.dayOfMonth}",
                             fontSize = Type.meta,
                             color = when {
-                                isToday -> MaterialTheme.colorScheme.primary
+                                isToday -> appearancePrimary()
                                 isFuture -> ink.ghost
                                 else -> ink.body
                             },
@@ -346,7 +348,7 @@ private fun MonthCalendar(
                                         !has || isFuture -> Color.Transparent
                                         signed == null -> ink.ghost
                                         signed -> if (ink.dark) Palette.NightTeal else Palette.TealInk
-                                        else -> MaterialTheme.colorScheme.primary
+                                        else -> appearancePrimary()
                                     },
                                     CircleShape,
                                 ),
@@ -363,7 +365,7 @@ private fun MonthCalendar(
         Row(horizontalArrangement = Arrangement.spacedBy(Gap.lg)) {
             listOf(
                 (if (ink.dark) Palette.NightTeal else Palette.TealInk) to "已签",
-                MaterialTheme.colorScheme.primary to "未签",
+                appearancePrimary() to "未签",
                 ink.ghost to "没记录",
             ).forEach { (c, label) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {

@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,6 +50,10 @@ import com.andaxin.core.design.SecondaryActionButton
 import com.andaxin.core.design.LocalAppearanceStyle
 import com.andaxin.core.settings.AppearanceStyle
 import com.andaxin.core.design.Gap
+import com.andaxin.core.design.appearanceError
+import com.andaxin.core.design.appearanceOnPrimary
+import com.andaxin.core.design.appearancePrimary
+import com.andaxin.core.design.appearanceSurfaceVariant
 import com.andaxin.core.design.GlassBackButton
 import com.andaxin.core.design.GlassBackInset
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -179,7 +182,7 @@ fun SportStartScreen(open: (String) -> Unit, onBack: () -> Unit) {
         }
         (denied ?: startWhy)?.let {
             Spacer(Modifier.height(Gap.md))
-            Text(it, fontSize = Type.meta, lineHeight = Type.metaLine, color = MaterialTheme.colorScheme.error)
+            Text(it, fontSize = Type.meta, lineHeight = Type.metaLine, color = appearanceError())
         }
 
         graph.debug?.sportEntry?.invoke(armed, { armed = it }, open)
@@ -206,7 +209,7 @@ fun SportStartScreen(open: (String) -> Unit, onBack: () -> Unit) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PlanCard(plan: SportPlan?, ink: InkSet) {
-    val primary = MaterialTheme.colorScheme.primary
+    val primary = appearancePrimary()
     val planKm = plan?.planKm
     val doneKm = plan?.doneKm
     val ratio = if (planKm != null && planKm > 0 && doneKm != null) {
@@ -260,7 +263,7 @@ private fun PlanCard(plan: SportPlan?, ink: InkSet) {
                     .fillMaxWidth()
                     .height(8.dp)
                     .clip(Radius.pill)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                    .background(appearanceSurfaceVariant()),
             ) {
                 Box(
                     Modifier
@@ -512,7 +515,7 @@ fun SportRunScreen(onBack: () -> Unit) {
                             it,
                             fontSize = Type.meta,
                             lineHeight = Type.metaLine,
-                            color = MaterialTheme.colorScheme.error,
+                            color = appearanceError(),
                         )
                     }
                     Spacer(Modifier.height(Gap.lg))
@@ -688,7 +691,7 @@ fun SportRecordsScreen(open: (String) -> Unit, onBack: () -> Unit) {
                         text = if (r.valid) "有效" else r.invalidReason,
                         fontSize = Type.meta,
                         color = if (r.valid) (if (ink.dark) Palette.NightTeal else Palette.TealInk)
-                        else MaterialTheme.colorScheme.error,
+                        else appearanceError(),
                     )
                 }
             }
@@ -704,7 +707,7 @@ fun SportRecordsScreen(open: (String) -> Unit, onBack: () -> Unit) {
                 text = "这一屏暂时没数：" + why,
                 fontSize = Type.body,
                 lineHeight = Type.bodyLine,
-                color = MaterialTheme.colorScheme.error,
+                color = appearanceError(),
             )
         }
         Spacer(Modifier.height(Gap.md))
@@ -733,7 +736,7 @@ fun SportDetailScreen(recordId: String, onBack: () -> Unit) {
                 text = why ?: "明细拉取中…",
                 fontSize = Type.body,
                 lineHeight = Type.bodyLine,
-                color = if (why == null) ink.faint else MaterialTheme.colorScheme.error,
+                color = if (why == null) ink.faint else appearanceError(),
             )
             return@Page
         }
@@ -863,13 +866,13 @@ private fun BigButton(text: String, onClick: () -> Unit) {
             .fillMaxWidth()
             .heightIn(min = 52.dp)
             .clip(Radius.card)
-            .background(Brush.verticalGradient(listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.90f), MaterialTheme.colorScheme.primary)), Radius.card)
-            .border(1.dp, MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.26f), Radius.card)
+            .background(Brush.verticalGradient(listOf(appearancePrimary().copy(alpha = 0.90f), appearancePrimary())), Radius.card)
+            .border(1.dp, appearanceOnPrimary().copy(alpha = 0.26f), Radius.card)
             .pressClick(onClick = onClick)
             .padding(horizontal = Gap.md, vertical = Gap.sm),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, fontSize = Type.title, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onPrimary, textAlign = TextAlign.Center)
+        Text(text, fontSize = Type.title, fontWeight = FontWeight.Medium, color = appearanceOnPrimary(), textAlign = TextAlign.Center)
     }
 }
 
@@ -925,7 +928,7 @@ private fun SportInlineAction(
 private fun sportActionAccent(): androidx.compose.ui.graphics.Color = when (LocalAppearanceStyle.current) {
     AppearanceStyle.Xiaomi -> top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.primary
     AppearanceStyle.COUI -> io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.primary
-    AppearanceStyle.Glass -> MaterialTheme.colorScheme.primary
+    AppearanceStyle.Glass -> appearancePrimary()
     AppearanceStyle.Auto -> error("Appearance style must be resolved at the app boundary")
 }
 

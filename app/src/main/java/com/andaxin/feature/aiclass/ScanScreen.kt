@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -66,6 +65,7 @@ import com.andaxin.core.settings.AppearanceStyle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import com.andaxin.core.design.Gap
+import com.andaxin.core.design.appearancePrimary
 import com.andaxin.core.design.GlassBackButton
 import androidx.compose.foundation.layout.statusBarsPadding
 import com.andaxin.core.design.Type
@@ -174,10 +174,10 @@ fun ScanScreen(onBack: () -> Unit, onSignUrl: (String) -> Unit = {}) {
                 verticalAlignment = Alignment.Top,
             ) {
                 Box(
-                    Modifier.size(40.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f), Radius.field),
+                    Modifier.size(40.dp).background(appearancePrimary().copy(alpha = 0.1f), Radius.field),
                     contentAlignment = Alignment.Center,
                 ) {
-                    GlasmioIcon("camera.viewfinder", contentDescription = null, tint = MaterialTheme.colorScheme.primary, size = 22.dp)
+                    GlasmioIcon("camera.viewfinder", contentDescription = null, tint = appearancePrimary(), size = 22.dp)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Gap.xs)) {
                     Text(if (code == null) "等待识别" else "识别结果", fontSize = Type.title, fontWeight = FontWeight.SemiBold, color = ink.strong)
@@ -197,7 +197,7 @@ fun ScanScreen(onBack: () -> Unit, onSignUrl: (String) -> Unit = {}) {
 
 @Composable
 private fun ScanViewfinder() {
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = appearancePrimary()
     Canvas(Modifier.fillMaxSize()) {
         val side = minOf(size.width * 0.66f, size.height * 0.52f, 240.dp.toPx())
         val left = (size.width - side) / 2f

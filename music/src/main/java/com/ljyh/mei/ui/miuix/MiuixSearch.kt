@@ -403,9 +403,9 @@ internal fun MiuixSearchToolbar(
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     LaunchedEffect(autoFocus) { if (autoFocus) focusRequester.requestFocus() }
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        androidx.compose.material3.OutlinedTextField(query, onQueryChange,
-            modifier = Modifier.weight(1f).focusRequester(focusRequester), singleLine = true,
-            placeholder = { Text(placeholder) }, enabled = enabled,
+        com.ljyh.mei.ui.coui.CouiTextField(query, onQueryChange,
+            modifier = Modifier.weight(1f).focusRequester(focusRequester),
+            placeholder = placeholder, enabled = enabled,
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
             keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { focus.clearFocus(); onSearch(query.text) }))
         top.yukonga.miuix.kmp.basic.TextButton(cancelLabel, onCancel, enabled = enabled)
@@ -430,10 +430,10 @@ internal fun MiuixSearchBar(
         return
     }
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
-    androidx.compose.material3.OutlinedTextField(query, onQueryChange,
+    com.ljyh.mei.ui.coui.CouiTextField(query, onQueryChange,
         modifier = modifier.fillMaxWidth().focusRequester(focusRequester).onFocusChanged { onActiveChange(it.isFocused) },
-        singleLine = true, placeholder = { Text(placeholder) }, enabled = enabled,
-        trailingIcon = { if (active || query.text.isNotBlank()) top.yukonga.miuix.kmp.basic.IconButton(onClose) {
+        placeholder = placeholder, enabled = enabled,
+        trailing = { if (active || query.text.isNotBlank()) top.yukonga.miuix.kmp.basic.IconButton(onClose) {
             SfIcon("xmark", closeContentDescription) } },
         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
         keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { focus.clearFocus(); onSearch(query.text) }))

@@ -32,9 +32,26 @@ fun DiagLogDialog(onDismiss: () -> Unit, visible: Boolean = true) {
     val context = LocalContext.current
     val lines by DiagLog.lines.collectAsState()
 
+    val exportLog: () -> Unit = {
+        val ok = DiagLog.exportToDownloads(context, userInitiated = true) != null
+        Toast.makeText(
+            context,
+            if (!ok) "导出失败" else if (android.os.Build.VERSION.SDK_INT >= 29) "已导出到 Downloads 目录" else "已生成应用内快照，可点击分享发送",
+            Toast.LENGTH_LONG,
+        ).show()
+    }
     QzAlertDialog(
         visible = visible,
         onDismissRequest = onDismiss,
+        actions = listOf(
+            QzDialogAction(label = "导出", onClick = exportLog),
+            QzDialogAction(label = "分享", onClick = { DiagLog.share(context, userInitiated = true) }),
+            QzDialogAction(label = "清空", onClick = {
+                DiagLog.clear(context)
+                Toast.makeText(context, "已清空", Toast.LENGTH_SHORT).show()
+            }),
+            QzDialogAction(label = "关闭", onClick = onDismiss, dismissive = true),
+        ),
         title = { Text("诊断日志（${lines.size} 条）") },
         text = {
             Column(Modifier.heightIn(max = 420.dp)) {
@@ -61,14 +78,7 @@ fun DiagLogDialog(onDismiss: () -> Unit, visible: Boolean = true) {
         },
         confirmButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                QzButton(onClick = {
-                    val ok = DiagLog.exportToDownloads(context, userInitiated = true) != null
-                    Toast.makeText(
-                        context,
-                        if (!ok) "导出失败" else if (android.os.Build.VERSION.SDK_INT >= 29) "已导出到 Downloads 目录" else "已生成应用内快照，可点击分享发送",
-                        Toast.LENGTH_LONG,
-                    ).show()
-                }) { Text("导出") }
+                QzButton(onClick = exportLog) { Text("导出") }
                 QzButton(onClick = { DiagLog.share(context, userInitiated = true) }) { Text("分享") }
             }
         },

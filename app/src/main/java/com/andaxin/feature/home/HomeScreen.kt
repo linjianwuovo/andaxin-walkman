@@ -20,12 +20,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import com.andaxin.core.design.LocalAppearanceStyle
 import com.andaxin.core.design.XiaomiSoftGlassHeading
 import com.andaxin.core.settings.AppearanceStyle
+import com.andaxin.core.design.appearanceOnPrimary
 import com.andaxin.core.design.appearancePageBackground
+import com.andaxin.core.design.appearancePrimary
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -40,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalDensity
@@ -491,7 +493,7 @@ fun HomeScreen(open: (String) -> Unit = {}, modifier: Modifier = Modifier) {
                             label = name,
                             value = v,
                             unit = "",
-                            accent = if (v != "—" && v != "0") MaterialTheme.colorScheme.primary else null,
+                            accent = if (v != "—" && v != "0") appearancePrimary() else null,
                             modifier = Modifier
                                 .weight(1f)
                                 .pressClick(shrink = false) { open(com.andaxin.shell.affairTab(i)) },
@@ -540,17 +542,24 @@ private fun NextClassCard(slot: TimetableSlot, nowMinute: Int, dark: Boolean, mo
     }
 
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
-    val bg = if (dark) {
-        Brush.linearGradient(listOf(Palette.NightCardBlue, Color(0xFF16213F)))
+    // 原生皮肤用各自色板的主行动色；液态玻璃保留原来那张蓝渐变。
+    val glass = LocalAppearanceStyle.current == AppearanceStyle.Glass
+    val accent = appearancePrimary()
+    val bg = if (glass) {
+        if (dark) {
+            Brush.linearGradient(listOf(Palette.NightCardBlue, Color(0xFF16213F)))
+        } else {
+            Brush.linearGradient(listOf(Color(0xFF2F6BFF), Color(0xFF1E44C9)))
+        }
     } else {
-        Brush.linearGradient(listOf(Color(0xFF2F6BFF), Color(0xFF1E44C9)))
+        SolidColor(accent)
     }
     Column(
         modifier
             .fillMaxWidth()
             .clip(shape)
             .background(bg, shape)
-            .glassEdge(shape)
+            .then(if (glass) Modifier.glassEdge(shape) else Modifier)
             .padding(Gap.lg),
     ) {
         Text(
@@ -575,8 +584,8 @@ private fun NextClassCard(slot: TimetableSlot, nowMinute: Int, dark: Boolean, mo
             Box(
                 Modifier
                     .clip(Radius.field)
-                    .background(Color.White.copy(alpha = if (dark) 0.14f else 0.18f))
-                    .glassEdge(Radius.field)
+                    .background(if (glass) Color.White.copy(alpha = if (dark) 0.14f else 0.18f) else appearanceOnPrimary().copy(alpha = 0.16f))
+                    .then(if (glass) Modifier.glassEdge(Radius.field) else Modifier)
                     .padding(horizontal = Gap.md, vertical = Gap.sm),
             ) {
                 Text(pill, fontSize = Type.meta, lineHeight = Type.metaLine, color = Color.White, fontWeight = FontWeight.Medium)

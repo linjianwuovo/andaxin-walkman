@@ -27,7 +27,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import com.andaxin.core.design.AppearanceButton
 import com.andaxin.core.design.AppearanceContentRow
@@ -63,6 +62,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.andaxin.core.design.Gap
+import com.andaxin.core.design.appearancePrimary
+import com.andaxin.core.design.appearanceSurfaceVariant
 import com.andaxin.core.design.LocalInk
 import com.andaxin.core.design.LocalSamplingBackdrop
 import com.andaxin.core.design.Radius
@@ -451,7 +452,7 @@ private fun WeekDateStrip(
     val counts = remember(slots) { slots.groupingBy { it.day }.eachCount() }
     val items = remember(labels) { DAYS.mapIndexed { index, name -> index + 1 to "$name ${labels[index]}" } }
     val ink = LocalInk.current
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = appearancePrimary()
     val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val width = maxOf(maxWidth, 38.dp * DAYS.size * fontScale)
@@ -496,7 +497,7 @@ private fun Grid(
     onPickDay: (Int) -> Unit,
 ) {
     val ink = LocalInk.current
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = appearancePrimary()
     val byDay = remember(slots) { slots.groupBy { it.day }.mapValues { (_, v) -> v.sortedBy { it.startPeriod } } }
     val morningByDay = remember(mornings) {
         mornings.groupBy { it.day }.mapValues { (_, v) -> v.sortedBy { it.course } }
@@ -665,14 +666,14 @@ private fun DayList(slots: List<TimetableSlot>, mornings: List<TimetableSlot>, c
 @Composable
 private fun TimetableEmpty(title: String) {
     val ink = LocalInk.current
-    val theme = MaterialTheme.colorScheme
+    val surface = appearanceSurfaceVariant()
     Column(
         Modifier.fillMaxWidth().heightIn(min = 180.dp).padding(vertical = Gap.lg),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Gap.md, Alignment.CenterVertically),
     ) {
         Canvas(Modifier.size(68.dp)) {
-            drawCircle(theme.surface.copy(alpha = 0.75f), radius = size.minDimension / 2f - 1.dp.toPx())
+            drawCircle(surface.copy(alpha = 0.75f), radius = size.minDimension / 2f - 1.dp.toPx())
             drawCircle(ink.faint.copy(alpha = 0.48f), radius = size.minDimension / 2f - 1.dp.toPx(), style = Stroke(1.dp.toPx()))
             for (x in listOf(0.39f, 0.61f)) {
                 drawCircle(ink.body, radius = 2.7.dp.toPx(), center = Offset(size.width * x, size.height * 0.49f))

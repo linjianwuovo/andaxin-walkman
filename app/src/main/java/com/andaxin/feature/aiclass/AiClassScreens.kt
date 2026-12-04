@@ -24,7 +24,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import kotlinx.coroutines.launch
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import kotlinx.coroutines.delay
@@ -48,6 +47,10 @@ import com.andaxin.shell.LoadWhy
 import com.andaxin.shell.pressClick
 import com.andaxin.app.LocalAppGraph
 import com.andaxin.core.design.Gap
+import com.andaxin.core.design.appearanceError
+import com.andaxin.core.design.appearanceOnPrimary
+import com.andaxin.core.design.appearancePrimary
+import com.andaxin.core.design.appearanceSurfaceVariant
 import com.andaxin.core.design.LocalInk
 import com.andaxin.core.design.Palette
 import com.andaxin.core.design.Radius
@@ -377,7 +380,7 @@ fun CourseDetailScreen(courseId: String, open: (String) -> Unit, onBack: () -> U
                                 Spacer(Modifier.height(Gap.sm))
                                 when {
                                     sectionItems == null && sectionWhy == null -> Text("…", fontSize = Type.meta, color = ink.faint)
-                                    sectionWhy != null -> Text(sectionWhy!!, fontSize = Type.meta, color = MaterialTheme.colorScheme.error)
+                                    sectionWhy != null -> Text(sectionWhy!!, fontSize = Type.meta, color = appearanceError())
                                     sectionItems!!.isEmpty() -> Text(
                                         "这一节没有内容。",
                                         fontSize = Type.meta, color = ink.faint,
@@ -435,7 +438,7 @@ private fun SignCounts(a: AiAttendance) {
             Column(
                 Modifier
                     .weight(1f)
-                    .background(MaterialTheme.colorScheme.surface, Radius.tag)
+                    .background(appearanceSurfaceVariant(), Radius.tag)
                     .padding(vertical = Gap.md),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -444,7 +447,7 @@ private fun SignCounts(a: AiAttendance) {
                     fontSize = Type.title,
                     fontWeight = FontWeight.Medium,
                     // 旷课/迟到只要不是 0 就该扎眼一点，出勤那两格不跟着变色
-                    color = if (n > 0 && (name == "旷课" || name == "迟到")) MaterialTheme.colorScheme.error else ink.strong,
+                    color = if (n > 0 && (name == "旷课" || name == "迟到")) appearanceError() else ink.strong,
                 )
                 Spacer(Modifier.height(Gap.xxs))
                 Text(name, fontSize = Type.micro, color = ink.muted)
@@ -482,7 +485,7 @@ fun AiClassListScreen(open: (String) -> Unit, onBack: () -> Unit) {
     var codeOk by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = appearancePrimary()
     val controlHeight = maxOf(48.dp, 24.dp * LocalDensity.current.fontScale + 24.dp)
     ScaffoldPage(title = "AI 课堂", onBack = onBack) {
         Sheet(contentPadding = Gap.lg) {
@@ -534,7 +537,7 @@ fun AiClassListScreen(open: (String) -> Unit, onBack: () -> Unit) {
                     fontSize = Type.body,
                     fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center,
-                    color = if (codeReady) MaterialTheme.colorScheme.onPrimary else ink.faint,
+                    color = if (codeReady) appearanceOnPrimary() else ink.faint,
                 )
             }
             codeMsg?.let {
@@ -544,7 +547,7 @@ fun AiClassListScreen(open: (String) -> Unit, onBack: () -> Unit) {
                     fontSize = Type.meta,
                     lineHeight = Type.metaLine,
                     color = if (codeOk) (if (ink.dark) Palette.NightTeal else Palette.TealInk)
-                    else MaterialTheme.colorScheme.error,
+                    else appearanceError(),
                 )
             }
         }
@@ -632,7 +635,7 @@ private fun AiClassShortcut(
     modifier: Modifier = Modifier,
 ) {
     val ink = LocalInk.current
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = appearancePrimary()
     Sheet(modifier = modifier.pressClick(onClick = onClick), contentPadding = Gap.lg) {
         GlasmioIcon(
             if (symbol == "qrcode.viewfinder") "camera.viewfinder" else symbol,

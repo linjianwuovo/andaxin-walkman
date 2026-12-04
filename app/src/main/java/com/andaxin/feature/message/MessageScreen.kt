@@ -18,11 +18,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import com.andaxin.core.design.AppearanceContentRow
 import com.andaxin.core.design.LocalAppearanceStyle
 import com.andaxin.core.design.appearancePageBackground
+import com.andaxin.core.design.appearanceError
+import com.andaxin.core.design.appearancePrimary
 import com.andaxin.core.settings.AppearanceStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -83,7 +84,7 @@ fun MessageScreen(modifier: Modifier = Modifier) {
                         text = "${state.items.size} 条消息 · $unreadCount 条未读",
                         fontSize = Type.meta,
                         lineHeight = Type.metaLine,
-                        color = if (unreadCount > 0) MaterialTheme.colorScheme.primary else ink.muted,
+                        color = if (unreadCount > 0) appearancePrimary() else ink.muted,
                     )
                 }
             }
@@ -119,7 +120,7 @@ fun MessageScreen(modifier: Modifier = Modifier) {
             // 标已读没成，红点就还在那儿 —— 这时候必须说一句为什么，不然看着像点了没反应
             state.readError?.let {
                 Spacer(Modifier.height(Gap.md))
-                Text(it, fontSize = Type.meta, lineHeight = Type.metaLine, color = MaterialTheme.colorScheme.error)
+                Text(it, fontSize = Type.meta, lineHeight = Type.metaLine, color = appearanceError())
             }
 
             Spacer(Modifier.height(Gap.lg))
@@ -155,7 +156,7 @@ private fun MessageRow(item: MessageItem, armed: Boolean = false, onClick: () ->
                 .heightIn(min = 48.dp).padding(vertical = Rhythm.rowV),
         ) {
             if (item.unread) {
-                Box(Modifier.padding(top = 7.dp).size(6.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+                Box(Modifier.padding(top = 7.dp).size(6.dp).background(appearancePrimary(), CircleShape))
                 Spacer(Modifier.width(Gap.sm))
             }
             Column(Modifier.weight(1f)) {
@@ -194,7 +195,7 @@ private fun MessageTime(item: MessageItem, armed: Boolean) {
     val ink = LocalInk.current
     if (armed) {
         Text("再按一次标已读", fontSize = Type.micro, lineHeight = Type.metaLine,
-            color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(bottom = Gap.xxs))
+            color = appearanceError(), modifier = Modifier.padding(bottom = Gap.xxs))
     }
     Text(item.sentAt.substringAfter(' ').ifBlank { item.sentAt },
         fontSize = Type.micro, lineHeight = Type.microLine, color = ink.muted)

@@ -10,6 +10,10 @@ class AppearanceStylePolicyTest {
         assertEquals(AppearanceStyle.Xiaomi, detectAppearanceStyle(RomSnapshot(fingerprint = "xiaomi/miui/venus")))
         assertEquals(
             AppearanceStyle.Xiaomi,
+            detectAppearanceStyle(RomSnapshot(fingerprint = "Xiaomi/venus/venus:17/CP2A.260605.016/OS4.0.4.0.XPBCNXM:user/release-keys")),
+        )
+        assertEquals(
+            AppearanceStyle.Xiaomi,
             detectAppearanceStyle(RomSnapshot(properties = mapOf("ro.miui.ui.version.name" to "V816"))),
         )
     }
@@ -63,7 +67,7 @@ class AppearanceStylePolicyTest {
     }
 
     @Test
-    fun manualChoiceWinsAndAutoReevaluatesRom() {
+    fun manualChoiceWinsAndRomDetectionCanBeResolvedOnce() {
         val colorOs = RomSnapshot(display = "ColorOS 15")
         assertEquals(AppearanceStyle.Xiaomi, resolveAppearanceStyle(AppearanceStyle.Xiaomi, colorOs))
         assertEquals(AppearanceStyle.Glass, resolveAppearanceStyle(AppearanceStyle.Glass, colorOs))
@@ -72,7 +76,7 @@ class AppearanceStylePolicyTest {
     }
 
     @Test
-    fun missingOrInvalidPersistedPreferenceSafelyUsesAuto() {
+    fun missingOrInvalidPersistedPreferenceTriggersFirstRunDetection() {
         assertEquals(AppearanceStyle.Auto, AppearanceStyle.parse(null))
         assertEquals(AppearanceStyle.Auto, AppearanceStyle.parse("not-a-style"))
         assertEquals(AppearanceStyle.COUI, AppearanceStyle.parse("COUI"))

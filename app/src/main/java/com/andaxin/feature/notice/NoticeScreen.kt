@@ -200,6 +200,5 @@ fun NoticeDetailScreen(id: String, onBack: () -> Unit) {
             error != null -> ErrorLine(error.orEmpty())
             else -> Text("正在拉这一条…", fontSize = Type.body, color = ink.faint)
         }
-        ShelfTail()
     }
 }
