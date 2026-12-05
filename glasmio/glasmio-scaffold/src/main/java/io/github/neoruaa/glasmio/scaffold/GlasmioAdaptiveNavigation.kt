@@ -59,6 +59,7 @@ import kotlin.math.roundToInt
 import kotlin.math.exp
 import kotlin.math.abs
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.first
 
 /** UIKit's 500 ms critical spring, including its velocity-dependent duration conversion. */
 internal object IosSidebarSpring : FloatAnimationSpec {
@@ -202,13 +203,16 @@ fun GlasmioAdaptiveNavigationScaffold(
     val open = layout == GlasmioNavigationLayout.TopTabs && sidebarEnabled && state.sidebarExpanded
     val coordinator = remember(state) { AdaptiveSidebarCoordinator(open) }
     val native = coordinator.motion
-    val usesTabMorph = layout == GlasmioNavigationLayout.TopTabs &&
+    coordinator.requestedExpandedMorph = open && sidebarTransition == GlasmioSidebarTransition.Automatic
+    val morphAvailable = layout == GlasmioNavigationLayout.TopTabs &&
         sidebarTransition == GlasmioSidebarTransition.Automatic && coordinator.tabHosts > 0
-    coordinator.usesTabMorph = usesTabMorph
+    val usesTabMorph = coordinator.usesTabMorph
     val progress = remember { Animatable(if (open) 1f else 0f) }
-    LaunchedEffect(open, layout, sidebarEnabled, usesTabMorph) {
-        if (usesTabMorph || layout == GlasmioNavigationLayout.BottomBar || !sidebarEnabled) progress.snapTo(0f)
-        else progress.animateTo(if (open) 1f else 0f, IosSidebarSpring)
+    LaunchedEffect(open, layout, sidebarEnabled, morphAvailable) {
+        synchronizeSidebarPresentation(
+            coordinator, progress, morphAvailable, open,
+            layout == GlasmioNavigationLayout.TopTabs && sidebarEnabled,
+        )
     }
     val density = LocalDensity.current
     val configuration = LocalConfiguration.current
@@ -234,9 +238,8 @@ fun GlasmioAdaptiveNavigationScaffold(
     // can correct the endpoint without restarting or completing the morph.
     val tabsFrame = coordinator.measuredTabsBounds
     LaunchedEffect(open, usesTabMorph, tabsFrame, sideFrame, layout, sidebarEnabled, density.density) {
-        if (!usesTabMorph || layout == GlasmioNavigationLayout.BottomBar || !sidebarEnabled) {
-            native.snapTo(false)
-        } else if (tabsFrame != null && sideFrame.width > 0f && sideFrame.height > 0f) {
+        if (usesTabMorph && layout == GlasmioNavigationLayout.TopTabs && sidebarEnabled &&
+            tabsFrame != null && sideFrame.width > 0f && sideFrame.height > 0f) {
             native.updateGeometry(tabsFrame, sideFrame, density.density)
             native.retarget(open)
         }
@@ -379,5 +382,34 @@ fun GlasmioAdaptiveNavigationScaffold(
                 foreground.place(0, 0)
             }
         }
+    }
+}
+
+/** Publish a new owner only after its inset matches the presentation already on screen. */
+internal suspend fun synchronizeSidebarPresentation(
+    coordinator: AdaptiveSidebarCoordinator,
+    progress: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
+    morphAvailable: Boolean,
+    open: Boolean,
+    enabled: Boolean,
+) {
+    val native = coordinator.motion
+    if (!enabled) {
+        progress.snapTo(0f)
+        native.snapTo(false)
+        coordinator.usesTabMorph = false
+    } else if (morphAvailable) {
+        if (!coordinator.usesTabMorph) {
+            progress.animateTo(if (open) 1f else 0f, IosSidebarSpring)
+            native.snapTo(open)
+            coordinator.usesTabMorph = true
+        }
+    } else {
+        if (coordinator.usesTabMorph) {
+            snapshotFlow { native.running }.first { !it }
+            progress.snapTo(native.contentInsetProgress)
+            coordinator.usesTabMorph = false
+        }
+        progress.animateTo(if (open) 1f else 0f, IosSidebarSpring)
     }
 }
