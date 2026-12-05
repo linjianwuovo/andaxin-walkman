@@ -105,14 +105,22 @@ internal fun AppearanceButton(
         AppearanceStyle.Xiaomi -> MiuixButton(
             onClick = onClick, modifier = target, enabled = enabled,
             minWidth = 0.dp, minHeight = 48.dp, insideMargin = margin,
-            colors = if (selected) MiuixButtonDefaults.buttonColors(color = MiuixTheme.colorScheme.primary.copy(alpha = 0.18f)) else MiuixButtonDefaults.buttonColors(),
+            colors = when {
+                selected -> MiuixButtonDefaults.buttonColors(color = MiuixTheme.colorScheme.primary.copy(alpha = 0.18f))
+                navigationSurfaceColor != null -> MiuixButtonDefaults.buttonColors(color = navigationSurfaceColor)
+                else -> MiuixButtonDefaults.buttonColors()
+            },
             content = content,
         )
         AppearanceStyle.COUI -> CouiButton(
             onClick = onClick, modifier = target, enabled = enabled,
             minWidth = 0.dp, minHeight = 48.dp, insideMargin = margin,
             materialBackdrop = false,
-            colors = if (selected) CouiButtonDefaults.buttonColors(color = COUITheme.colorScheme.primary.copy(alpha = 0.18f)) else CouiButtonDefaults.buttonColors(),
+            colors = when {
+                selected -> CouiButtonDefaults.buttonColors(color = COUITheme.colorScheme.primary.copy(alpha = 0.18f))
+                navigationSurfaceColor != null -> CouiButtonDefaults.buttonColors(color = navigationSurfaceColor)
+                else -> CouiButtonDefaults.buttonColors()
+            },
             content = content,
         )
         AppearanceStyle.Glass -> GlasmioButton(onClick = onClick, modifier = target, enabled = enabled, sampleBackdrop = sampleBackdrop, navigationSurfaceColor = navigationSurfaceColor, content = content)

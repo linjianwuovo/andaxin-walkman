@@ -831,19 +831,13 @@ fun LoadWhy(why: String?, modifier: Modifier = Modifier, wide: Boolean = true) {
                     )
                 }
             } else {
-                if (LocalAppearanceStyle.current == AppearanceStyle.Glass) {
-                    Text(
-                        text = "去登录",
-                        fontSize = Type.meta,
-                        color = appearancePrimary(),
-                        modifier = Modifier.pressClick { scope.launch { graph.session.leaveBrowsing() } }
-                            .heightIn(min = 48.dp).wrapContentHeight(Alignment.CenterVertically),
-                    )
-                } else {
-                    AppearanceButton(
-                        onClick = { scope.launch { graph.session.leaveBrowsing() } }, compact = true,
-                    ) { Text("去登录", fontSize = Type.meta) }
-                }
+                Text(
+                    text = "去登录",
+                    fontSize = Type.meta,
+                    color = appearancePrimary(),
+                    modifier = Modifier.pressClick { scope.launch { graph.session.leaveBrowsing() } }
+                        .heightIn(min = 48.dp).wrapContentHeight(Alignment.CenterVertically),
+                )
             }
         }
     }

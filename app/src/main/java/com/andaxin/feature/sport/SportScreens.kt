@@ -909,19 +909,13 @@ private fun SportInlineAction(
     verticalPadding: androidx.compose.ui.unit.Dp,
     onClick: () -> Unit,
 ) {
-    if (LocalAppearanceStyle.current == AppearanceStyle.Glass) {
-        Text(
-            text = text,
-            fontSize = Type.meta,
-            color = color,
-            modifier = Modifier.pressClick(shrink = false, onClick = onClick)
-                .padding(vertical = verticalPadding),
-        )
-    } else {
-        AppearanceButton(onClick = onClick, compact = true) {
-            Text(text, fontSize = Type.meta, color = color, textAlign = TextAlign.Center)
-        }
-    }
+    Text(
+        text = text,
+        fontSize = Type.meta,
+        color = color,
+        modifier = Modifier.pressClick(shrink = false, onClick = onClick)
+            .padding(vertical = verticalPadding),
+    )
 }
 
 @Composable
