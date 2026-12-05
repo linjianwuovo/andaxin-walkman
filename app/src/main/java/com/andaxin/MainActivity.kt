@@ -114,10 +114,7 @@ class MainActivity : ComponentActivity() {
                 ) {
                     Box(
                         modifier = Modifier.fillMaxSize().background(Color(0xFF2563EB)),
-                        contentAlignment = androidx.compose.ui.Alignment.Center,
-                    ) {
-                        androidx.compose.material3.CircularProgressIndicator(color = Color.White)
-                    }
+                    )
                 }
             } else {
                 AndaXinTheme(

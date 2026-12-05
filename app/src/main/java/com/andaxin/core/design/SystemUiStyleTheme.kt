@@ -23,12 +23,8 @@ fun AppearanceStyle.displayName(): String = when (this) {
     AppearanceStyle.Glass -> "液态玻璃"
 }
 
-fun AppearanceStyle.toMusicUiStyle(): MusicUiStyle = when (this) {
-    AppearanceStyle.Auto -> error("Resolve Auto before providing music style")
-    AppearanceStyle.Xiaomi -> MusicUiStyle.Miuix
-    AppearanceStyle.COUI -> MusicUiStyle.COUI
-    AppearanceStyle.Glass -> MusicUiStyle.Glass
-}
+/** 用户要求：底栏与音乐整体不随界面风格变，永远保持原版液态玻璃。 */
+fun AppearanceStyle.toMusicUiStyle(): MusicUiStyle = MusicUiStyle.Glass
 
 @Composable
 internal fun SystemUiStyleTheme(

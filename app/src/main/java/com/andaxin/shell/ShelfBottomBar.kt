@@ -5,8 +5,6 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import com.andaxin.core.design.LocalAppearanceStyle
-import com.andaxin.core.settings.AppearanceStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
@@ -67,13 +65,6 @@ internal fun ShelfBottomBar(
     modifier: Modifier = Modifier,
     trailingSelected: Boolean = false,
 ) {
-    if (LocalAppearanceStyle.current != AppearanceStyle.Glass) {
-        NativeShelfBottomBar(
-            selected = if (trailingSelected) Shelf.Me else selected,
-            labels = labels, onSelected = onSelected, modifier = modifier.fillMaxWidth(),
-        )
-        return
-    }
     val bottomMargin = maxOf(
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
         ShelfBottomMarginFloor,
