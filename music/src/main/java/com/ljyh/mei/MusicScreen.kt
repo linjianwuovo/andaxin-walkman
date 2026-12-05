@@ -63,6 +63,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import io.github.suqi8.coui.kmp.basic.NavigationBarItem as CouiNavigationBarItem
+import top.yukonga.miuix.kmp.basic.NavigationBarItem as MiuixNavigationBarItem
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -1907,17 +1908,23 @@ private fun AnimatedBottomNavigationRow(
     onSearchBoundsChanged: (androidx.compose.ui.geometry.Rect) -> Unit = {},
 ) {
     if (com.ljyh.mei.ui.miuix.isMiuix) {
+        val allItems = items + GlasmioTabItem(Index.Search, stringResource(R.string.app_tab_search), SfSymbol.Search)
+        val iconResolver = io.github.neoruaa.glasmio.icons.LocalGlasmioIconResolver.current
+        val icons = allItems.map { iconResolver.resolve(it.symbol.systemName) ?: Icons.Filled.Circle }
         top.yukonga.miuix.kmp.basic.NavigationBar(
             modifier = Modifier.fillMaxWidth().padding(bottom = bottomMargin).offset {
                 IntOffset(0, ((bottomMargin + NavigationBarHeight) * playerBottomSheetState.progress.coerceIn(0f, 1f)).roundToPx())
             }, defaultWindowInsetsPadding = false) {
-            (items + GlasmioTabItem(Index.Search, stringResource(R.string.app_tab_search), SfSymbol.Search)).forEach { item ->
-                top.yukonga.miuix.kmp.basic.TextButton(
-                    text = if (item.key == selectedKey) "• ${item.label}" else item.label,
+            allItems.forEachIndexed { index, item ->
+                MiuixNavigationBarItem(
+                    selected = item.key == selectedKey,
                     onClick = { if (item.key == Index.Search) onSearchClick() else onSelected(item.key) },
-                    modifier = Modifier.weight(1f).onGloballyPositioned {
+                    icon = icons[index],
+                    label = item.label,
+                    modifier = Modifier.onGloballyPositioned {
                         if (item.key == Index.Search) onSearchBoundsChanged(it.boundsInWindow())
-                    })
+                    },
+                )
             }
         }
         return

@@ -81,7 +81,7 @@ GNU GPL v3，全文见 [LICENSE](LICENSE)。
 
 这一条是硬的：本仓含有 MeiloX 1.55.1（GPLv3）的派生代码，所以**宿主开源代码**按 GPLv3 分发，而不是原来那套 Apache-2.0。你拿这份源码去改、去发，条件都写在 LICENSE 里；其中一条是：分发二进制的时候，必须把对应源码按同样的许可一起给出去。
 
-- Android0.9.66/205的 APK、匹配源码 ZIP、verification.json 和 SHA-256已随本次 GitHub Release 一并发布。请按 Release 内核对源码修订和哈希；公开 v0.9.64 仅是宿主基线，不是本集成版的对应源码。
+- Android0.9.67/206 的 APK、匹配源码 ZIP、verification.json 和 SHA-256已随本次 GitHub Release 一并发布。请按 Release 内核对源码修订和哈希；公开 v0.9.64 仅是宿主基线，不是本集成版的对应源码。
 - 趣智校园保留 qzxy/README.md 中原作者署名及个人学习/非商业使用限制，原使用条款继续生效；本仓库不在源码中声明额外公开再分发权利，也不将该模块重新授权为 GPL。若权利人提出侵权通知，可按 GitHub 流程下架该版本及其资产。
 - 这是 MeiloX 的修改版本，改了哪些、从哪个提交开始改的：见 [NOTICE](NOTICE) 第一节（GPLv3 §5(a) 要求的那份声明）
 - 第三方组件的许可、机制参考的来源、以及和轻小信那条线（MIT）的关系：逐条列在 [NOTICE](NOTICE)

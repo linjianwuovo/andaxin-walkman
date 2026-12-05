@@ -1,7 +1,7 @@
 # 趣智校园 Lite（qzxy-lite）
 
 一个用于校园热水/洗浴场景的轻量第三方 Android 客户端，基于 Kotlin + Jetpack Compose 从零实现，
-当前副本是面向 AndaXin 功能接入的 Android library 安全修订；已随 AndaXin 0.9.66 公开版本一并发布，下列使用限制继续有效。
+当前副本是面向 AndaXin 功能接入的 Android library 安全修订；已随 AndaXin 0.9.67 公开版本一并发布，下列使用限制继续有效。
 
 > 本项目仅供学习研究与个人使用，请勿用于商业用途；「趣智校园」名称及相关服务归原厂所有。
 
