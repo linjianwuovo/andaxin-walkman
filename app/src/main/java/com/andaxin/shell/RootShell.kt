@@ -1009,10 +1009,11 @@ private fun ShelfHost(
                                 items = shelfTabs,
                                 selectedKey = shelfNav.active,
                                 onSelected = { key ->
-                                    if (key is Shelf) {
-                                        // 同底栏：先把高亮挪过去再翻页，水滴才跟手。
+                                    if (key is Shelf && (key != shelfNav.active ||
+                                            pager.currentPage != key.ordinal || pager.isScrollInProgress)) {
                                         shelfNav.select(key)
-                                        scope.launch { pager.animateScrollToPage(key.ordinal) }
+                                        // 宽屏 Tab 直接切到目标，避免横跨中间页及重复滚动造成闪跳。
+                                        scope.launch { pager.scrollToPage(key.ordinal) }
                                     }
                                 },
                                 onSearchClick = { open(Route.MORE) },

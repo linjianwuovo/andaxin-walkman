@@ -337,9 +337,9 @@ fun GlasmioNavigationScaffold(
     val adaptive = LocalAdaptiveSidebarCoordinator.current
     DisposableEffect(adaptive, topBar != null) {
         if (adaptive != null && topBar != null) adaptive.tabHosts++
-        onDispose { if (adaptive != null && topBar != null) adaptive.tabHosts-- }
+        onDispose { if (adaptive != null && topBar != null) adaptive.detachTabHost() }
     }
-    titles.hasTopTabs = topBar != null && !(adaptive?.usesTabMorph == true && adaptive.motion.expanded)
+    titles.hasTopTabs = topBar != null && adaptive?.tabsExpanded != true
     SideEffect { titles.update(frame, source, target) }
     val headerTop = WindowInsets.glasmioPageHeaderInsets.asPaddingValues().calculateTopPadding()
     val padding = PaddingValues(start = IosPageHorizontalPadding, top = headerTop + 72.dp, end = IosPageHorizontalPadding)
