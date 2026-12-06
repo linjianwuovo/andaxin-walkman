@@ -85,6 +85,7 @@ internal fun TabSidebarContentPreview(
     bounds: () -> Rect,
     cornerRadius: () -> Float,
     progress: () -> Float,
+    outlineCache: TabSidebarPreviewOutlineCache<Outline>,
 ) {
     val density = LocalDensity.current
     val rendered = rememberGraphicsLayer()
@@ -119,8 +120,14 @@ internal fun TabSidebarContentPreview(
                         .asComposeRenderEffect()
                 }
             } else null
-            val shape = RoundedRectangle(with(density) { cornerRadius().coerceAtLeast(0f).toDp() })
-            val outline = shape.createOutline(Size(frame.width, frame.height), layoutDirection, density)
+            val radius = cornerRadius().coerceAtLeast(0f)
+            val outline = outlineCache.getOrCreate(
+                TabSidebarPreviewOutlineKey(frame.width, frame.height, radius,
+                    density.density, density.fontScale, layoutDirection),
+            ) {
+                RoundedRectangle(with(density) { radius.toDp() })
+                    .createOutline(Size(frame.width, frame.height), layoutDirection, density)
+            }
             clip.rewind()
             clip.apply {
                 when (outline) {

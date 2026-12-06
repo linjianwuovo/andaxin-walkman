@@ -90,6 +90,33 @@ class CompactSidebarTest {
         }
     }
 
+    @Test fun topTabsModeHasNoCollapsedRailAndRestoredSidebarInsetsExistImmediately() {
+        var progress = 0f
+        val insets = CompactSidebarConsumedInsets(480, 0, true) { progress }
+        val density = Density(2f)
+        assertEquals(0, insets.getLeft(density, LayoutDirection.Ltr))
+        progress = .5f
+        assertEquals(240, insets.getLeft(density, LayoutDirection.Ltr))
+        progress = 1f
+        assertEquals(480, insets.getLeft(density, LayoutDirection.Ltr))
+        assertEquals(480, insets.getRight(density, LayoutDirection.Rtl))
+    }
+
+    @Test fun restoredTopTabsInsetsInvalidateOnResizeWithoutAnAnimationFrame() {
+        val insets = CompactSidebarConsumedInsets(480, 0, true) { 1f }
+        val cached = derivedStateOf { insets.getLeft(Density(2f), LayoutDirection.Ltr) }
+        assertEquals(480, cached.value)
+        insets.update(360, 0, true)
+        Snapshot.sendApplyNotifications()
+        assertEquals(360, cached.value)
+        insets.update(360, 0, false)
+        Snapshot.sendApplyNotifications()
+        assertEquals(0, cached.value)
+        insets.update(480, 0, true)
+        Snapshot.sendApplyNotifications()
+        assertEquals(480, cached.value)
+    }
+
     @Test(timeout = 5_000) fun compactReversalKeepsItsOwnerAndCurrentWidth() = runBlocking {
         val owner = AdaptiveSidebarCoordinator(false)
         val progress = Animatable(0f)
