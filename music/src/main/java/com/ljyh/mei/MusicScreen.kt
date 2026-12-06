@@ -1,5 +1,7 @@
 package com.ljyh.mei
 
+import com.ljyh.mei.ui.component.shimmer.LocalShimmerHostVisible
+
 import com.ljyh.mei.ui.coui.CouiAppNavigationScaffold as GlasmioNavigationScaffold
 
 import android.content.ClipboardManager
@@ -1325,6 +1327,7 @@ fun MusicScreen(
                     ) {
                         CompositionLocalProvider(
                             LocalGlassBackdrop provides glassBackdrop,
+                            LocalShimmerHostVisible provides pageVisible,
                         ) {
                             val entryViewModelOwners = remember {
                                 mutableMapOf<String, MeiNavEntryViewModelStoreOwner>()

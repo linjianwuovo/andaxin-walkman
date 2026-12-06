@@ -298,11 +298,11 @@ fun LyricScreen(
                 key(System.identityHashCode(displayedLyrics.lyricLine)) {
                     val player = playerConnection.player
                     val lines = displayedLyrics.lyricLine.lines
-                    val accompanimentToMainMap = remember(lines) { lyricAccompanimentOwners(lines) }
+                    val timingIndex = remember(lines) { LyricTimingIndex(lines) }
                     // Warm the visible window near playback even before this host is shown.
                     val initialPosition = remember(player) { player.currentPosition.coerceAtLeast(0L) }
                     val listState = remember(player) {
-                        LazyListState(firstVisibleItemIndex = lyricFocusLineIndex(lines, initialPosition.toInt(), accompanimentToMainMap))
+                        LazyListState(firstVisibleItemIndex = timingIndex.at(initialPosition.toInt()).focusIndex)
                     }
                     // Rows revealed by a within-screen jump need an existing placement
                     // to animate from. Keep a full window laid out beyond each edge.
@@ -315,7 +315,7 @@ fun LyricScreen(
                     val lyricAlpha = remember(player) { Animatable(if (enterAtFullAlpha) 1f else 0f) }
                     val focusLineVisible by remember(listState, lines, keepAliveZonePx) {
                         derivedStateOf {
-                            val focusIndex = lyricFocusLineIndex(lines, animatedPosition.toInt(), accompanimentToMainMap)
+                            val focusIndex = timingIndex.at(animatedPosition.toInt()).focusIndex
                             val layout = listState.layoutInfo
                             layout.visibleItemsInfo.any { item ->
                                 item.index == focusIndex && isLyricLineVisible(
@@ -358,7 +358,7 @@ fun LyricScreen(
                             while (true) {
                                 manualScroll.resumeIfIdle(SystemClock.elapsedRealtime(), listState.isScrollInProgress)
                                 var position = player.currentPosition.coerceAtLeast(0L)
-                                var focusIndex = lyricFocusLineIndex(lines, position.toInt(), accompanimentToMainMap)
+                                var focusIndex = timingIndex.at(position.toInt()).focusIndex
                                 var jumped = false
                                 if (!manualScroll.isBrowsing && !listState.isScrollInProgress &&
                                     (focusIndex != lastFocusIndex || manualScroll.returnToPlaybackPending)
@@ -391,7 +391,7 @@ fun LyricScreen(
                                         }
                                         // Seeking may continue while the old lyrics fade out.
                                         position = player.currentPosition.coerceAtLeast(0L)
-                                        focusIndex = lyricFocusLineIndex(lines, position.toInt(), accompanimentToMainMap)
+                                        focusIndex = timingIndex.at(position.toInt()).focusIndex
                                         // A gesture may start during the fade. Leave it in control.
                                         if (!manualScroll.isBrowsing && !listState.isScrollInProgress) {
                                             if (snap) {
@@ -622,9 +622,9 @@ private fun IncomingLyricLayer(
             }
         }
     }
-    val accompanimentOwners = remember(lines) { lyricAccompanimentOwners(lines) }
+    val timingIndex = remember(lines) { LyricTimingIndex(lines) }
     val listState = remember(lines) {
-        LazyListState(firstVisibleItemIndex = lyricFocusLineIndex(lines, position().toInt(), accompanimentOwners))
+        LazyListState(firstVisibleItemIndex = timingIndex.at(position().toInt()).focusIndex)
     }
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
@@ -633,7 +633,7 @@ private fun IncomingLyricLayer(
         listState, mainLyricAnchor, density, textMeasurer, lyricData.isVerbatim,
         normalTextStyle, romanizationEnabled,
     ) {
-        snapshotFlow { lyricFocusLineIndex(lines, lyricTime, accompanimentOwners) to lyricWidthPx }
+        snapshotFlow { timingIndex.at(lyricTime).focusIndex to lyricWidthPx }
             .collect { (index, width) ->
                 val anchor = if (mainLyricAnchor == null || width <= 0) 0 else {
                     mainLyricAnchorOffset(

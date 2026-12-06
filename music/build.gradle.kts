@@ -85,6 +85,8 @@ kotlin {
 }
 
 dependencies {
+    testImplementation(musiclibs.junit)
+
     implementation(musiclibs.bcprov.jdk18on)
     implementation(musiclibs.androidx.core.ktx)
     implementation(musiclibs.androidx.lifecycle.runtime.ktx)

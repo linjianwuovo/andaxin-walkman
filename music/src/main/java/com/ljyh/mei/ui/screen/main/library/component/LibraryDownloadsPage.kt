@@ -97,6 +97,8 @@ import com.ljyh.mei.source.api.SourceAlbum
 import com.ljyh.mei.ui.model.MoreAction
 import com.ljyh.mei.utils.DownloadManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -149,13 +151,17 @@ internal fun LibraryDownloadsPage(
             scope.launch { db.songDao().updatePath(song.id, null) }
         }
     }
-    val entries = remember(songs, tasks, search.text, filter, sort) {
-        buildDownloadLibraryEntries(songs, tasks, search.text.trim(), filter, sort)
+    val query = search.text
+    val library by produceState<DownloadLibrarySnapshot?>(null, songs, tasks, query, filter, sort) {
+        val snapshot = withContext(Dispatchers.Default) {
+            val computation = currentCoroutineContext()
+            deriveDownloadLibrarySnapshot(songs, tasks, query, filter, sort) { computation.ensureActive() }
+        }
+        // produceState retains the previous snapshot until this latest request completes.
+        value = snapshot
     }
-    val allEntries = remember(songs, tasks) {
-        buildDownloadLibraryEntries(songs, tasks, "", DownloadLibraryFilter.All, DownloadLibrarySort.Recent)
-    }
-    val playable = entries.filter { it.canPlay }
+    val entries = library?.entries.orEmpty()
+    val playable = remember(entries) { entries.filter { it.canPlay } }
     val pageTitle = stringResource(if (isCategoryPage) R.string.app_tab_library_downloads else R.string.app_tab_library)
     val queueTitle = stringResource(R.string.app_tab_library_downloads)
     fun play(entry: DownloadLibraryEntry) {
@@ -264,7 +270,10 @@ internal fun LibraryDownloadsPage(
                 )
             }
         }
-        if (entries.isEmpty()) item("offline-empty") {
+        if (library == null) item("offline-loading") {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(3.dp), color = colors.accent, trackColor = colors.separator)
+        }
+        if (library != null && entries.isEmpty()) item("offline-empty") {
             Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SfIcon("music.note", null, size = 42.dp, tint = colors.secondaryContent)
                 Text(stringResource(if (search.text.isNotBlank()) R.string.no_search_results else R.string.local_library_empty), style = IosTypography.headline, color = colors.content)
@@ -298,7 +307,7 @@ internal fun LibraryDownloadsPage(
             GlasmioCascadingMenuItem(stringResource(value.labelRes()), systemName = if (value == sort) "checkmark" else null, onClick = { sort = value })
         },
     )
-    allEntries.firstOrNull { it.key == selectedKey }?.let { entry ->
+    selectedKey?.let { library?.byKey?.get(it) }?.let { entry ->
         val song = entry.song
         val task = entry.task
         val metadata = song?.toMediaMetadata()

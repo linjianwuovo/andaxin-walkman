@@ -24,6 +24,27 @@ data class DownloadLibraryEntry(
 enum class DownloadLibraryFilter { All, Downloaded, Local, Active }
 enum class DownloadLibrarySort { Recent, Title, Artist }
 
+internal data class DownloadLibrarySnapshot(
+    val entries: List<DownloadLibraryEntry>,
+    val byKey: Map<String, DownloadLibraryEntry>,
+)
+
+internal fun deriveDownloadLibrarySnapshot(
+    songs: List<Song>,
+    tasks: List<DownloadTask>,
+    query: String,
+    filter: DownloadLibraryFilter,
+    sort: DownloadLibrarySort,
+    checkActive: () -> Unit = {},
+): DownloadLibrarySnapshot {
+    checkActive()
+    val joined = joinDownloadLibraryEntries(songs, tasks)
+    checkActive()
+    val entries = selectDownloadLibraryEntries(joined, query, filter, sort)
+    checkActive()
+    return DownloadLibrarySnapshot(entries, joined.associateBy(DownloadLibraryEntry::key))
+}
+
 /** Joins stored files and tasks without showing a scanned copy of the same file twice. */
 fun buildDownloadLibraryEntries(
     songs: List<Song>,
@@ -31,6 +52,13 @@ fun buildDownloadLibraryEntries(
     query: String = "",
     filter: DownloadLibraryFilter = DownloadLibraryFilter.All,
     sort: DownloadLibrarySort = DownloadLibrarySort.Recent,
+): List<DownloadLibraryEntry> = selectDownloadLibraryEntries(
+    joinDownloadLibraryEntries(songs, tasks), query, filter, sort,
+)
+
+private fun joinDownloadLibraryEntries(
+    songs: List<Song>,
+    tasks: List<DownloadTask>,
 ): List<DownloadLibraryEntry> {
     val uniqueTasks = tasks.distinctBy(DownloadTask::songId)
     val taskIds = uniqueTasks.mapTo(hashSetOf(), DownloadTask::songId)
@@ -43,11 +71,19 @@ fun buildDownloadLibraryEntries(
             ?.let(paths::add) ?: true
     }
     val songsById = uniqueSongs.associateBy(Song::id)
-    val entries = uniqueTasks.map { task ->
+    return uniqueTasks.map { task ->
         DownloadLibraryEntry(task.songId, songsById[task.songId], task)
     } + uniqueSongs.filter { it.id !in taskIds }.map { song ->
         DownloadLibraryEntry(song.id, song, null)
     }
+}
+
+private fun selectDownloadLibraryEntries(
+    entries: List<DownloadLibraryEntry>,
+    query: String,
+    filter: DownloadLibraryFilter,
+    sort: DownloadLibrarySort,
+): List<DownloadLibraryEntry> {
     val search = query.trim()
     val visible = entries.filter { entry ->
         val matchesFilter = when (filter) {

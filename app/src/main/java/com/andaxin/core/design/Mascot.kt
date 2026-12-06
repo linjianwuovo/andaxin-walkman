@@ -84,15 +84,6 @@ private const val VIEW = 259f             // viewBox: -15 -15 259 259
 private const val VIEW_MIN = -15f
 private const val SIL_STEP = 2f           // 它 buildSil() 里那行"每 2px 一行"
 
-/** 它 renderer 里的 `centroid(ring)`。 */
-private fun centroid(a: FloatArray): FloatArray {
-    var x = 0f
-    var y = 0f
-    val n = a.size / 2
-    for (i in 0 until n) { x += a[i * 2]; y += a[i * 2 + 1] }
-    return floatArrayOf(x / n, y / n)
-}
-
 /** 它 renderer 里的 `shade(hex, amt)`：往白/往黑按比例挪。 */
 private fun shade(c: Color, amt: Float): Color {
     fun t(v: Float, target: Float, k: Float) = v + (target - v) * k
@@ -101,8 +92,8 @@ private fun shade(c: Color, amt: Float): Color {
     return Color(t(c.red, 0f, k), t(c.green, 0f, k), t(c.blue, 0f, k), c.alpha)
 }
 
-private fun ringPath(a: FloatArray): Path {
-    val p = Path()
+private fun ringPath(a: FloatArray, p: Path = Path()): Path {
+    p.reset()
     p.moveTo(a[0], a[1])
     for (i in 1 until a.size / 2) p.lineTo(a[i * 2], a[i * 2 + 1])
     p.close()
@@ -279,6 +270,19 @@ fun MascotBall(
         label = "mascot-expression",
     )
     val head = remember { ringPath(HEAD_RING) }
+    val leftEye = remember { MascotRingGeometry(EYE_RING_L.size) }
+    val rightEye = remember { MascotRingGeometry(EYE_RING_R.size) }
+    val leftEyePath = remember { Path() }
+    val rightEyePath = remember { Path() }
+    val leftEyeMatrix = remember { Matrix() }
+    val rightEyeMatrix = remember { Matrix() }
+    val bodyBrush = remember(body) {
+        Brush.radialGradient(
+            colorStops = arrayOf(0f to shade(body, 0.22f), 0.62f to body, 1f to shade(body, -0.12f)),
+            center = Offset(-15f + 0.38f * VIEW, -15f + 0.32f * VIEW),
+            radius = 0.75f * VIEW,
+        )
+    }
     val originalConfiguration = LocalViewConfiguration.current
     val configuration = remember(originalConfiguration) {
         object : ViewConfiguration by originalConfiguration {
@@ -376,8 +380,9 @@ fun MascotBall(
                 val pos = ringPos.value
                 val i = floor(pos).toInt().coerceIn(seq.indices)
                 val j = min(i + 1, seq.lastIndex)
-                val l = blendRing(seq[i][0], seq[j][0], (pos - i).coerceIn(0f, 1f))
-                val r = blendRing(seq[i][1], seq[j][1], (pos - i).coerceIn(0f, 1f))
+                val fraction = (pos - i).coerceIn(0f, 1f)
+                if (leftEye.update(seq[i][0], seq[j][0], fraction)) ringPath(leftEye.ring, leftEyePath)
+                if (rightEye.update(seq[i][1], seq[j][1], fraction)) ringPath(rightEye.ring, rightEyePath)
                 val look = if (touchGaze != Offset.Zero) touchGaze else gaze
                 val lookX = look.x * 14f + idle.gazeX + if (working && motionEnabled) 9f * sin(2f * PI.toFloat() * t / 1.8f) else 0f
                 val lookY = look.y * 9f + idle.gazeY + if (working && motionEnabled) -8f + 6.5f * cos(2f * PI.toFloat() * t / 1.8f) else 0f
@@ -388,13 +393,9 @@ fun MascotBall(
                     rotate(state.tilt + idle.tilt, pivot = Offset(HEAD_C, HEAD_C))
                     scale(idle.scaleX, idle.scaleY, pivot = Offset(HEAD_C, HEAD_C))
                 }) {
-                    drawPath(head, Brush.radialGradient(
-                        colorStops = arrayOf(0f to shade(body, 0.22f), 0.62f to body, 1f to shade(body, -0.12f)),
-                        center = Offset(-15f + 0.38f * VIEW, -15f + 0.32f * VIEW),
-                        radius = 0.75f * VIEW,
-                    ))
-                    drawEye(ringPath(l), centroid(l), open, lookX, lookY, eye, spin.value)
-                    drawEye(ringPath(r), centroid(r), open, lookX, lookY, eye, spin.value)
+                    drawPath(head, bodyBrush)
+                    drawEye(leftEyePath, leftEye.centroid, open, lookX, lookY, eye, leftEyeMatrix, spin.value)
+                    drawEye(rightEyePath, rightEye.centroid, open, lookX, lookY, eye, rightEyeMatrix, spin.value)
                 }
             }
             if (statusOpen && active) {
@@ -413,13 +414,33 @@ fun MascotBall(
     }
 }
 
-/** 它 `lerpRing(a, b, t)`：两组眼环逐点插值（都是 48 点，点对点）。 */
-private fun blendRing(a: FloatArray, b: FloatArray, t: Float): FloatArray {
-    if (t <= 0f) return a
-    if (t >= 1f) return b
-    val out = FloatArray(a.size)
-    for (i in a.indices) out[i] = a[i] + (b[i] - a[i]) * t
-    return out
+/** 私有眼环素材不原地修改；仅端点或插值进度变化时更新，复用逐点插值和质心缓冲。 */
+internal class MascotRingGeometry(pointCount: Int) {
+    val ring = FloatArray(pointCount)
+    val centroid = FloatArray(2)
+    private var cachedFrom: FloatArray? = null
+    private var cachedTo: FloatArray? = null
+    private var cachedFraction = Float.NaN
+
+    fun update(a: FloatArray, b: FloatArray, t: Float): Boolean {
+        val from = if (t >= 1f) b else a
+        val to = if (t <= 0f) a else b
+        val fraction = if (from === to) 0f else t
+        if (from === cachedFrom && to === cachedTo && fraction == cachedFraction) return false
+        for (i in ring.indices) {
+            ring[i] = if (fraction == 0f) from[i] else from[i] + (to[i] - from[i]) * fraction
+        }
+        var x = 0f
+        var y = 0f
+        val n = ring.size / 2
+        for (i in 0 until n) { x += ring[i * 2]; y += ring[i * 2 + 1] }
+        centroid[0] = x / n
+        centroid[1] = y / n
+        cachedFrom = from
+        cachedTo = to
+        cachedFraction = fraction
+        return true
+    }
 }
 
 /**
@@ -427,7 +448,7 @@ private fun blendRing(a: FloatArray, b: FloatArray, t: Float): FloatArray {
  *
  * `base` 传的是**这一环（插值完的）自己的质心**，不是默认那对眼的质心 —— 它源码注释写得很明白：
  * "眼环位置烘焙在数据里（如检索环偏向一侧），绕默认质心缩放会把位置偏差放大导致眼睛飞出身体"。
- * 所以上面每帧都要重算一次 `centroid(l)`。
+ * 所以上面每次眼环形变都要同步更新这一环自己的质心。
  *
  * 常数全是它原式里的：`EYE_HALF*sy+2`、`hw` 下限 12、`sin(total)*0.985`、`sqrt(1-dyN²*0.22)`、
  * `theta` 钳到 ±1.15、`cn<=0.02` 那只眼直接不画（它是 `display:none`）。
@@ -440,6 +461,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawEye(
     lookX: Float,
     lookY: Float,
     color: Color,
+    matrix: Matrix,
     yaw: Float = 0f,
 ) {
     val (minY, maxY, _) = SIL
@@ -458,8 +480,9 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawEye(
     val ex = cx0 + hw * sin(theta) * 0.985f
     val dyN = (ey - HEAD_C) / 130f
     val fy = sqrt(1f - dyN * dyN * 0.22f)
-    val m = Matrix().apply { translate(ex, ey); scale(cn, sy * fy); translate(-base[0], -base[1]) }
-    withTransform({ transform(m) }) { drawPath(path, color) }
+    matrix.reset()
+    matrix.apply { translate(ex, ey); scale(cn, sy * fy); translate(-base[0], -base[1]) }
+    withTransform({ transform(matrix) }) { drawPath(path, color) }
 }
 
 // ── 下面是逐点抄来的几何数据（tycoding/grok-ball，MIT）────────────────────────
