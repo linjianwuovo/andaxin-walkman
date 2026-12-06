@@ -55,9 +55,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.LayoutDirection
-import io.github.neoruaa.glasmio.core.glasmioSafeDrawing
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.contentDescription
@@ -447,7 +444,7 @@ fun RootShell(initialSession: com.andaxin.core.store.Session = com.andaxin.core.
     val sidebarEnabled = wideLayout &&
         session.onboarded && (session.loggedIn || session.browsing) &&
         route?.startsWith(Route.MUSIC) != true
-    // 侧栏收起后仍有图标轨道可导航；进入详情或返回时保留用户选择的展开状态。
+    // 顶栏与侧栏切换显示；进入详情或返回时保留用户选择的导航形态。
 
     /*
      * 点通知要求落到某一格（10-25 他"消息tab里的通知也要通知"那条的落点）。
@@ -468,16 +465,6 @@ fun RootShell(initialSession: com.andaxin.core.store.Session = com.andaxin.core.
         }
     }
 
-    val sidebarSafeInsets = WindowInsets.glasmioSafeDrawing
-    val sidebarDensity = LocalDensity.current
-    val sidebarDirection = LocalLayoutDirection.current
-    val compactSidebarWidth = with(sidebarDensity) {
-        val safeStart = if (sidebarDirection == LayoutDirection.Ltr)
-            sidebarSafeInsets.getLeft(this, sidebarDirection) else sidebarSafeInsets.getRight(this, sidebarDirection)
-        // GlasmioSidebar consumes this safe start inside its occupied width; retain 72dp for controls.
-        72.dp + safeStart.toDp()
-    }
-
     val selectShelf: (Shelf) -> Unit = remember(graph, shelfNav) {
         { shelf ->
             shelfNav.select(shelf)
@@ -493,8 +480,10 @@ fun RootShell(initialSession: com.andaxin.core.store.Session = com.andaxin.core.
         sidebarEnabled = sidebarEnabled,
         // 库默认 320dp 在 2560 宽的板上占掉近两成，太宽（他 11-14 提的）。
         sidebarWidth = SidebarWidth,
-        compactSidebarWidth = compactSidebarWidth,
-        continuousSidebar = { progress ->
+        // A navigation mode switch owns no back-stack entry; details still return in one action.
+        dismissSidebarOnBack = false,
+        sidebar = {
+            val progress = remember { { 1f } }
             Column(
                 modifier = Modifier.fillMaxSize()
                     .statusBarsPadding().navigationBarsPadding()
@@ -558,7 +547,6 @@ fun RootShell(initialSession: com.andaxin.core.store.Session = com.andaxin.core.
         // 那种整屏渐变压的，铺在这些屏上会变成一条被拉糊的彩色带。关掉它，
         // 侧栏玻璃就老实去高斯模糊它自己盖住的那块内容。
         extendContentUnderSidebar = false,
-        sidebar = {},
     ) {
         // 底栏和整屏共用同一份 Appearance：明暗在最外层（MainActivity）决定
         NavHost(

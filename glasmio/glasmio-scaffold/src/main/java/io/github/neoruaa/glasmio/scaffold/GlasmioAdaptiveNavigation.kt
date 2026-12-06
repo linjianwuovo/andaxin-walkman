@@ -23,6 +23,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.layout.Layout
@@ -110,8 +111,6 @@ internal object IosSidebarSpring : FloatAnimationSpec {
     }
 }
 
-private class SidebarPlacement { var width = 0; var compactWidth = 0; var overlays = false }
-
 // Animatable clears velocity on coroutine cancellation; keep the last rail frame for retargeting.
 internal class SidebarAnimationVelocity { var value = 0f }
 
@@ -138,13 +137,6 @@ internal class CompactSidebarConsumedInsets(
 
     private fun occupied() = if (enabled) sidebarOccupiedWidth(expandedWidth, compactWidth, progress()) else 0
 
-    override fun getLeft(density: Density, layoutDirection: LayoutDirection) = if (layoutDirection == LayoutDirection.Ltr) occupied() else 0
-    override fun getRight(density: Density, layoutDirection: LayoutDirection) = if (layoutDirection == LayoutDirection.Rtl) occupied() else 0
-    override fun getTop(density: Density) = 0
-    override fun getBottom(density: Density) = 0
-}
-
-private class SidebarConsumedInsets(private val occupied: () -> Int) : WindowInsets {
     override fun getLeft(density: Density, layoutDirection: LayoutDirection) = if (layoutDirection == LayoutDirection.Ltr) occupied() else 0
     override fun getRight(density: Density, layoutDirection: LayoutDirection) = if (layoutDirection == LayoutDirection.Rtl) occupied() else 0
     override fun getTop(density: Density) = 0
@@ -237,6 +229,7 @@ fun GlasmioAdaptiveNavigationScaffold(
     compactSidebarWidth: Dp = 72.dp,
     compactSidebar: (@Composable () -> Unit)? = null,
     continuousSidebar: (@Composable (progress: () -> Float) -> Unit)? = null,
+    dismissSidebarOnBack: Boolean = true,
     overlay: @Composable BoxScope.() -> Unit = {},
     content: @Composable BoxScope.() -> Unit,
 ) {
@@ -302,23 +295,19 @@ fun GlasmioAdaptiveNavigationScaffold(
         }
     }
     val backdrop = contentBackdrop ?: rememberLayerBackdrop()
-    val placement = remember { SidebarPlacement() }
-    val legacyConsumed = remember(progress, coordinator) { SidebarConsumedInsets {
-        val p = if (coordinator.usesTabMorph) native.contentInsetProgress else progress.value.coerceIn(0f, 1f)
-        if (placement.overlays) 0 else sidebarOccupiedWidth(placement.width, placement.compactWidth, p)
-    } }
-    val compactConsumed = if (hasCompactSidebar) {
-        val initialPaneWidth = with(density) { resolvedSidebarWidth.roundToPx() }
-            .coerceIn(0, with(density) { availableWidthDp.dp.roundToPx() }.coerceAtLeast(0))
-        val initialCompactWidth = with(density) { compactSidebarWidth.roundToPx() }.coerceIn(0, initialPaneWidth)
-        // Insets can be read before the first parent measurement or an animation frame.
-        remember(progress, coordinator) {
-            CompactSidebarConsumedInsets(initialPaneWidth, initialCompactWidth, compactSidebarMode) {
-                if (coordinator.usesTabMorph) native.contentInsetProgress else progress.value
-            }
-        }.also { it.update(initialPaneWidth, initialCompactWidth, compactSidebarMode) }
-    } else null
-    val consumed = compactConsumed ?: legacyConsumed
+    val initialViewportWidth = with(density) { availableWidthDp.dp.roundToPx() }.coerceAtLeast(0)
+    val initialPaneWidth = with(density) { resolvedSidebarWidth.roundToPx() }.coerceIn(0, initialViewportWidth)
+    val initialCompactWidth = if (compactSidebarMode) with(density) {
+        compactSidebarWidth.roundToPx().coerceIn(0, initialPaneWidth)
+    } else 0
+    val initialOverlay = !compactSidebarMode && initialViewportWidth - initialPaneWidth < with(density) { 320.dp.roundToPx() }
+    val insetsEnabled = layout == GlasmioNavigationLayout.TopTabs && sidebarEnabled && !initialOverlay
+    // Zero compact width restores top-tabs/sidebar switching with a valid first-frame safe area.
+    val consumed = remember(progress, coordinator) {
+        CompactSidebarConsumedInsets(initialPaneWidth, initialCompactWidth, insetsEnabled) {
+            if (coordinator.usesTabMorph) native.contentInsetProgress else progress.value
+        }
+    }.also { it.update(initialPaneWidth, initialCompactWidth, insetsEnabled) }
     val contentBoundsInWindow = {
         val origin = coordinator.hostOrigin
         Rect(origin.x + consumed.getLeft(density, direction), origin.y,
@@ -342,6 +331,7 @@ fun GlasmioAdaptiveNavigationScaffold(
     val visibleTabBounds = remember(state, coordinator) { derivedStateOf {
         if (coordinator.usesTabMorph && (native.expanded || native.running)) null else state.tabBarBounds.value
     } }
+    val previewOutlineCache = remember { TabSidebarPreviewOutlineCache<Outline>() }
     var sidebarLayer by remember { mutableStateOf<GraphicsLayer?>(null) }
     var sidebarLayerSize by remember { mutableStateOf(IntSize.Zero) }
     val colors = LocalGlassColors.current
@@ -411,13 +401,13 @@ fun GlasmioAdaptiveNavigationScaffold(
                         tabsColors = coordinator.tabsColors ?: LocalGlassColors.current,
                         tabsAppearance = coordinator.tabsAppearance ?: LocalGlassAppearance.current)
                     TabSidebarContentPreview({ coordinator.tabsLayer }, { coordinator.tabsLayerSize },
-                        { native.bounds }, { native.cornerRadius }, { native.tabsPreviewProgress })
+                        { native.bounds }, { native.cornerRadius }, { native.tabsPreviewProgress }, previewOutlineCache)
                     TabSidebarContentPreview({ sidebarLayer }, { sidebarLayerSize },
-                        { native.bounds }, { native.cornerRadius }, { native.sidebarPreviewProgress })
+                        { native.bounds }, { native.cornerRadius }, { native.sidebarPreviewProgress }, previewOutlineCache)
                 }
             }
             // Keep page < sidebar < overlay priority without dismissing the pane beneath a player.
-            BackHandler(open && !compactSidebarMode) { state.sidebarExpanded = false }
+            BackHandler(dismissSidebarOnBack && open && !compactSidebarMode) { state.sidebarExpanded = false }
             Box(Modifier.fillMaxSize(), content = overlay)
         }) { measurables, constraints ->
             val width = constraints.maxWidth
@@ -430,11 +420,13 @@ fun GlasmioAdaptiveNavigationScaffold(
             }.coerceIn(0, width)
             val compactWidth = if (compactSidebarMode) compactSidebarWidth.roundToPx().coerceIn(0, paneWidth) else 0
             val overlay = !compactSidebarMode && width - paneWidth < 320.dp.roundToPx()
-            placement.width = paneWidth
-            placement.compactWidth = compactWidth
-            placement.overlays = overlay
-            compactConsumed?.update(paneWidth, compactWidth, compactSidebarMode)
-            val p = if (usesTabMorph) native.contentInsetProgress else progress.value.coerceIn(0f, 1f)
+            consumed.update(paneWidth, compactWidth,
+                layout == GlasmioNavigationLayout.TopTabs && sidebarEnabled && !overlay)
+            // The regular-width morph uses fixed slots here; its body observes real insets itself.
+            // Avoid subscribing this parent measurement to an otherwise unused spring track.
+            val p = if (overlay || compactSidebarMode || !usesTabMorph) {
+                if (usesTabMorph) native.contentInsetProgress else progress.value.coerceIn(0f, 1f)
+            } else 0f
             val body = measurables[0].measure(Constraints.fixed(width, height))
             val scrim = measurables[1].measure(Constraints.fixed(if (overlay && p > 0f) width else 0, height))
             val primaryWidth = if (compactSidebarMode) sidebarOccupiedWidth(paneWidth, compactWidth, p) else paneWidth
