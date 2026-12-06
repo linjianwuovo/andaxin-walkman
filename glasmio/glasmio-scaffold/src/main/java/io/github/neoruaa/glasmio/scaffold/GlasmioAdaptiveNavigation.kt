@@ -219,6 +219,8 @@ internal fun adaptiveSidebarWidth(
  * [content] contains the existing navigation scaffold, floating search and application overlays.
  * [overlay] covers both columns without changing their presentation or foreground insets.
  * A non-null [compactSidebar] keeps a start-aligned rail when a TopTabs sidebar is collapsed.
+ * [continuousSidebar] keeps one content tree mounted throughout that transition; its progress
+ * callback can be read during drawing without recomposing the menu on every animation frame.
  */
 @Composable
 fun GlasmioAdaptiveNavigationScaffold(
@@ -234,10 +236,12 @@ fun GlasmioAdaptiveNavigationScaffold(
     sidebarSurfaceColor: Color? = null,
     compactSidebarWidth: Dp = 72.dp,
     compactSidebar: (@Composable () -> Unit)? = null,
+    continuousSidebar: (@Composable (progress: () -> Float) -> Unit)? = null,
     overlay: @Composable BoxScope.() -> Unit = {},
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val compactSidebarMode = layout == GlasmioNavigationLayout.TopTabs && sidebarEnabled && compactSidebar != null
+    val hasCompactSidebar = compactSidebar != null || continuousSidebar != null
+    val compactSidebarMode = layout == GlasmioNavigationLayout.TopTabs && sidebarEnabled && hasCompactSidebar
     val open = layout == GlasmioNavigationLayout.TopTabs && sidebarEnabled && state.sidebarExpanded
     val coordinator = remember(state) { AdaptiveSidebarCoordinator(open) }
     val native = coordinator.motion
@@ -246,12 +250,13 @@ fun GlasmioAdaptiveNavigationScaffold(
         sidebarTransition == GlasmioSidebarTransition.Automatic && coordinator.tabHosts > 0
     val usesTabMorph = coordinator.usesTabMorph
     val progress = remember { Animatable(if (open) 1f else 0f) }
-    val compactVelocity = remember(compactSidebar != null) { SidebarAnimationVelocity() }
+    val compactVelocity = remember(hasCompactSidebar) { SidebarAnimationVelocity() }
+    val sidebarProgress = remember(progress) { { progress.value.coerceIn(0f, 1f) } }
     LaunchedEffect(open, layout, sidebarEnabled, morphAvailable, compactSidebarMode) {
         synchronizeSidebarPresentation(
             coordinator, progress, morphAvailable, open,
             layout == GlasmioNavigationLayout.TopTabs && sidebarEnabled,
-            velocity = if (compactSidebar != null) compactVelocity else null,
+            velocity = if (hasCompactSidebar) compactVelocity else null,
         )
     }
     val density = LocalDensity.current
@@ -302,7 +307,7 @@ fun GlasmioAdaptiveNavigationScaffold(
         val p = if (coordinator.usesTabMorph) native.contentInsetProgress else progress.value.coerceIn(0f, 1f)
         if (placement.overlays) 0 else sidebarOccupiedWidth(placement.width, placement.compactWidth, p)
     } }
-    val compactConsumed = if (compactSidebar != null) {
+    val compactConsumed = if (hasCompactSidebar) {
         val initialPaneWidth = with(density) { resolvedSidebarWidth.roundToPx() }
             .coerceIn(0, with(density) { availableWidthDp.dp.roundToPx() }.coerceAtLeast(0))
         val initialCompactWidth = with(density) { compactSidebarWidth.roundToPx() }.coerceIn(0, initialPaneWidth)
@@ -389,7 +394,9 @@ fun GlasmioAdaptiveNavigationScaffold(
                     }) else null,
                     drawContentInPlace = !usesTabMorph || !native.running,
                 ) {
-                    if (compactSidebarMode && !open) {
+                    if (compactSidebarMode && continuousSidebar != null) {
+                        continuousSidebar(sidebarProgress)
+                    } else if (compactSidebarMode && !open) {
                         Box(Modifier.fillMaxSize()) {
                             Box(Modifier.width(compactSidebarWidth.coerceIn(0.dp, resolvedSidebarWidth.coerceAtLeast(0.dp)))
                                 .fillMaxSize()) { compactSidebar?.invoke() }

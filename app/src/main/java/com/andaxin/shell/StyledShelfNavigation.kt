@@ -1,5 +1,13 @@
 package com.andaxin.shell
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import io.github.neoruaa.glasmio.core.IosTypography
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.PaddingValues
@@ -107,17 +115,31 @@ internal fun StyledShelfSidebarRow(title: String, symbol: SfSymbol, selected: Bo
 }
 
 @Composable
-internal fun StyledShelfRailItem(title: String, symbol: SfSymbol, selected: Boolean, onClick: () -> Unit) {
+internal fun StyledShelfRailItem(
+    title: String, symbol: SfSymbol, selected: Boolean, onClick: () -> Unit, labelProgress: () -> Float,
+) {
     val accent = appearancePrimary()
+    val iconLane = if (LocalAppearanceStyle.current == AppearanceStyle.Glass) 24.dp else 48.dp
     AppearanceButton(
         onClick = onClick, selected = selected, compact = true, sampleBackdrop = false,
         navigationSurfaceColor = if (selected) accent.copy(alpha = .16f) else Color.Transparent,
-        modifier = Modifier.fillMaxWidth().semantics {
+        modifier = Modifier.fillMaxWidth().height(48.dp).semantics {
             contentDescription = title
             this.selected = selected
         },
     ) {
-        SfIcon(symbol, null, size = 20.dp, tint = if (selected) accent else LocalInk.current.strong)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(iconLane), contentAlignment = Alignment.Center) {
+                SfIcon(symbol, null, size = 20.dp, tint = if (selected) accent else LocalInk.current.strong)
+            }
+            Box(Modifier.weight(1f).clipToBounds()) {
+                Text(title, color = LocalInk.current.strong, style = IosTypography.body,
+                    maxLines = 1, softWrap = false,
+                    modifier = Modifier.padding(start = if (LocalAppearanceStyle.current == AppearanceStyle.Glass) 8.dp else 0.dp)
+                        .wrapContentWidth(Alignment.Start, unbounded = true)
+                        .graphicsLayer { alpha = labelProgress() }.clearAndSetSemantics {})
+            }
+        }
     }
 }
 
