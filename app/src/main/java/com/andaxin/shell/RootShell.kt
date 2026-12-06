@@ -51,6 +51,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import io.github.neoruaa.glasmio.core.glasmioSafeDrawing
@@ -490,19 +494,37 @@ fun RootShell(initialSession: com.andaxin.core.store.Session = com.andaxin.core.
         // 库默认 320dp 在 2560 宽的板上占掉近两成，太宽（他 11-14 提的）。
         sidebarWidth = SidebarWidth,
         compactSidebarWidth = compactSidebarWidth,
-        compactSidebar = {
+        continuousSidebar = { progress ->
             Column(
-                modifier = Modifier.width(72.dp).fillMaxHeight()
+                modifier = Modifier.fillMaxSize()
                     .statusBarsPadding().navigationBarsPadding()
-                    .padding(horizontal = 8.dp, vertical = 0.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                    .padding(horizontal = 8.dp),
             ) {
-                Box(Modifier.fillMaxWidth().height(GlasmioAdaptiveNavigationDefaults.TopBarHeight),
-                    contentAlignment = Alignment.Center) {
-                    AppearanceIconButton(
-                        onClick = { adaptiveNavigation.sidebarExpanded = true },
-                        modifier = Modifier.semantics { contentDescription = "展开侧栏" },
-                    ) { GlasmioSidebarToggleIcon() }
+                Row(Modifier.fillMaxWidth().height(GlasmioAdaptiveNavigationDefaults.TopBarHeight),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.width(56.dp), contentAlignment = Alignment.Center) {
+                        AppearanceIconButton(
+                            onClick = { adaptiveNavigation.sidebarExpanded = !adaptiveNavigation.sidebarExpanded },
+                            modifier = Modifier.semantics {
+                                contentDescription = if (adaptiveNavigation.sidebarExpanded) "收起侧栏" else "展开侧栏"
+                            },
+                        ) { GlasmioSidebarToggleIcon() }
+                    }
+                    Box(Modifier.weight(1f).clipToBounds()) {
+                        Text(
+                            text = androidx.compose.ui.res.stringResource(R.string.app_name),
+                            style = when (LocalAppearanceStyle.current) {
+                                AppearanceStyle.Xiaomi -> top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.title3
+                                AppearanceStyle.COUI -> io.github.suqi8.coui.kmp.theme.COUITheme.textStyles.headlineS
+                                AppearanceStyle.Glass -> IosTypography.headline
+                                AppearanceStyle.Auto -> error("Appearance style must be resolved at the app boundary")
+                            },
+                            maxLines = 1, softWrap = false,
+                            modifier = Modifier.wrapContentWidth(Alignment.Start, unbounded = true)
+                                .graphicsLayer { alpha = progress() }
+                                .clearAndSetSemantics {},
+                        )
+                    }
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                     shelfTabs.forEach { item ->
@@ -511,12 +533,14 @@ fun RootShell(initialSession: com.andaxin.core.store.Session = com.andaxin.core.
                             title = item.label, symbol = item.symbol,
                             selected = route != Route.MORE && shelfNav.active == shelf,
                             onClick = { selectShelf(shelf) },
+                            labelProgress = progress,
                         )
                     }
                     StyledShelfRailItem(
                         title = "更多功能", symbol = SfSymbol.Layers,
                         selected = route == Route.MORE,
                         onClick = { if (route != Route.MORE) openPage(Route.MORE) },
+                        labelProgress = progress,
                     )
                 }
             }
@@ -534,55 +558,7 @@ fun RootShell(initialSession: com.andaxin.core.store.Session = com.andaxin.core.
         // 那种整屏渐变压的，铺在这些屏上会变成一条被拉糊的彩色带。关掉它，
         // 侧栏玻璃就老实去高斯模糊它自己盖住的那块内容。
         extendContentUnderSidebar = false,
-        sidebar = {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
-            ) {
-                GlasmioSidebarToolbar(
-                    leading = {
-                        Box(Modifier.width(52.dp), contentAlignment = Alignment.Center) {
-                            AppearanceIconButton(
-                                onClick = { adaptiveNavigation.sidebarExpanded = false },
-                                modifier = Modifier.semantics { contentDescription = "收起侧栏" },
-                            ) { GlasmioSidebarToggleIcon() }
-                        }
-                        Text(
-                            text = androidx.compose.ui.res.stringResource(R.string.app_name),
-                            style = when (LocalAppearanceStyle.current) {
-                                AppearanceStyle.Xiaomi -> top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.title3
-                                AppearanceStyle.COUI -> io.github.suqi8.coui.kmp.theme.COUITheme.textStyles.headlineS
-                                AppearanceStyle.Glass -> IosTypography.headline
-                                AppearanceStyle.Auto -> error("Appearance style must be resolved at the app boundary")
-                            },
-                            modifier = Modifier.padding(horizontal = 10.dp),
-                        )
-                    },
-                )
-                Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    shelfTabs.forEach { item ->
-                        val shelf = item.key as Shelf
-                        StyledShelfSidebarRow(
-                            title = item.label,
-                            symbol = item.symbol,
-                            // 站在「更多功能」那一页时，下面这几格都不该亮着。
-                            selected = route != Route.MORE && shelfNav.active == shelf,
-                            onClick = { selectShelf(shelf) },
-                        )
-                    }
-                    // 更多功能独立保留在侧栏，不占用主 Tab。
-                    StyledShelfSidebarRow(
-                        title = "更多功能",
-                        symbol = SfSymbol.Layers,
-                        selected = route == Route.MORE,
-                        onClick = { if (route != Route.MORE) openPage(Route.MORE) },
-                    )
-                }
-            }
-        },
+        sidebar = {},
     ) {
         // 底栏和整屏共用同一份 Appearance：明暗在最外层（MainActivity）决定
         NavHost(
