@@ -20,6 +20,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.andaxin.core.design.AppearanceButton
 import com.andaxin.core.design.AppearanceIconButton
+import com.andaxin.core.design.appearancePrimary
+import io.github.neoruaa.glasmio.icons.SfIcon
 import com.andaxin.core.design.LocalAppearanceStyle
 import com.andaxin.core.design.LocalInk
 import com.andaxin.core.settings.AppearanceStyle
@@ -56,17 +58,14 @@ internal fun <T> StyledShelfTabBar(
     items: List<GlasmioTabItem<T>>,
     selectedKey: T,
     onSelected: (T) -> Unit,
-    onSearchClick: () -> Unit,
-    searchKey: T,
-    searchLabel: String,
     onSidebarToggle: () -> Unit,
     sidebarToggleLabel: String,
     modifier: Modifier = Modifier,
 ) {
     val style = LocalAppearanceStyle.current
     if (style == AppearanceStyle.Glass) {
-        GlasmioTabBar(items = items, selectedKey = selectedKey, onSelected = onSelected, onSearchClick = onSearchClick,
-            searchKey = searchKey, searchLabel = searchLabel, onSidebarToggle = onSidebarToggle,
+        GlasmioTabBar(items = items, selectedKey = selectedKey, onSelected = onSelected, onSearchClick = {},
+            searchKey = selectedKey, onSidebarToggle = onSidebarToggle, showSearch = false,
             sidebarToggleLabel = sidebarToggleLabel, modifier = modifier)
         return
     }
@@ -85,7 +84,6 @@ internal fun <T> StyledShelfTabBar(
             )
             else -> error("Appearance style must be resolved at the app boundary")
         }
-        AppearanceButton(onClick = onSearchClick, compact = true) { Text(searchLabel, color = LocalInk.current.strong) }
     }
 }
 
@@ -95,14 +93,31 @@ internal fun StyledShelfSidebarRow(title: String, symbol: SfSymbol, selected: Bo
     when (LocalAppearanceStyle.current) {
         AppearanceStyle.Xiaomi -> top.yukonga.miuix.kmp.basic.BasicComponent(
             title = title, modifier = target, onClick = onClick, holdDownState = selected,
+            startAction = { SfIcon(symbol, null, size = 20.dp, tint = LocalInk.current.strong) },
             insideMargin = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
         )
         AppearanceStyle.COUI -> io.github.suqi8.coui.kmp.basic.BasicComponent(
             title = title, modifier = target, onClick = onClick, selected = selected,
+            startAction = { SfIcon(symbol, null, size = 20.dp, tint = LocalInk.current.strong) },
             insideMargin = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
         )
         AppearanceStyle.Glass -> GlasmioSidebarRow(title = title, symbol = symbol, selected = selected, onClick = onClick, modifier = modifier)
         AppearanceStyle.Auto -> error("Appearance style must be resolved at the app boundary")
+    }
+}
+
+@Composable
+internal fun StyledShelfRailItem(title: String, symbol: SfSymbol, selected: Boolean, onClick: () -> Unit) {
+    val accent = appearancePrimary()
+    AppearanceButton(
+        onClick = onClick, selected = selected, compact = true, sampleBackdrop = false,
+        navigationSurfaceColor = if (selected) accent.copy(alpha = .16f) else Color.Transparent,
+        modifier = Modifier.fillMaxWidth().semantics {
+            contentDescription = title
+            this.selected = selected
+        },
+    ) {
+        SfIcon(symbol, null, size = 20.dp, tint = if (selected) accent else LocalInk.current.strong)
     }
 }
 

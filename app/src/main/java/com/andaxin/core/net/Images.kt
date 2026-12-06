@@ -16,6 +16,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntSize
 import com.andaxin.core.design.LocalInk
 import com.andaxin.core.design.Type
 import java.io.File
@@ -34,15 +37,27 @@ import okhttp3.Request
  */
 object Images {
 
-    private val mem = object : android.util.LruCache<String, ImageBitmap>(24 * 1024 * 1024) {
-        override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
+    private val mem = object : android.util.LruCache<ImageDecodeKey, ImageBitmap>(24 * 1024 * 1024) {
+        override fun sizeOf(key: ImageDecodeKey, value: ImageBitmap): Int = value.width * value.height * 4
     }
 
-    suspend fun load(root: File, url: String): ImageBitmap? = withContext(Dispatchers.IO) {
-        mem.get(url)?.let { return@withContext it }
+    suspend fun load(root: File, url: String, targetSize: IntSize? = null): ImageBitmap? = withContext(Dispatchers.IO) {
+        val target = targetSize?.takeIf { it.width > 0 && it.height > 0 }
+        val key = ImageDecodeKey(url, target?.width ?: 0, target?.height ?: 0)
+        mem.get(key)?.let { return@withContext it }
         val file = File(root.apply { mkdirs() }, "img_" + url.hashCode().toString(16))
         val bytes = if (file.lengthOf() > 0L) file.readBytes() else fetch(url)?.also { file.writeBytes(it) }
-        bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap()?.also { mem.put(url, it) }
+        bytes?.let { data ->
+            val options = target?.let { requested ->
+                BitmapFactory.Options().apply {
+                    inJustDecodeBounds = true
+                    BitmapFactory.decodeByteArray(data, 0, data.size, this)
+                    inSampleSize = imageDecodeSampleSize(outWidth, outHeight, requested.width, requested.height)
+                    inJustDecodeBounds = false
+                }
+            }
+            BitmapFactory.decodeByteArray(data, 0, data.size, options)
+        }?.asImageBitmap()?.also { mem.put(key, it) }
     }
 
     private fun fetch(url: String): ByteArray? = try {
@@ -70,13 +85,18 @@ fun RemoteImage(
      * 默认 false 是因为封面那种调用方已经写死了尺寸，比例再乘一遍就变形了。
      */
     adaptAspect: Boolean = false,
+    /** Fixed Crop slot; body images retain their full-resolution decode. */
+    targetSize: DpSize? = null,
 ) {
-    var bmp by remember(url) { mutableStateOf<ImageBitmap?>(null) }
-    var failed by remember(url) { mutableStateOf(false) }
+    val targetPixels = if (!adaptAspect && targetSize != null) with(LocalDensity.current) {
+        IntSize(targetSize.width.roundToPx().coerceAtLeast(1), targetSize.height.roundToPx().coerceAtLeast(1))
+    } else null
+    var bmp by remember(url, targetPixels) { mutableStateOf<ImageBitmap?>(null) }
+    var failed by remember(url, targetPixels) { mutableStateOf(false) }
 
-    LaunchedEffect(url) {
+    LaunchedEffect(url, targetPixels) {
         if (url.isNullOrBlank()) return@LaunchedEffect
-        bmp = Images.load(cacheDir, url)
+        bmp = Images.load(cacheDir, url, targetPixels)
         failed = bmp == null
     }
 

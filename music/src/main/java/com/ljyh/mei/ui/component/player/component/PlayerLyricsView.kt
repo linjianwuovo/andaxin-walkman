@@ -217,9 +217,7 @@ internal fun PlayerLyricsView(
 
     val timeProvider = remember { currentPosition }
 
-    val accompanimentToMainMap = remember(lyrics.lines) {
-        lyricAccompanimentOwners(lyrics.lines)
-    }
+    val timingIndex = remember(lyrics.lines) { LyricTimingIndex(lyrics.lines) }
 
     val firstLine = lyrics.lines.firstOrNull()
 
@@ -230,20 +228,14 @@ internal fun PlayerLyricsView(
         }
     }
 
-    val lyricsFocusState by remember(lyrics, accompanimentToMainMap, haveDotsIntro) {
+    val lyricsFocusState by remember(lyrics, timingIndex, haveDotsIntro) {
         derivedStateOf {
             val time = currentTimeMs()
-            val activeIndices = activeMainLyricLineIndices(lyrics.lines, time, accompanimentToMainMap)
-            val first = lyricFocusLineIndex(lyrics.lines, time, accompanimentToMainMap)
-
-            val activeInterludeIndex = lyrics.lines.indices.find { index ->
-                val line = lyrics.lines[index]
-                val previousLine = lyrics.lines.getOrNull(index - 1)
-                previousLine != null && (line.start - previousLine.end > 5000) && time in previousLine.end..line.start
-            }
+            val timing = timingIndex.at(time)
+            val activeInterludeIndex = timingIndex.interludeAt(time)
             val activeIntro = haveDotsIntro && time in 0 until (firstLine?.start ?: 0)
 
-            FocusState(first, activeIndices, activeInterludeIndex, activeIntro)
+            FocusState(timing.focusIndex, timing.activeIndices, activeInterludeIndex, activeIntro)
         }
     }
 

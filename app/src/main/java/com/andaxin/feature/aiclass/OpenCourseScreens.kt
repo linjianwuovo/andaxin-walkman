@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.andaxin.shell.LoadWhy
@@ -147,6 +148,7 @@ private fun CourseLine(
                 contentDescription = c.name,
                 cacheDir = graph.context.cacheDir,
                 modifier = Modifier.size(width = 56.dp, height = 40.dp),
+                targetSize = DpSize(56.dp, 40.dp),
             )
             Spacer(Modifier.width(Gap.md))
         }

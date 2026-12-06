@@ -106,31 +106,31 @@ object GlasmioTabBarDefaults {
 
     /** The bar hugs this width; a caller's smaller maximum width compresses its cells. */
     @Composable
-    fun <T> preferredWidth(items: List<GlasmioTabItem<T>>, showsSidebar: Boolean = false): Dp =
-        tabBarNaturalWidths(items).fold(ContentPadding * 2) { total, width -> total + width } +
+    fun <T> preferredWidth(items: List<GlasmioTabItem<T>>, showsSidebar: Boolean = false, showSearch: Boolean = true): Dp =
+        tabBarNaturalWidths(items, showSearch).fold(ContentPadding * 2) { total, width -> total + width } +
             if (showsSidebar) ActionWidth else 0.dp
 }
 
 @Composable
-private fun <T> tabBarNaturalWidths(items: List<GlasmioTabItem<T>>): List<Dp> {
+private fun <T> tabBarNaturalWidths(items: List<GlasmioTabItem<T>>, showSearch: Boolean = true): List<Dp> {
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
     val labelStyle = IosTypography.body
-    return remember(items, density, textMeasurer, labelStyle) {
+    return remember(items, density, textMeasurer, labelStyle, showSearch) {
         items.map { item ->
             val width = maxOf(
                 textMeasurer.measure(AnnotatedString(item.label), labelStyle.copy(fontWeight = FontWeight.SemiBold), maxLines = 1).size.width,
                 textMeasurer.measure(AnnotatedString(item.label), labelStyle.copy(fontWeight = FontWeight.Bold), maxLines = 1).size.width,
             )
             with(density) { width.toDp() } + 32.dp
-        } + GlasmioTabBarDefaults.ActionWidth
+        } + if (showSearch) listOf(GlasmioTabBarDefaults.ActionWidth) else emptyList()
     }
 }
 
 /**
  * Content-sized top tabs with navigation glass, native press optics and a draggable indicator.
  * The optional leading sidebar action is independent of selection and indicator dragging.
- * Keep [searchKey] distinct from every item key; search is the trailing selectable action.
+ * When [showSearch] is enabled, keep [searchKey] distinct from every item key.
  */
 @Composable
 fun <T> GlasmioTabBar(
@@ -145,8 +145,9 @@ fun <T> GlasmioTabBar(
     sidebarToggleLabel: String = "Show Sidebar",
     backdrop: Backdrop = LocalGlassBackdrop.current,
     onSearchBoundsChanged: ((Rect) -> Unit)? = null,
+    showSearch: Boolean = true,
 ) {
-    require(items.none { it.key == searchKey }) { "The search key must not duplicate a tab key" }
+    require(!showSearch || items.none { it.key == searchKey }) { "The search key must not duplicate a tab key" }
     require(items.map { it.key }.distinct().size == items.size) { "Duplicate tab keys" }
     val colors = LocalGlassColors.current
     val appearance = LocalGlassAppearance.current
@@ -163,16 +164,16 @@ fun <T> GlasmioTabBar(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
-    val tabs = items + GlasmioTabItem(searchKey, searchLabel, SfSymbol.Search)
+    val tabs = if (showSearch) items + GlasmioTabItem(searchKey, searchLabel, SfSymbol.Search) else items
     val selectedIndex = tabs.indexOfFirst { it.key == selectedKey }
     val currentItems by rememberUpdatedState(tabs)
     val currentSelection by rememberUpdatedState(selectedIndex)
     val select by rememberUpdatedState<(T) -> Unit> { key ->
-        if (key == searchKey) onSearchClick() else onSelected(key)
+        if (showSearch && key == searchKey) onSearchClick() else onSelected(key)
     }
     var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val labelStyle = IosTypography.body.copy(fontWeight = FontWeight.SemiBold)
-    val naturalWidths = tabBarNaturalWidths(items)
+    val naturalWidths = tabBarNaturalWidths(items, showSearch)
     val sidebarWidth = if (onSidebarToggle != null) GlasmioTabBarDefaults.ActionWidth else 0.dp
     val naturalWidth = naturalWidths.fold(GlasmioTabBarDefaults.ContentPadding * 2 + sidebarWidth) { total, width -> total + width }
 
@@ -216,13 +217,15 @@ fun <T> GlasmioTabBar(
         val surfaceWidthPx = constraints.maxWidth.toFloat()
         val paddingPx = with(density) { GlasmioTabBarDefaults.ContentPadding.toPx() }
         val totalWidthPx = (surfaceWidthPx - paddingPx * 2f).coerceAtLeast(1f)
-        val actionCount = if (onSidebarToggle != null) 2 else 1
-        val actionWidthPx = minOf(with(density) { GlasmioTabBarDefaults.ActionWidth.toPx() }, totalWidthPx / actionCount)
+        val actionCount = (if (onSidebarToggle != null) 1 else 0) + (if (showSearch) 1 else 0)
+        val actionWidthPx = if (actionCount == 0) 0f else
+            minOf(with(density) { GlasmioTabBarDefaults.ActionWidth.toPx() }, totalWidthPx / actionCount)
         val sidebarWidthPx = if (onSidebarToggle != null) actionWidthPx else 0f
-        val labelWidthsPx = naturalWidths.dropLast(1).map { with(density) { it.toPx() } }
+        val labelWidthsPx = naturalWidths.take(items.size).map { with(density) { it.toPx() } }
         val labelSpace = (totalWidthPx - actionWidthPx * actionCount).coerceAtLeast(.001f)
         val labelRatio = labelSpace / labelWidthsPx.sum().coerceAtLeast(1f)
-        val widthsPx = labelWidthsPx.map { (it * labelRatio).coerceAtLeast(.001f) } + actionWidthPx
+        val widthsPx = labelWidthsPx.map { (it * labelRatio).coerceAtLeast(.001f) } +
+            if (showSearch) listOf(actionWidthPx) else emptyList()
         val lefts = widthsPx.runningFold(sidebarWidthPx, Float::plus).dropLast(1)
         val centers = widthsPx.indices.map { lefts[it] + widthsPx[it] / 2f }
         val currentWidths by rememberUpdatedState(widthsPx)
@@ -363,7 +366,7 @@ fun <T> GlasmioTabBar(
                             scaleX = scale
                             scaleY = scale
                         })
-                        .then(if (interactive && item.key == searchKey && onSearchBoundsChanged != null) Modifier
+                        .then(if (showSearch && interactive && item.key == searchKey && onSearchBoundsChanged != null) Modifier
                             .onGloballyPositioned { onSearchBoundsChanged(it.boundsInWindow()) } else Modifier)
                         .then(if (interactive && isInteractive) Modifier
                             .semantics { contentDescription = item.contentDescription }
@@ -371,7 +374,7 @@ fun <T> GlasmioTabBar(
                                 onClick = { onUserSelected(item.key) }) else Modifier),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (item.key == searchKey) SfIcon(SfSymbol.Search, null, size = 17.dp,
+                    if (showSearch && item.key == searchKey) SfIcon(SfSymbol.Search, null, size = 17.dp,
                         inkHeight = 17.dp, weight = FontWeight.SemiBold, fitGlyphToBounds = false,
                         tint = if (!interactive) colors.accent else if (selected)
                             androidx.compose.ui.graphics.lerp(colors.accent, colors.content, animation.pressProgress)

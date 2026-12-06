@@ -128,24 +128,35 @@ fun BackdropEffectScope.nativeControlLens(
             colorFunctions + nativeControlManagedAtlasGaussian(weights.tapLimit, planeOnly = planeOnlyBlur,
                 unwarpedSource = fusedExtract)
         }
-        for (axis in 0..1) {
-            val pass = obtainRuntimeShader("$gaussianKey.$axis",
-                gaussianSource).asAndroidRuntimeShader()
-            pass.setFloatUniform("gaussianAxis", if (axis == 0) 1f else 0f, if (axis == 1) 1f else 0f)
-            pass.setFloatUniform("gaussianRadius", weights.radius.toFloat())
-            pass.setFloatUniform("gaussianWeights", weights.values)
-            pass.setFloatUniform("gaussianTotal", weights.total)
-            pass.setFloatUniform("gaussianSize", blurredSize.width.toFloat(), blurredSize.height.toFloat())
-            if (fusedExtract) {
-                // H reads the original source at the quarter-grid sample positions; V
-                // consumes the materialized H plane at the unchanged quarter texel pitch.
-                val inputSize = if (axis == 0) base else blurredSize
-                pass.setFloatUniform("gaussianInputScale", if (axis == 0) blurScale else 1f)
-                pass.setFloatUniform("gaussianInputSize", inputSize.width.toFloat(), inputSize.height.toFloat())
+        fun appendGaussianStages(target: MutableList<RenderEffect>) {
+            for (axis in 0..1) {
+                val pass = obtainRuntimeShader("$gaussianKey.$axis",
+                    gaussianSource).asAndroidRuntimeShader()
+                pass.setFloatUniform("gaussianAxis", if (axis == 0) 1f else 0f, if (axis == 1) 1f else 0f)
+                pass.setFloatUniform("gaussianRadius", weights.radius.toFloat())
+                pass.setFloatUniform("gaussianWeights", weights.values)
+                pass.setFloatUniform("gaussianTotal", weights.total)
+                pass.setFloatUniform("gaussianSize", blurredSize.width.toFloat(), blurredSize.height.toFloat())
+                if (fusedExtract) {
+                    // H reads the original source at the quarter-grid sample positions; V
+                    // consumes the materialized H plane at the unchanged quarter texel pitch.
+                    val inputSize = if (axis == 0) base else blurredSize
+                    pass.setFloatUniform("gaussianInputScale", if (axis == 0) blurScale else 1f)
+                    pass.setFloatUniform("gaussianInputSize", inputSize.width.toFloat(), inputSize.height.toFloat())
+                }
+                if (!planeOnlyBlur) pass.setFloatUniform("planeSize", base.width.toFloat(), base.height.toFloat())
+                target += RenderEffect.createRuntimeShaderEffect(pass, "content")
             }
-            if (!planeOnlyBlur) pass.setFloatUniform("planeSize", base.width.toFloat(), base.height.toFloat())
-            producerStages += RenderEffect.createRuntimeShaderEffect(pass, "content")
         }
+        if (tab) {
+            val cache = scope.cachedResource("Glasmio.ControlLens.TabGaussianSnapshots") {
+                NativeTabGaussianCache<List<RenderEffect>>()
+            }
+            producerStages += cache.obtain(NativeTabGaussianKey(base.width, base.height, blurredSize.width, blurredSize.height,
+                blur * blurScale, blurScale, managed, planeOnlyBlur, fusedExtract, gaussianSource)) {
+                ArrayList<RenderEffect>(2).also(::appendGaussianStages)
+            }
+        } else appendGaussianStages(producerStages)
         null
     } else if (producesBlur) nativeControlLensReferenceProducer(style, liftProgress) else null
     val precomposedScene = !fullyResting && !small
@@ -235,7 +246,11 @@ fun BackdropEffectScope.nativeControlLens(
         }.resolve(if (tint.isSpecified) tint else Color.Black) else NativeControlLensBlackShadow
         shader.setFloatUniform("lensShadowColor", shadowColor)
         val idleMatrix = if (isDark) NativeTabIdleDark else NativeTabIdleLight
-        for (row in 0..2) shader.setFloatUniform("lensIdleRow$row", idleMatrix.copyOfRange(row * 4, row * 4 + 4))
+        for (row in 0..2) {
+            val offset = row * 4
+            shader.setFloatUniform("lensIdleRow$row", idleMatrix[offset], idleMatrix[offset + 1],
+                idleMatrix[offset + 2], idleMatrix[offset + 3])
+        }
         if (highlight) NativeVibrantColorMatrix.RegularHighlight.configure(shader::setFloatUniform)
     }
     if (precomposedScene) {

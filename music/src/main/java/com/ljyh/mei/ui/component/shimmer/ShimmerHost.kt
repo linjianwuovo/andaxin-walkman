@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -27,30 +28,37 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.tween
 import com.valentinilk.shimmer.defaultShimmerTheme
+import com.ljyh.mei.ui.component.utils.rememberLifecycleStarted
 import kotlinx.coroutines.isActive
 
 @Stable
 class ShimmerProgress internal constructor() {
     internal var activeHosts by mutableIntStateOf(0)
     internal val fraction = mutableFloatStateOf(0f)
+    internal var startedNanos: Long? = null
 }
 
 val LocalShimmerProgress = staticCompositionLocalOf<ShimmerProgress?> { null }
 
-/** A shared phase advances only while at least one skeleton is composed. */
+// Read this state only in skeleton hosts, without recomposing the retained page.
+val LocalShimmerHostVisible = staticCompositionLocalOf<State<Boolean>?> { null }
+
+internal fun shimmerFraction(elapsedMillis: Long): Float =
+    (((elapsedMillis % 1_050L) - 250L) / 800f).coerceIn(0f, 1f)
+
+/** Request frames only for visible skeletons while their lifecycle is started. */
 @Composable
 fun rememberShimmerProgress(): ShimmerProgress {
     val progress = remember { ShimmerProgress() }
-    val active = progress.activeHosts > 0
+    val lifecycleStarted by rememberLifecycleStarted()
+    val active = lifecycleStarted && progress.activeHosts > 0
     LaunchedEffect(progress, active) {
-        progress.fraction.floatValue = 0f
         if (!active) return@LaunchedEffect
-        val started = withFrameNanos { it }
+        val started = progress.startedNanos ?: withFrameNanos { it }.also { progress.startedNanos = it }
         while (isActive) {
             withFrameNanos { frame ->
                 val elapsedMillis = (frame - started) / 1_000_000L
-                val cycleMillis = elapsedMillis % 1_050L
-                progress.fraction.floatValue = ((cycleMillis - 250L) / 800f).coerceIn(0f, 1f)
+                progress.fraction.floatValue = shimmerFraction(elapsedMillis)
             }
         }
     }
@@ -65,9 +73,10 @@ fun ShimmerHost(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val progress = LocalShimmerProgress.current ?: rememberShimmerProgress()
-    DisposableEffect(progress) {
-        progress.activeHosts++
-        onDispose { progress.activeHosts-- }
+    val visible = LocalShimmerHostVisible.current?.value ?: true
+    DisposableEffect(progress, visible) {
+        if (visible) progress.activeHosts++
+        onDispose { if (visible) progress.activeHosts-- }
     }
     Column(
         horizontalAlignment = horizontalAlignment,

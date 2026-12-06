@@ -41,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.andaxin.shell.LoadWhy
@@ -607,6 +608,7 @@ fun AiClassListScreen(open: (String) -> Unit, onBack: () -> Unit) {
                             contentDescription = c.name,
                             cacheDir = graph.context.cacheDir,
                             modifier = Modifier.size(width = 56.dp, height = 56.dp).clip(Radius.field),
+                            targetSize = DpSize(56.dp, 56.dp),
                         )
                         Spacer(Modifier.width(Gap.md))
                     }

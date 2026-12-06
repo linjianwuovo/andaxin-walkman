@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -50,6 +51,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import io.github.neoruaa.glasmio.core.glasmioSafeDrawing
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.contentDescription
@@ -439,19 +443,7 @@ fun RootShell(initialSession: com.andaxin.core.store.Session = com.andaxin.core.
     val sidebarEnabled = wideLayout &&
         session.onboarded && (session.loggedIn || session.browsing) &&
         route?.startsWith(Route.MUSIC) != true
-    /*
-     * 二级页头上没有那排格子，侧栏就是唯一的导航 —— 一进去就得摆着（他 11-14 提的：
-     * 点进文章之后左边整个没了）。只在「从书架踏进二级页」这一刻展开一次：
-     * 二级页之间来回不再重复拉，用户自己在二级页里收起了就让它收着。
-     */
-    var lastRoute by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(route) {
-        val from = lastRoute
-        lastRoute = route
-        val entering = route != null && route != Route.SHELF &&
-            (from == null || from == Route.SHELF)
-        if (sidebarEnabled && entering) adaptiveNavigation.sidebarExpanded = true
-    }
+    // 侧栏收起后仍有图标轨道可导航；进入详情或返回时保留用户选择的展开状态。
 
     /*
      * 点通知要求落到某一格（10-25 他"消息tab里的通知也要通知"那条的落点）。
@@ -472,6 +464,23 @@ fun RootShell(initialSession: com.andaxin.core.store.Session = com.andaxin.core.
         }
     }
 
+    val sidebarSafeInsets = WindowInsets.glasmioSafeDrawing
+    val sidebarDensity = LocalDensity.current
+    val sidebarDirection = LocalLayoutDirection.current
+    val compactSidebarWidth = with(sidebarDensity) {
+        val safeStart = if (sidebarDirection == LayoutDirection.Ltr)
+            sidebarSafeInsets.getLeft(this, sidebarDirection) else sidebarSafeInsets.getRight(this, sidebarDirection)
+        // GlasmioSidebar consumes this safe start inside its occupied width; retain 72dp for controls.
+        72.dp + safeStart.toDp()
+    }
+
+    val selectShelf: (Shelf) -> Unit = remember(graph, shelfNav) {
+        { shelf ->
+            shelfNav.select(shelf)
+            graph.tabJump.value = shelf.ordinal
+        }
+    }
+
     CompositionLocalProvider(LocalMusicHostAppearance provides musicHostAppearance) {
     GlasmioAdaptiveNavigationScaffold(
         state = adaptiveNavigation,
@@ -480,6 +489,38 @@ fun RootShell(initialSession: com.andaxin.core.store.Session = com.andaxin.core.
         sidebarEnabled = sidebarEnabled,
         // 库默认 320dp 在 2560 宽的板上占掉近两成，太宽（他 11-14 提的）。
         sidebarWidth = SidebarWidth,
+        compactSidebarWidth = compactSidebarWidth,
+        compactSidebar = {
+            Column(
+                modifier = Modifier.width(72.dp).fillMaxHeight()
+                    .statusBarsPadding().navigationBarsPadding()
+                    .padding(horizontal = 8.dp, vertical = 0.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.fillMaxWidth().height(GlasmioAdaptiveNavigationDefaults.TopBarHeight),
+                    contentAlignment = Alignment.Center) {
+                    AppearanceIconButton(
+                        onClick = { adaptiveNavigation.sidebarExpanded = true },
+                        modifier = Modifier.semantics { contentDescription = "展开侧栏" },
+                    ) { GlasmioSidebarToggleIcon() }
+                }
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                    shelfTabs.forEach { item ->
+                        val shelf = item.key as Shelf
+                        StyledShelfRailItem(
+                            title = item.label, symbol = item.symbol,
+                            selected = route != Route.MORE && shelfNav.active == shelf,
+                            onClick = { selectShelf(shelf) },
+                        )
+                    }
+                    StyledShelfRailItem(
+                        title = "更多功能", symbol = SfSymbol.Layers,
+                        selected = route == Route.MORE,
+                        onClick = { if (route != Route.MORE) openPage(Route.MORE) },
+                    )
+                }
+            }
+        },
         sidebarSurfaceColor = when (LocalAppearanceStyle.current) {
             AppearanceStyle.Xiaomi -> top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.background
             AppearanceStyle.COUI -> io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.background
@@ -503,6 +544,12 @@ fun RootShell(initialSession: com.andaxin.core.store.Session = com.andaxin.core.
             ) {
                 GlasmioSidebarToolbar(
                     leading = {
+                        Box(Modifier.width(52.dp), contentAlignment = Alignment.Center) {
+                            AppearanceIconButton(
+                                onClick = { adaptiveNavigation.sidebarExpanded = false },
+                                modifier = Modifier.semantics { contentDescription = "收起侧栏" },
+                            ) { GlasmioSidebarToggleIcon() }
+                        }
                         Text(
                             text = androidx.compose.ui.res.stringResource(R.string.app_name),
                             style = when (LocalAppearanceStyle.current) {
@@ -514,11 +561,6 @@ fun RootShell(initialSession: com.andaxin.core.store.Session = com.andaxin.core.
                             modifier = Modifier.padding(horizontal = 10.dp),
                         )
                     },
-                    trailing = {
-                        AppearanceIconButton(onClick = { adaptiveNavigation.sidebarExpanded = false }) {
-                            GlasmioSidebarToggleIcon()
-                        }
-                    },
                 )
                 Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                     shelfTabs.forEach { item ->
@@ -528,22 +570,13 @@ fun RootShell(initialSession: com.andaxin.core.store.Session = com.andaxin.core.
                             symbol = item.symbol,
                             // 站在「更多功能」那一页时，下面这几格都不该亮着。
                             selected = route != Route.MORE && shelfNav.active == shelf,
-                            onClick = {
-                                // 与底栏同一条路：先把高亮挪过去，再回书架那一屏滚到这一格。
-                                shelfNav.select(shelf)
-                                // 侧栏选中后不收：横屏这块是常驻导航，挤着内容摆在那儿，
-                                // 每点一下都收回去等于每次都要重新点开（他 11-14 提的）。
-                                // 侧栏住在 NavHost 外面、拿不到 pager：借 tabJump 那条老路回去 ——
-                                // 上面那个 LaunchedEffect 把二级页一路退回书架屏，
-                                // ShelfHost 的 LaunchedEffect(jump) 再把格子滚到位（滚完自己清成 -1）。
-                                graph.tabJump.value = shelf.ordinal
-                            },
+                            onClick = { selectShelf(shelf) },
                         )
                     }
-                    // 五格之外再来一行：横屏顶栏末端那颗放大镜走的也是这里。
+                    // 更多功能独立保留在侧栏，不占用主 Tab。
                     StyledShelfSidebarRow(
                         title = "更多功能",
-                        symbol = SfSymbol.Ellipsis,
+                        symbol = SfSymbol.Layers,
                         selected = route == Route.MORE,
                         onClick = { if (route != Route.MORE) openPage(Route.MORE) },
                     )
@@ -551,11 +584,6 @@ fun RootShell(initialSession: com.andaxin.core.store.Session = com.andaxin.core.
             }
         },
     ) {
-        DetailSidebarFrame(
-            showToggle = sidebarEnabled && route != null && route != Route.SHELF &&
-                route != Route.LOGIN && route != Route.WELCOME && !adaptiveNavigation.sidebarExpanded,
-            onExpand = { adaptiveNavigation.sidebarExpanded = true },
-        ) {
         // 底栏和整屏共用同一份 Appearance：明暗在最外层（MainActivity）决定
         NavHost(
             navController = nav,
@@ -738,43 +766,9 @@ fun RootShell(initialSession: com.andaxin.core.store.Session = com.andaxin.core.
                 WebScreen(e.arguments?.getString("u").orEmpty(), "", onBack = { nav.popBackStack() })
             }
         }
-        }
     }
     }
 
-}
-
-@Composable
-private fun DetailSidebarFrame(
-    showToggle: Boolean,
-    onExpand: () -> Unit,
-    content: @Composable () -> Unit,
-) {
-    Column(
-        modifier = Modifier.fillMaxSize().then(
-            if (showToggle) {
-                Modifier.windowInsetsPadding(
-                    WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-                )
-            } else Modifier,
-        ),
-    ) {
-        if (showToggle) {
-            // 独占一行，不叠在二级页自己的返回钮、标题或工具按钮上。
-            GlasmioSidebarToolbar(
-                modifier = Modifier.glasmioAdaptiveContent().padding(horizontal = 10.dp),
-                leading = {
-                    AppearanceIconButton(
-                        onClick = onExpand,
-                        modifier = Modifier.semantics { contentDescription = "展开侧栏" },
-                    ) {
-                        GlasmioSidebarToggleIcon()
-                    }
-                },
-            )
-        }
-        Box(Modifier.weight(1f)) { content() }
-    }
 }
 
 /**
@@ -998,8 +992,7 @@ private fun ShelfHost(
                     .nestedScroll(navScroll.nestedScrollConnection)
                     .nestedScroll(statusBarScroll),
                 contentBackdrop = pageBackdrop,
-                // 横屏才给顶栏。库会在这条末尾强制追加一格放大镜，宿主没有搜索页，
-                // 就接「更多功能」页（他定的，别改成打开搜索）。
+                // 横屏顶栏只展示五个主页面；更多功能保留在独立侧栏。
                 topBar = if (wideLayout) {
                     { availableWidth ->
                         androidx.compose.runtime.CompositionLocalProvider(
@@ -1016,9 +1009,6 @@ private fun ShelfHost(
                                         scope.launch { pager.scrollToPage(key.ordinal) }
                                     }
                                 },
-                                onSearchClick = { open(Route.MORE) },
-                                searchKey = Route.MORE,
-                                searchLabel = "更多功能",
                                 onSidebarToggle = adaptiveNavigation::toggleSidebar,
                                 sidebarToggleLabel =
                                     if (adaptiveNavigation.sidebarExpanded) "收起侧栏" else "展开侧栏",
@@ -1045,7 +1035,8 @@ private fun ShelfHost(
                     ) {
                         HorizontalPager(
                             state = pager,
-                            beyondViewportPageCount = 1,
+                            // 宽屏五页保留组合，避免远距离切换时反复创建页面；非活动页仍暂停装饰动画。
+                            beyondViewportPageCount = if (wideLayout) Shelf.entries.lastIndex else 1,
                             // 横屏那条顶栏是浮层、不吃布局高度，内容得自己让出 62dp。
                             // glasmioAdaptiveContent()：侧栏展开时这一列跟着让位（窗口 inset 由
                             // scaffold 按侧栏展开进度给），内容被挤窄而不是被侧栏盖住。

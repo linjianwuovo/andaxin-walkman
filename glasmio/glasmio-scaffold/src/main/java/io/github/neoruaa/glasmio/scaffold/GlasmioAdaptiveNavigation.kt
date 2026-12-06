@@ -9,6 +9,7 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -109,7 +110,40 @@ internal object IosSidebarSpring : FloatAnimationSpec {
     }
 }
 
-private class SidebarPlacement { var width = 0; var overlays = false }
+private class SidebarPlacement { var width = 0; var compactWidth = 0; var overlays = false }
+
+// Animatable clears velocity on coroutine cancellation; keep the last rail frame for retargeting.
+internal class SidebarAnimationVelocity { var value = 0f }
+
+internal fun sidebarOccupiedWidth(expandedWidth: Int, compactWidth: Int = 0, progress: Float): Int {
+    val expanded = expandedWidth.coerceAtLeast(0)
+    val compact = compactWidth.coerceIn(0, expanded)
+    return (compact + (expanded - compact) * progress.coerceIn(0f, 1f)).roundToInt()
+}
+internal class CompactSidebarConsumedInsets(
+    expandedWidth: Int,
+    compactWidth: Int,
+    enabled: Boolean,
+    private val progress: () -> Float,
+) : WindowInsets {
+    private var expandedWidth by mutableIntStateOf(expandedWidth)
+    private var compactWidth by mutableIntStateOf(compactWidth)
+    private var enabled by mutableStateOf(enabled)
+
+    fun update(expandedWidth: Int, compactWidth: Int, enabled: Boolean) {
+        this.expandedWidth = expandedWidth
+        this.compactWidth = compactWidth
+        this.enabled = enabled
+    }
+
+    private fun occupied() = if (enabled) sidebarOccupiedWidth(expandedWidth, compactWidth, progress()) else 0
+
+    override fun getLeft(density: Density, layoutDirection: LayoutDirection) = if (layoutDirection == LayoutDirection.Ltr) occupied() else 0
+    override fun getRight(density: Density, layoutDirection: LayoutDirection) = if (layoutDirection == LayoutDirection.Rtl) occupied() else 0
+    override fun getTop(density: Density) = 0
+    override fun getBottom(density: Density) = 0
+}
+
 private class SidebarConsumedInsets(private val occupied: () -> Int) : WindowInsets {
     override fun getLeft(density: Density, layoutDirection: LayoutDirection) = if (layoutDirection == LayoutDirection.Ltr) occupied() else 0
     override fun getRight(density: Density, layoutDirection: LayoutDirection) = if (layoutDirection == LayoutDirection.Rtl) occupied() else 0
@@ -184,6 +218,7 @@ internal fun adaptiveSidebarWidth(
  * changes width, and the saved sidebar preference survives rotations without entering the back stack.
  * [content] contains the existing navigation scaffold, floating search and application overlays.
  * [overlay] covers both columns without changing their presentation or foreground insets.
+ * A non-null [compactSidebar] keeps a start-aligned rail when a TopTabs sidebar is collapsed.
  */
 @Composable
 fun GlasmioAdaptiveNavigationScaffold(
@@ -197,21 +232,26 @@ fun GlasmioAdaptiveNavigationScaffold(
     extendContentUnderSidebar: Boolean = false,
     contentBackdrop: LayerBackdrop? = null,
     sidebarSurfaceColor: Color? = null,
+    compactSidebarWidth: Dp = 72.dp,
+    compactSidebar: (@Composable () -> Unit)? = null,
     overlay: @Composable BoxScope.() -> Unit = {},
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val compactSidebarMode = layout == GlasmioNavigationLayout.TopTabs && sidebarEnabled && compactSidebar != null
     val open = layout == GlasmioNavigationLayout.TopTabs && sidebarEnabled && state.sidebarExpanded
     val coordinator = remember(state) { AdaptiveSidebarCoordinator(open) }
     val native = coordinator.motion
-    coordinator.requestedExpandedMorph = open && sidebarTransition == GlasmioSidebarTransition.Automatic
-    val morphAvailable = layout == GlasmioNavigationLayout.TopTabs &&
+    coordinator.requestedExpandedMorph = !compactSidebarMode && open && sidebarTransition == GlasmioSidebarTransition.Automatic
+    val morphAvailable = !compactSidebarMode && layout == GlasmioNavigationLayout.TopTabs &&
         sidebarTransition == GlasmioSidebarTransition.Automatic && coordinator.tabHosts > 0
     val usesTabMorph = coordinator.usesTabMorph
     val progress = remember { Animatable(if (open) 1f else 0f) }
-    LaunchedEffect(open, layout, sidebarEnabled, morphAvailable) {
+    val compactVelocity = remember(compactSidebar != null) { SidebarAnimationVelocity() }
+    LaunchedEffect(open, layout, sidebarEnabled, morphAvailable, compactSidebarMode) {
         synchronizeSidebarPresentation(
             coordinator, progress, morphAvailable, open,
             layout == GlasmioNavigationLayout.TopTabs && sidebarEnabled,
+            velocity = if (compactSidebar != null) compactVelocity else null,
         )
     }
     val density = LocalDensity.current
@@ -258,10 +298,22 @@ fun GlasmioAdaptiveNavigationScaffold(
     }
     val backdrop = contentBackdrop ?: rememberLayerBackdrop()
     val placement = remember { SidebarPlacement() }
-    val consumed = remember(progress, coordinator) { SidebarConsumedInsets {
+    val legacyConsumed = remember(progress, coordinator) { SidebarConsumedInsets {
         val p = if (coordinator.usesTabMorph) native.contentInsetProgress else progress.value.coerceIn(0f, 1f)
-        if (placement.overlays) 0 else (placement.width * p).roundToInt()
+        if (placement.overlays) 0 else sidebarOccupiedWidth(placement.width, placement.compactWidth, p)
     } }
+    val compactConsumed = if (compactSidebar != null) {
+        val initialPaneWidth = with(density) { resolvedSidebarWidth.roundToPx() }
+            .coerceIn(0, with(density) { availableWidthDp.dp.roundToPx() }.coerceAtLeast(0))
+        val initialCompactWidth = with(density) { compactSidebarWidth.roundToPx() }.coerceIn(0, initialPaneWidth)
+        // Insets can be read before the first parent measurement or an animation frame.
+        remember(progress, coordinator) {
+            CompactSidebarConsumedInsets(initialPaneWidth, initialCompactWidth, compactSidebarMode) {
+                if (coordinator.usesTabMorph) native.contentInsetProgress else progress.value
+            }
+        }.also { it.update(initialPaneWidth, initialCompactWidth, compactSidebarMode) }
+    } else null
+    val consumed = compactConsumed ?: legacyConsumed
     val contentBoundsInWindow = {
         val origin = coordinator.hostOrigin
         Rect(origin.x + consumed.getLeft(density, direction), origin.y,
@@ -317,6 +369,7 @@ fun GlasmioAdaptiveNavigationScaffold(
                 } else Modifier.clearAndSetSemantics {}))
             val blocked = usesTabMorph && (native.running || native.expanded != open)
             Box(Modifier.fillMaxSize().testTag("GlasmioSidebar")
+                .then(if (compactSidebarMode) Modifier.clipToBounds() else Modifier)
                 .pointerInput(blocked) {
                     if (blocked) awaitPointerEventScope {
                         while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
@@ -324,7 +377,7 @@ fun GlasmioAdaptiveNavigationScaffold(
                 }
                 .focusProperties { onEnter = { if (blocked) cancelFocusChange() } }
                 .onFocusChanged { sidebarHasFocus = it.hasFocus }.focusGroup()
-                .then(if ((if (usesTabMorph) native.expanded else open) && !blocked) Modifier else Modifier.clearAndSetSemantics {})) {
+                .then(if ((compactSidebarMode || (if (usesTabMorph) native.expanded else open)) && !blocked) Modifier else Modifier.clearAndSetSemantics {})) {
                 GlasmioSidebar(
                     surfaceColor = sidebarSurfaceColor,
                     backdrop = sidebarBackdrop,
@@ -336,7 +389,12 @@ fun GlasmioAdaptiveNavigationScaffold(
                     }) else null,
                     drawContentInPlace = !usesTabMorph || !native.running,
                 ) {
-                    sidebar()
+                    if (compactSidebarMode && !open) {
+                        Box(Modifier.fillMaxSize()) {
+                            Box(Modifier.width(compactSidebarWidth.coerceIn(0.dp, resolvedSidebarWidth.coerceAtLeast(0.dp)))
+                                .fillMaxSize()) { compactSidebar?.invoke() }
+                        }
+                    } else sidebar()
                 }
             }
             Box(Modifier.fillMaxSize().clearAndSetSemantics {}) {
@@ -352,7 +410,7 @@ fun GlasmioAdaptiveNavigationScaffold(
                 }
             }
             // Keep page < sidebar < overlay priority without dismissing the pane beneath a player.
-            BackHandler(open) { state.sidebarExpanded = false }
+            BackHandler(open && !compactSidebarMode) { state.sidebarExpanded = false }
             Box(Modifier.fillMaxSize(), content = overlay)
         }) { measurables, constraints ->
             val width = constraints.maxWidth
@@ -363,19 +421,25 @@ fun GlasmioAdaptiveNavigationScaffold(
                 (if (sidebarWidth.isSpecified) sidebarWidth
                 else adaptiveSidebarWidth(windowWidthDp, windowHeightDp)).roundToPx()
             }.coerceIn(0, width)
-            val overlay = width - paneWidth < 320.dp.roundToPx()
+            val compactWidth = if (compactSidebarMode) compactSidebarWidth.roundToPx().coerceIn(0, paneWidth) else 0
+            val overlay = !compactSidebarMode && width - paneWidth < 320.dp.roundToPx()
             placement.width = paneWidth
+            placement.compactWidth = compactWidth
             placement.overlays = overlay
+            compactConsumed?.update(paneWidth, compactWidth, compactSidebarMode)
             val p = if (usesTabMorph) native.contentInsetProgress else progress.value.coerceIn(0f, 1f)
             val body = measurables[0].measure(Constraints.fixed(width, height))
             val scrim = measurables[1].measure(Constraints.fixed(if (overlay && p > 0f) width else 0, height))
-            val primary = measurables[2].measure(Constraints.fixed(paneWidth, height))
+            val primaryWidth = if (compactSidebarMode) sidebarOccupiedWidth(paneWidth, compactWidth, p) else paneWidth
+            val primary = measurables[2].measure(Constraints.fixed(primaryWidth, height))
             val morph = measurables[3].measure(Constraints.fixed(width, height))
             val foreground = measurables[4].measure(Constraints.fixed(width, height))
             layout(width, height) {
                 body.placeRelative(0, 0)
                 if (overlay && p > 0f) scrim.placeRelative(0, 0)
-                if (usesTabMorph) {
+                if (compactSidebarMode) {
+                    primary.placeRelative(0, 0)
+                } else if (usesTabMorph) {
                     if (native.expanded || native.running) primary.placeRelative(0, 0)
                 } else if (p > 0f) primary.placeRelative(((p - 1f) * paneWidth).roundToInt(), 0)
                 morph.place(0, 0)
@@ -392,9 +456,11 @@ internal suspend fun synchronizeSidebarPresentation(
     morphAvailable: Boolean,
     open: Boolean,
     enabled: Boolean,
+    velocity: SidebarAnimationVelocity? = null,
 ) {
     val native = coordinator.motion
     if (!enabled) {
+        velocity?.value = 0f
         progress.snapTo(0f)
         native.snapTo(false)
         coordinator.usesTabMorph = false
@@ -408,8 +474,16 @@ internal suspend fun synchronizeSidebarPresentation(
         if (coordinator.usesTabMorph) {
             snapshotFlow { native.running }.first { !it }
             progress.snapTo(native.contentInsetProgress)
+            velocity?.value = 0f
             coordinator.usesTabMorph = false
         }
-        progress.animateTo(if (open) 1f else 0f, IosSidebarSpring)
+        if (velocity == null) {
+            progress.animateTo(if (open) 1f else 0f, IosSidebarSpring)
+        } else {
+            progress.animateTo(if (open) 1f else 0f, IosSidebarSpring, initialVelocity = velocity.value) {
+                velocity.value = this.velocity
+            }
+            velocity.value = 0f
+        }
     }
 }
