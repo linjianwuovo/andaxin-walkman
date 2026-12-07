@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -75,6 +76,8 @@ fun GlasmioSidebarMorphSurface(
                 // Intermediate group opacity creates its own offscreen target. Preserve the
                 // exterior shadow here before the enclosing material-mix layer composites it.
                 outsets = shadowOutsets
+            }.drawWithContent {
+                if ((1f - sidebarMaterialProgress().coerceIn(0f, 1f)) != 0f) drawContent()
             }.navigationGlassBackground(
                 backdrop = backdrop,
                 shape = shape,
@@ -91,6 +94,8 @@ fun GlasmioSidebarMorphSurface(
             Box(Modifier.matchParentSize().graphicsLayer {
                 alpha = sidebarMaterialProgress().coerceIn(0f, 1f)
                 blendMode = BlendMode.Plus
+            }.drawWithContent {
+                if ((sidebarMaterialProgress().coerceIn(0f, 1f)) != 0f) drawContent()
             }.sidebarMaterialBackground(sidebarBackdrop, shape))
             }
         },
