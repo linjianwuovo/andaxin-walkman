@@ -58,6 +58,7 @@ android {
         if (file("src/beta/java").isDirectory) {
             create("beta") {
                 dimension = "channel"
+                applicationIdSuffix = ".beta"
                 versionNameSuffix = "-beta"
             }
         }

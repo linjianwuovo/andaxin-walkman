@@ -61,6 +61,7 @@ import com.andaxin.shell.Chip
 import com.andaxin.shell.LoadWhy
 import com.andaxin.shell.pressClick
 import com.andaxin.app.LocalAppGraph
+import com.andaxin.core.chat.OfficialApiWorkbenchFactory
 import com.andaxin.core.design.Gap
 import com.andaxin.core.design.appearanceError
 import com.andaxin.core.design.appearanceOnPrimary
@@ -130,6 +131,14 @@ fun MoreScreen(open: (String) -> Unit, onBack: () -> Unit) {
                         onClick = { open(entry.route) },
                     )
                 }
+            }
+        }
+        if (OfficialApiWorkbenchFactory.available) {
+            SectionTitle("Beta 工具")
+            val entry = MoreEntry("官方接口工作台（Beta）", "beta-api-workbench", R.drawable.ic_entry_theme, R.drawable.ic_entry_theme_accent)
+            if (scale <= 1.3f) MoreCompactGrid(listOf(entry), open)
+            else ServiceGrid(listOf(entry)) { item, tileModifier, horizontal ->
+                ServiceTile(title = item.title, icon = item.icon, accentIcon = item.accentIcon, horizontal = horizontal, modifier = tileModifier, onClick = { open(item.route) })
             }
         }
     }
