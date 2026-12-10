@@ -18,6 +18,13 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+val localProps = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.exists()) f.reader(Charsets.UTF_8).use { load(it) }
+}
+val yunxinAppKey = localProps.getProperty("yunxin.appKey", "").trim()
+    .replace("\\", "\\\\").replace("\"", "\\\"")
+
 android {
     namespace = "com.andaxin"
     compileSdk {
@@ -59,8 +66,9 @@ android {
             create("beta") {
                 dimension = "channel"
                 applicationIdSuffix = ".beta"
-                versionCode = 213
-                versionNameSuffix = "-beta-sms"
+                versionCode = 214
+                versionNameSuffix = "-beta-chat"
+                buildConfigField("String", "YUNXIN_APP_KEY", "\"" + yunxinAppKey + "\"")
             }
         }
     }
@@ -133,6 +141,8 @@ android {
 }
 
 dependencies {
+    if (file("src/beta/java").isDirectory) add("betaImplementation", "com.netease.nimlib:basesdk:9.14.2")
+    if (file("src/beta/java").isDirectory) add("betaImplementation", "net.zetetic:android-database-sqlcipher:4.5.4")
     testImplementation("junit:junit:4.13.2")
     // JVM 测试架要跑 AuthFeed 的 org.json 解析（Android 侧用平台自带那份，测试 JVM 得自己带）
     testImplementation(libs.org.json)
