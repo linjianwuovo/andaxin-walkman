@@ -66,6 +66,7 @@ import com.andaxin.shell.LoadWhy
 import com.andaxin.shell.pressClick
 import com.andaxin.app.LocalAppGraph
 import com.andaxin.core.chat.OfficialApiWorkbenchFactory
+import com.andaxin.core.chat.BetaRealtimeChatFactory
 import com.andaxin.core.design.Gap
 import com.andaxin.core.design.appearanceError
 import com.andaxin.core.design.appearanceOnPrimary
@@ -137,11 +138,14 @@ fun MoreScreen(open: (String) -> Unit, onBack: () -> Unit) {
                 }
             }
         }
-        if (OfficialApiWorkbenchFactory.available) {
+        val betaEntries = buildList {
+            if (OfficialApiWorkbenchFactory.available) add(MoreEntry("官方接口工作台（Beta）", "beta-api-workbench", R.drawable.ic_entry_theme, R.drawable.ic_entry_theme_accent))
+            if (BetaRealtimeChatFactory.available) add(MoreEntry("实时聊天（Beta）", "beta-chat", R.drawable.ic_entry_group, R.drawable.ic_entry_group_accent))
+        }
+        if (betaEntries.isNotEmpty()) {
             SectionTitle("Beta 工具")
-            val entry = MoreEntry("官方接口工作台（Beta）", "beta-api-workbench", R.drawable.ic_entry_theme, R.drawable.ic_entry_theme_accent)
-            if (scale <= 1.3f) MoreCompactGrid(listOf(entry), open)
-            else ServiceGrid(listOf(entry)) { item, tileModifier, horizontal ->
+            if (scale <= 1.3f) MoreCompactGrid(betaEntries, open)
+            else ServiceGrid(betaEntries) { item, tileModifier, horizontal ->
                 ServiceTile(title = item.title, icon = item.icon, accentIcon = item.accentIcon, horizontal = horizontal, modifier = tileModifier, onClick = { open(item.route) })
             }
         }

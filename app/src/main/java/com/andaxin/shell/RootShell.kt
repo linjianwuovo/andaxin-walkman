@@ -126,6 +126,7 @@ import com.andaxin.feature.modules.LaborListScreen
 import com.andaxin.feature.me.ProfileScreen
 import com.andaxin.feature.modules.LoginScreen
 import com.andaxin.core.chat.OfficialApiWorkbenchFactory
+import com.andaxin.core.chat.BetaRealtimeChatFactory
 import com.andaxin.feature.modules.MoreScreen
 import com.andaxin.feature.notify.NotifyScreen
 import com.andaxin.feature.modules.RepairDetailScreen
@@ -263,6 +264,7 @@ object Route {
     const val OPEN_COURSE_DETAIL = "opencourse/detail/{id}"
     const val GROUP = "group"
     const val BETA_API_WORKBENCH = "beta-api-workbench"
+    const val BETA_CHAT = "beta-chat"
     /** 公告详情：{id} 进来时已 Uri.encode 过（校方那批 id 里带斜杠）。 */
     const val NOTICE_DETAIL = "notice/detail/{id}"
 
@@ -626,7 +628,12 @@ fun RootShell(initialSession: com.andaxin.core.store.Session = com.andaxin.core.
                 SportDetailScreen(recordId = entry.arguments?.getString(ID_ARG).orEmpty(), onBack = { nav.popBackStack() })
             }
 
-            page(Route.MORE) { MoreScreen(open = openPage, onBack = { nav.popBackStack() }) }
+            page(Route.MORE) {
+                MoreScreen(
+                    open = openPage,
+                    onBack = { nav.popBackStack() },
+                )
+            }
             page(Route.NOTIFY) { NotifyScreen(onBack = { nav.popBackStack() }) }
             page(Route.CARD) { CampusCardScreen(open = openPage, onBack = { nav.popBackStack() }) }
             page(Route.CARD_FLOWS) { CardFlowsScreen(onBack = { nav.popBackStack() }) }
@@ -725,6 +732,9 @@ fun RootShell(initialSession: com.andaxin.core.store.Session = com.andaxin.core.
                 OpenCourseDetailScreen(e.arguments?.getString(ID_ARG).orEmpty(), onBack = { nav.popBackStack() })
             }
             page(Route.GROUP) { GroupScreen(onBack = { nav.popBackStack() }) }
+            page(Route.BETA_CHAT) {
+                BetaRealtimeChatFactory.Screen(graph.session) { nav.popBackStack() }
+            }
             page(Route.BETA_API_WORKBENCH) {
                 OfficialApiWorkbenchFactory.Screen(graph.session) { nav.popBackStack() }
             }

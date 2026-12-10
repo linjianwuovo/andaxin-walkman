@@ -40,3 +40,9 @@
 -keep class com.google.android.libraries.vision.** { *; }
 -dontwarn com.google.mlkit.**
 -dontwarn com.google.android.gms.internal.mlkit_**
+
+# YunXin 9.14.2 keeps optional AOP/annotation types as compile-time metadata.
+-dontwarn com.netease.nimlib.aop.annotation.CostTime
+-dontwarn com.netease.nimlib.apt.annotation.NIMService
+-dontwarn net.sqlcipher.database.SQLiteDatabaseCorruptException
+-dontwarn net.sqlcipher.database.SQLiteException
