@@ -59,7 +59,8 @@ android {
             create("beta") {
                 dimension = "channel"
                 applicationIdSuffix = ".beta"
-                versionNameSuffix = "-beta"
+                versionCode = 213
+                versionNameSuffix = "-beta-sms"
             }
         }
     }
@@ -133,6 +134,8 @@ android {
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    // JVM 测试架要跑 AuthFeed 的 org.json 解析（Android 侧用平台自带那份，测试 JVM 得自己带）
+    testImplementation(libs.org.json)
 
     // 音乐：MeiloX 1.55.1 的源码整个并进来（库模块），不是另装一个 App
     implementation(project(":music"))
