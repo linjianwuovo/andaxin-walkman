@@ -5,9 +5,12 @@ import com.andaxin.core.net.Crypto
 import com.andaxin.data.local.AccountPolicy
 import com.andaxin.core.net.Http
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
+import okhttp3.OkHttpClient
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import org.json.JSONObject
 
@@ -63,11 +66,29 @@ class AuthUnreachable(override val message: String) : Exception(message)
  */
 class LocalBlocked(override val message: String) : Exception(message)
 
-class AuthFeed {
+class AuthFeed @JvmOverloads constructor(
+    /** 测试可注入的 OkHttpClient；生产用 Http.client 派生的默认实例。 */
+    private val baseClient: OkHttpClient = Http.client,
+) {
 
-    private val client = Http.client.newBuilder()
+    /**
+     * 登录/验证码这一类请求的专用 client。
+     *
+     * 三条硬约束，都是为了"短信/凭据不会被意外重发、不会被跨站带走"：
+     * ① `retryOnConnectionFailure(false)` —— OkHttp 默认 true，连接层抖一下就重放整个请求；
+     *    短信接口是"副作用请求"，重放等于多发一条短信，必须关掉。
+     * ② `followRedirects(false)` / `followSslRedirects(false)` —— 30x 会把 POST 表单（含验证码/
+     *    密文）改写成 GET 发到 Location 指向的另一台主机，凭据跨站外泄。
+     * ③ `callTimeout` 总上限 30s —— 连接 15s + 读 20s 只约束单阶段，DNS/写阶段卡住会无限挂；
+     *    总超时封顶，保证协程可取消、界面不会永久转圈。
+     */
+    private val client: OkHttpClient = baseClient.newBuilder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
+        .callTimeout(30, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(false)
+        .followRedirects(false)
+        .followSslRedirects(false)
         .build()
 
     suspend fun login(userCode: String, password: String): Result<TokenBundle> {
@@ -78,6 +99,70 @@ class AuthFeed {
             "$AUTH_BASE/mobile/getToken.do",
             "userCode" to userCode,
             "password" to Crypto.encryptPassword(password),
+        )
+    }
+
+    /**
+     * 发短信验证码。官方包这一条是 GET（VolleyHelper.requetGet，`RemoteDataSource.sms`），
+     * query 只带 `phoneNo`，**不带任何鉴权头、不带 OTP**。
+     *
+     * 成功判据是响应体 `flag == true`（实打验过：`{"data":{"sms":"true"},"flag":true,"rows":[]}`），
+     * 不能只看 HTTP 200 —— 校方那边 "没发出去" 也回 200 + `flag:false`。
+     */
+    suspend fun requestVerificationCode(phoneNo: String): Result<Unit> {
+        val phone = phoneNo.trim()
+        if (!isValidPhoneNumber(phone)) {
+            return Result.failure(AuthRejected("请输入 11 位有效手机号"))
+        }
+        return withContext(Dispatchers.IO) {
+            val url = "$AUTH_BASE/mobile/sms.do".toHttpUrlBuilder()
+                .addQueryParameter("phoneNo", phone)
+                .build()
+            val request = Request.Builder().url(url).get()
+                .header("Accept", "application/json")
+                .build()
+            try {
+                client.newCall(request).execute().use { resp ->
+                    val body = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful) {
+                        return@use Result.failure(AuthUnreachable("学校那边回了 ${resp.code}"))
+                    }
+                    val root = runCatching { JSONObject(body) }.getOrNull()
+                        ?: return@use Result.failure(AuthUnreachable("回来的不是 JSON，可能被网关拦了"))
+                    if (!root.optBoolean("flag", false)) {
+                        return@use Result.failure(
+                            AuthRejected(root.optString("msg").ifBlank { "短信发送失败，请稍后重试" })
+                        )
+                    }
+                    Result.success(Unit)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(AuthUnreachable("连不上学校：${e.message ?: e.javaClass.simpleName}"))
+            }
+        }
+    }
+
+    /**
+     * 短信验证码登录。官方包 `LoginPresenter.validLogin`：POST `getToken.do`，
+     * `userCode`=手机号、`password`=**明文验证码**（不走 RSA）、`loginType=verificationCode`。
+     * 解析与 [login] 完全共用 [parseToken]，差异只在表单形状。
+     */
+    suspend fun loginWithVerificationCode(phoneNo: String, code: String): Result<TokenBundle> {
+        val phone = phoneNo.trim()
+        val otp = code.trim()
+        if (!isValidPhoneNumber(phone)) {
+            return Result.failure(AuthRejected("请输入 11 位有效手机号"))
+        }
+        if (!isValidVerificationCode(otp)) {
+            return Result.failure(AuthRejected("请输入 6 位短信验证码"))
+        }
+        return post(
+            "$AUTH_BASE/mobile/getToken.do",
+            "userCode" to phone,
+            "password" to otp,
+            "loginType" to "verificationCode",
         )
     }
 
@@ -111,35 +196,78 @@ class AuthFeed {
                     // 非 2xx 不算"学校否掉了口令"：网关/服务器的问题不该把记的口令擦掉
                     return@use Result.failure(AuthUnreachable("学校那边回了 ${resp.code}"))
                 }
-                val root = runCatching { JSONObject(body) }.getOrNull()
-                    ?: return@use Result.failure(AuthUnreachable("回来的不是 JSON，可能被网关拦了"))
-                // flag:false 就是校方自己的"不行"。空 POST 也回这个形状（`{"flag":false,"code":"S9999999"}`，
-                // 10-19 现打），但它不带 msg —— 没 msg 不等于没答，照样按否掉处理。
-                if (!root.optBoolean("flag", false)) {
-                    return@use Result.failure(AuthRejected(
-                        root.optString("msg").ifBlank { "账号或口令不对，或者要先改口令" }
-                    ))
-                }
-                // token 在 data.token 这一层，只钻根节点会静默拿到空串
-                val token = root.optJSONObject("data")?.optJSONObject("token")
-                    ?: return@use Result.failure(AuthUnreachable("没拿到 token：回来的结构不对"))
-                val access = token.optString("access_token")
-                if (access.isBlank()) {
-                    return@use Result.failure(AuthRejected("账号或口令不对，或者要先改口令"))
-                }
-                Result.success(
-                    TokenBundle(
-                        accessToken = access,
-                        refreshToken = token.optString("refresh_token"),
-                        userCode = token.optString("userCode"),
-                        userName = token.optString("userName"),
-                        userType = token.optString("userType", "1"),
-                        expiresInSeconds = token.optLong("expires_in", 28800L),
-                    )
-                )
+                parseToken(body)
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(AuthUnreachable("连不上学校：${e.message ?: e.javaClass.simpleName}"))
         }
     }
+
+    /**
+     * 共享 token 解析：登录与短信验证码登录都走这一条。
+     *
+     * 三条铁律：
+     * ① flag:false = 学校答了、说不行 → [AuthRejected]；
+     * ② token 藏在 `data.token` 二层，结构不对或缺 access_token 一律 [AuthUnreachable]，
+     *    **不算登录成功**；
+     * ③ `userCode` 是服务器回的**规范学号**（不是提交的手机号）——
+     *    缺失或字面量 "null" 不得当成功，且必须过 [AccountPolicy] 本机名单。
+     */
+    private fun parseToken(body: String): Result<TokenBundle> {
+        val root = runCatching { JSONObject(body) }.getOrNull()
+            ?: return Result.failure(AuthUnreachable("回来的不是 JSON，可能被网关拦了"))
+        if (!root.optBoolean("flag", false)) {
+            return Result.failure(AuthRejected(
+                root.optString("msg").ifBlank { "账号或口令不对，或者要先改口令" }
+            ))
+        }
+        val token = root.optJSONObject("data")?.optJSONObject("token")
+            ?: return Result.failure(AuthUnreachable("没拿到 token：回来的结构不对"))
+        val access = token.optString("access_token")
+        if (access.isBlank()) {
+            return Result.failure(AuthUnreachable("没拿到 token：回来的结构不对"))
+        }
+        val userCode = token.optString("userCode").trim()
+        // 缺失或字面量 "null" 都不是合法学号，不能当成功落盘
+        if (userCode.isBlank() || userCode == "null") {
+            return Result.failure(AuthUnreachable("没拿到学号：回来的结构不对"))
+        }
+        if (AccountPolicy.isBlocked(userCode)) {
+            return Result.failure(LocalBlocked(AccountPolicy.NOTICE))
+        }
+        return Result.success(
+            TokenBundle(
+                accessToken = access,
+                refreshToken = token.optString("refresh_token"),
+                userCode = userCode,
+                userName = token.optString("userName"),
+                userType = token.optString("userType", "1"),
+                expiresInSeconds = token.optLong("expires_in", 28800L),
+            )
+        )
+    }
+
+    companion object {
+        /** 大陆手机号：11 位、1[3-9] 开头、纯 ASCII 数字。前后空白先去掉再判。 */
+        @JvmStatic
+        fun isValidPhoneNumber(phoneNo: String): Boolean {
+            val p = phoneNo.trim()
+            return p.length == 11 && p[0] == '1' && p[1] in '3'..'9' && p.all { it in '0'..'9' }
+        }
+
+        /** 短信验证码：6 位纯 ASCII 数字。前后空白先去掉再判。 */
+        @JvmStatic
+        fun isValidVerificationCode(code: String): Boolean {
+            val c = code.trim()
+            return c.length == 6 && c.all { it in '0'..'9' }
+        }
+    }
+}
+
+private fun String.toHttpUrlBuilder() = okhttp3.HttpUrl.Builder().also {
+    val u = this.toHttpUrl()
+    it.scheme(u.scheme).host(u.host).port(u.port)
+    u.pathSegments.filter { s -> s.isNotEmpty() }.forEach { s -> it.addPathSegment(s) }
 }
