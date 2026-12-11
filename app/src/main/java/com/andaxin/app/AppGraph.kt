@@ -142,6 +142,9 @@ class AppGraph(val context: Context) {
     /** 官方统一接口的剩余部分：首页内容、搜索、好友/群管理、站内消息旧口。 */
     val official by lazy { com.andaxin.data.capture.OfficialApi(school) }
 
+    /** 原版隐藏模块：实践管理、课堂考勤、AI 助手、体育扫码（各有独立登录/token）。 */
+    val extra by lazy { com.andaxin.data.capture.ExtraServices(school, session, vault) }
+
     /**
      * 四路 feed 各自包一层开关：登录了走校方，没登录走占位（见 `data/capture/Sources.kt`）。
      * 已经接上真实报文的是消息、公告、全周课表、首页那几格、成绩、素质学分、待办事务、查寝。

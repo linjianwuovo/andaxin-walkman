@@ -104,6 +104,9 @@ private val MORE_GROUPS = listOf(
         MoreEntry("劳动教育", "labor", R.drawable.ic_entry_labor, R.drawable.ic_entry_labor_accent),
         MoreEntry("班级群", "group", R.drawable.ic_entry_group, R.drawable.ic_entry_group_accent),
         MoreEntry("官方旧课表", "official/timetable", R.drawable.ic_entry_exam, R.drawable.ic_entry_exam_accent),
+        MoreEntry("实践签到", "practice", R.drawable.ic_entry_dorm, R.drawable.ic_entry_dorm_accent),
+        MoreEntry("课堂考勤", "classroom", R.drawable.ic_entry_exam, R.drawable.ic_entry_exam_accent),
+        MoreEntry("AI 助手", "ai/assistant", R.drawable.ic_entry_more, R.drawable.ic_entry_more_accent),
     ),
     "校园生活" to listOf(
         MoreEntry("校园卡", "card", R.drawable.ic_entry_card, R.drawable.ic_entry_card_accent),
@@ -113,6 +116,7 @@ private val MORE_GROUPS = listOf(
         MoreEntry("全局搜索", "campus/search", R.drawable.ic_entry_more, R.drawable.ic_entry_more_accent),
         MoreEntry("好友与分组", "friends", R.drawable.ic_entry_group, R.drawable.ic_entry_group_accent),
         MoreEntry("查寝签到", "dorm", R.drawable.ic_entry_dorm, R.drawable.ic_entry_dorm_accent),
+        MoreEntry("体育扫码", "sport/scan", R.drawable.ic_entry_dorm, R.drawable.ic_entry_dorm_accent),
         MoreEntry("离返校", "holiday", R.drawable.ic_entry_holiday, R.drawable.ic_entry_holiday_accent),
         MoreEntry("趣智校园", "qzxy", R.drawable.ic_entry_group, R.drawable.ic_entry_group_accent),
     ),
@@ -120,6 +124,7 @@ private val MORE_GROUPS = listOf(
         MoreEntry("待办事务", "affair", R.drawable.ic_entry_todo, R.drawable.ic_entry_todo_accent),
         MoreEntry("报修", "repair", R.drawable.ic_entry_repair, R.drawable.ic_entry_repair_accent),
         MoreEntry("站内消息", "site-message", R.drawable.ic_entry_more, R.drawable.ic_entry_more_accent),
+        MoreEntry("原版 H5", "legacy/web", R.drawable.ic_entry_more, R.drawable.ic_entry_more_accent),
         MoreEntry("通知设置", "notify", R.drawable.ic_entry_theme, R.drawable.ic_entry_theme_accent),
     ),
 )

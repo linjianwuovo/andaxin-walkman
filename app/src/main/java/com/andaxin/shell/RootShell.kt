@@ -120,6 +120,11 @@ import com.andaxin.feature.modules.SiteMessageScreen
 import com.andaxin.feature.modules.FriendsScreen
 import com.andaxin.feature.modules.GroupManageScreen
 import com.andaxin.feature.modules.OfficialTimetableScreen
+import com.andaxin.feature.modules.PracticeScreen
+import com.andaxin.feature.modules.ClassroomScreen
+import com.andaxin.feature.modules.AiAssistantScreen
+import com.andaxin.feature.modules.SportsScanScreen
+import com.andaxin.feature.modules.LegacyWebLinksScreen
 import com.andaxin.feature.modules.CardFlowsScreen
 import com.andaxin.feature.modules.CreditDetailScreen
 import com.andaxin.feature.modules.CreditListScreen
@@ -228,6 +233,9 @@ object Route {
     const val SPORT_MAINTAIN = "sport/maintain"
     const val SPORT_PLANNER = "sport/planner"
     const val SPORT_DETAIL = "sport/detail/{id}"
+    const val SPORTS_SCAN = "sport/scan"
+    /** 体育 H5 通过 android.goAttendance 传来的本场参数。 */
+    const val SPORTS_SCAN_PAYLOAD = "sport/scan/{payload}"
 
     const val WELCOME = "gate"
     const val MORE = "more"
@@ -245,6 +253,11 @@ object Route {
     const val GROUP_DETAIL = "group/detail/{id}?name={name}&type={type}&im={im}"
     /** 官方旧课表：appService/timeTable.do，与 zhxy-csh 新课表并存供核对。 */
     const val OFFICIAL_TIMETABLE = "official/timetable"
+    /** 原版隐藏模块：实践签到、课堂考勤、AI 助手、体育扫码。 */
+    const val PRACTICE = "practice"
+    const val CLASSROOM = "classroom"
+    const val AI_ASSISTANT = "ai/assistant"
+    const val LEGACY_WEB = "legacy/web"
     /** 音乐：MeiloX 源码并在这个 APK 里，「我的」那一格点它就把那屏拉起来。 */
     const val MUSIC = "music"
     const val QZXY = "qzxy"
@@ -665,6 +678,14 @@ fun RootShell(initialSession: com.andaxin.core.store.Session = com.andaxin.core.
             page(Route.SERVICES) {
                 CampusServicesScreen(open = openPage, onBack = { nav.popBackStack() })
             }
+            page(Route.PRACTICE) { PracticeScreen(open = openPage, onBack = { nav.popBackStack() }) }
+            page(Route.CLASSROOM) { ClassroomScreen(open = openPage, onBack = { nav.popBackStack() }) }
+            page(Route.AI_ASSISTANT) { AiAssistantScreen(onBack = { nav.popBackStack() }) }
+            page(Route.SPORTS_SCAN) { SportsScanScreen(onBack = { nav.popBackStack() }) }
+            page(Route.LEGACY_WEB) { LegacyWebLinksScreen(open = openPage, onBack = { nav.popBackStack() }) }
+            page(Route.SPORTS_SCAN_PAYLOAD, arguments = listOf(androidx.navigation.navArgument("payload") { defaultValue = "" })) { e ->
+                SportsScanScreen(initialPayload = e.arguments?.getString("payload").orEmpty(), onBack = { nav.popBackStack() })
+            }
             page(Route.CAMPUS_FEED) {
                 CampusFeedScreen(open = openPage, onBack = { nav.popBackStack() })
             }
@@ -818,7 +839,12 @@ fun RootShell(initialSession: com.andaxin.core.store.Session = com.andaxin.core.
                 Route.WEB,
                 arguments = listOf(androidx.navigation.navArgument("u") { defaultValue = "" }),
             ) { e ->
-                WebScreen(e.arguments?.getString("u").orEmpty(), "", onBack = { nav.popBackStack() })
+                WebScreen(
+                    e.arguments?.getString("u").orEmpty(),
+                    "",
+                    onBack = { nav.popBackStack() },
+                    onSportPayload = { payload -> nav.navigate("sport/scan/" + android.net.Uri.encode(payload)) },
+                )
             }
         }
     }
