@@ -40,3 +40,19 @@
 -keep class com.google.android.libraries.vision.** { *; }
 -dontwarn com.google.mlkit.**
 -dontwarn com.google.android.gms.internal.mlkit_**
+
+# YunXin 9.14.2 keeps optional AOP/annotation types as compile-time metadata.
+-dontwarn com.netease.nimlib.aop.annotation.CostTime
+-dontwarn com.netease.nimlib.apt.annotation.NIMService
+-dontwarn net.sqlcipher.database.SQLiteDatabaseCorruptException
+-dontwarn net.sqlcipher.database.SQLiteException
+
+# ── 环信 5.2.1（Beta 课程群聊）────────────────────────────────
+#
+# 环信把小米/OPPO/vivo/魅族等厂商推送写成了运行时可选的反射调用，
+# 没引对应推送 AAR 时 R8 会判定缺类直接 fail（missing_rules.txt 里就是这批）。
+# 这些类只在配置了厂商推送时才会走到，课程群聊不启用推送，dontwarn 掉即可。
+-dontwarn com.heytap.msp.push.**
+-dontwarn com.meizu.cloud.pushsdk.**
+-dontwarn com.vivo.push.**
+-dontwarn com.xiaomi.mipush.sdk.**

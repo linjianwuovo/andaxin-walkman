@@ -59,6 +59,7 @@ import com.andaxin.core.net.RemoteImage
 import com.andaxin.data.capture.AiAttendance
 import com.andaxin.data.capture.AiCourse
 import com.andaxin.data.capture.AiItem
+import com.andaxin.data.capture.GroupId
 import com.andaxin.feature.brief.ScaffoldPage
 import com.andaxin.shell.Hairline
 import com.andaxin.shell.Sheet
@@ -102,6 +103,27 @@ private const val TAB_CHAPTER = 8
  */
 private fun whyOf(t: Throwable): String =
     t.message?.takeIf { it.isNotBlank() } ?: "没连上 AI 课堂平台（${t.javaClass.simpleName}）"
+
+/**
+ * 一个群聊入口。只从服务端真给的 [GroupId.imGroupId] 开聊；
+ * 群没开通会话就把状态写清楚，不挂一个点了没反应的按钮。
+ */
+private fun chatItem(g: GroupId, label: String): AiItem {
+    val im = g.imGroupId
+    return AiItem(
+        id = "chat:" + g.id,
+        title = "$label · ${g.name.ifBlank { "群聊" }}",
+        sub = if (im.isNullOrBlank()) "群还没开通会话 ID" else "环信群 · 点击进入",
+        right = if (im.isNullOrBlank()) "未开通" else "进入",
+        extra = buildMap {
+            put("info", "true")
+            if (!im.isNullOrBlank()) {
+                put("chatId", im)
+                put("chatTitle", g.name)
+            }
+        },
+    )
+}
 
 /**
  * FIF 那几发**首发回空是常态** —— 他的原话：「如果 null 了退出来刷新一下就好了，这很正常」。
@@ -231,11 +253,30 @@ fun CourseDetailScreen(courseId: String, open: (String) -> Unit, onBack: () -> U
 
                 else -> graph.fif.ensure().mapCatching { ids ->
                     val gs = graph.fifApi.groups(c.teachClassId)
-                    if (gs.isEmpty()) emptyList()
-                    else {
-                        val (mine, members) = graph.fifApi.myGroup(c.teachClassId, ids.memberUserId, gs.first().id)
-                        buildList {
-                            mine?.let { add(AiItem(it.id, "我的小组 · ${it.title}", it.sub, it.right)) }
+                    // 群聊只认服务端给的稳定 id：课程班号、以及每个活动小组自己的 id。
+                    // 对不上就明确写「暂未关联」，绝不拿名字去猜归属。
+                    val chatRes = graph.im.chatIndex()
+                    val chats = chatRes.getOrDefault(emptyMap())
+                    buildList {
+                        chats[c.teachClassId]?.let { add(chatItem(it, "课程群聊")) }
+                        gs.forEach { g -> chats[g.id]?.let { add(chatItem(it, "小组群聊 · ${g.title}")) } }
+                        if (none { it.extra["chatId"] != null }) {
+                            add(
+                                AiItem(
+                                    id = "chat:none",
+                                    title = if (chatRes.isFailure) "群聊 · 读取失败" else "群聊 · 暂未关联",
+                                    sub = if (chatRes.isFailure) {
+                                        "群聊数据没拉到，稍后重进小组页再试"
+                                    } else {
+                                        "服务端没有给出与本课程或小组对应的稳定群 ID"
+                                    },
+                                    extra = mapOf("info" to "true"),
+                                ),
+                            )
+                        }
+                        if (gs.isNotEmpty()) {
+                            val (mine, members) = graph.fifApi.myGroup(c.teachClassId, ids.memberUserId, gs.first().id)
+                            mine?.let { add(AiItem(it.id, "我的小组 · ${it.title}", it.sub, it.right, extra = mapOf("info" to "true"))) }
                             addAll(members)
                         }
                     }
@@ -328,11 +369,18 @@ fun CourseDetailScreen(courseId: String, open: (String) -> Unit, onBack: () -> U
                 // 10-27 他一句「为什么不提供 ppt 下载按钮」，当时我只做了页图那条，把下载整条漏了。
                 val paper = (tab == TAB_COURSEWARE || tab == TAB_OTHER) &&
                     !item.extra["resourceId"].isNullOrBlank()
+                val chatId = item.extra["chatId"].orEmpty()
                 Sheet(
                     modifier = Modifier
                         .padding(bottom = Gap.sm)
                         .then(
                             when {
+                                chatId.isNotBlank() -> Modifier.pressClick {
+                                    open(
+                                        "aiclass/groupchat/" + android.net.Uri.encode(chatId) +
+                                            "?title=" + android.net.Uri.encode(item.extra["chatTitle"].orEmpty()),
+                                    )
+                                }
                                 live -> Modifier.pressClick { open("aiclass/play/${item.id}") }
                                 paper -> Modifier.pressClick {
                                     val rid = item.extra["resourceId"].orEmpty()

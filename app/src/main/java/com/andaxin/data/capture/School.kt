@@ -79,6 +79,16 @@ class School(private val session: SessionStore) {
         return send(url, dedupe(identityFields(id), fields.toList()))
     }
 
+    /** GET 版：只用于官方那几个 GET 口（目前是 findCommunityRecommend），身份照样放 query。 */
+    suspend fun get(url: String, vararg fields: Pair<String, String>): Result<JSONObject> {
+        val id = session.identity()
+            ?: return Result.failure(Exception("还没登录，这一屏要校方数据"))
+        val all = dedupe(identityFields(id), fields.toList())
+        val sep = if (url.contains('?')) "&" else "?"
+        val query = all.joinToString("&") { (k, v) -> enc(k) + "=" + enc(v) }
+        return send(url + sep + query, emptyList(), get = true)
+    }
+
     /**
      * H5 那一套身份字段的 POST。ywlz（业务流转）域上的接口是学校的 WebView 页面在调，
      * 带的身份跟原生那圈**不是一套**，混着用服务端直接拒。
@@ -248,13 +258,14 @@ class School(private val session: SessionStore) {
         pairs: List<Pair<String, String>>,
         timeoutMs: Long? = null,
         headers: List<Pair<String, String>> = emptyList(),
+        get: Boolean = false,
     ) = withContext(Dispatchers.IO) {
         val form = FormBody.Builder().apply { pairs.forEach { (k, v) -> add(k, v) } }.build()
-        val request = Request.Builder().url(url).post(form)
+        val builder = Request.Builder().url(url)
             .header("Accept", "application/json")
             .header("User-Agent", AGENT)
             .apply { headers.forEach { (k, v) -> header(k, v) } }
-            .build()
+        val request = (if (get) builder.get() else builder.post(form)).build()
             // 单发限时：整个客户端的读超时是 20 秒，那一档是给"课表、成绩这种真在算的"留的。
             // 有些口（`process/getForm.do`）校方现在给到 46 秒还只回 214 字节 ——
             // 跟着 20 秒等，就是详情白屏 20 秒换几行没有的字段。这种口自己报一个短得多的数。
@@ -376,6 +387,12 @@ class School(private val session: SessionStore) {
                 is JSONObject -> d.optJSONArray("data") ?: JSONArray()
                 else -> JSONArray()
             }
+        }
+
+        /** 同上，但直接给 Kotlin 列表，省得每个调用点自己数下标。 */
+        fun objects(root: JSONObject): List<JSONObject> {
+            val arr = array(root)
+            return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
         }
     }
 }
