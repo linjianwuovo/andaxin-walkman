@@ -24,6 +24,9 @@ val localProps = Properties().apply {
 }
 val yunxinAppKey = localProps.getProperty("yunxin.appKey", "").trim()
     .replace("\\", "\\\\").replace("\"", "\\\"")
+// 环信（官方 IM 的真实传输层）AppKey：只有 Beta 群聊页用得到，缺省空串
+val easemobAppKey = localProps.getProperty("easemob.appKey", "").trim()
+    .replace("\\", "\\\\").replace("\"", "\\\"")
 
 android {
     namespace = "com.andaxin"
@@ -69,6 +72,7 @@ android {
                 versionCode = 214
                 versionNameSuffix = "-beta-chat"
                 buildConfigField("String", "YUNXIN_APP_KEY", "\"" + yunxinAppKey + "\"")
+                buildConfigField("String", "EASEMOB_APP_KEY", "\"" + easemobAppKey + "\"")
             }
         }
     }
@@ -143,6 +147,8 @@ android {
 dependencies {
     if (file("src/beta/java").isDirectory) add("betaImplementation", "com.netease.nimlib:basesdk:9.14.2")
     if (file("src/beta/java").isDirectory) add("betaImplementation", "net.zetetic:android-database-sqlcipher:4.5.4")
+    // 官方 IM 走环信；Beta 群聊页直连同一套群（groupId/imGroupId）
+    if (file("src/beta/java").isDirectory) add("betaImplementation", "io.hyphenate:hyphenate-chat:5.2.1")
     testImplementation("junit:junit:4.13.2")
     // JVM 测试架要跑 AuthFeed 的 org.json 解析（Android 侧用平台自带那份，测试 JVM 得自己带）
     testImplementation(libs.org.json)

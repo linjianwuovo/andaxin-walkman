@@ -139,8 +139,8 @@ fun LoginScreen(deps: LoginDeps, onDone: () -> Unit, onBack: () -> Unit) {
             )
         }
         Spacer(Modifier.height(Gap.md))
-        // 「记住密码」这一格不是方便少打六个字：校方那条 refresh.do 服务端是死的（404），
-        // 续期只能拿口令重登一次。不记住 = 每 8 小时、以及每次被顶号，都得回到这一屏手打。
+        // 「记住密码」这一格不是方便少打六个字：refresh 会过期、会被顶号、也可能被服务端提前作废，
+        // 换不动时只能拿口令重登一次。不记住 = 每 8 小时、以及每次被顶号，都得回到这一屏手打。
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("记住密码", fontSize = Type.body, color = ink.strong)

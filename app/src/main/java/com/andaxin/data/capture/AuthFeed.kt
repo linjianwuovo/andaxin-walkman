@@ -2,6 +2,7 @@ package com.andaxin.data.capture
 
 import androidx.compose.runtime.Immutable
 import com.andaxin.core.net.Crypto
+import com.andaxin.core.store.SchoolIdentity
 import com.andaxin.data.local.AccountPolicy
 import com.andaxin.core.net.Http
 import java.util.concurrent.TimeUnit
@@ -54,6 +55,8 @@ data class TokenBundle(
  * 一次网络抖动并不说明口令错了，而擦掉它等于永久废掉自动重登 —— 登录页上那颗一键重登的键会消失，
  * 屏幕上只留一句"登不进去"，可坏的根本不是口令。
  */
+data class ServiceLoginStatus(val active: Boolean, val message: String = "")
+
 class AuthRejected(override val message: String) : Exception(message)
 
 class AuthUnreachable(override val message: String) : Exception(message)
@@ -169,20 +172,166 @@ class AuthFeed @JvmOverloads constructor(
     /**
      * 过期前拿 refresh_token 换新的；换不动就退回登录页，别静默续。
      *
-     * **这条现在实际是打不通的，别把它当已接功能。** 10-19 20:1x 我拿自己账号的真 refresh_token
-     * 从本机直发验过：`mobile/refresh.do` 回 404（一份 3218 字节的 HTML 错误页），蛇形/驼峰字段、
-     * GET、带 `token` 头、带 `X-Requested-With`、带 Referer/Origin 六种打法全一样；同一个 base 下
-     * `mobile/getToken.do` 空 POST 回的是 200 + `{"flag":false,"code":"S9999999"}`，`mobile/valid.do`
-     * 也回 404 —— 所以不是网关在拦、也不是我们请求的形状不对，是这两条路由在校方那边现在就不通。
-     * URL 本身不是我猜的：安小信 base.apk 的 classes.dex 字符串表里就有
-     * `https://in.aiit.edu.cn/zhxy-information/mobile/refresh.do`（同族一共五条：sms / valid / logout /
-     * refresh / getToken）。**官方包里有这条，不等于服务端现在接着。**
+     * 官方包 `RemoteDataSource.refreshToken` 是 **GET + query `refresh_token`**
+     * （`VolleyHelper.requetGet`，见反编译 `RemoteDataSource.java:191-237`）。
+     * 之前这里用 POST 表单，网关只接 GET，所以看到的是 404 HTML —— 不是接口死了，是方法用错了。
+     * 现网空参 GET 回 `{"code":"B0000049","msg":"refreshToken:null不存在"}`，
+     * 带 `refresh_token=...` 会回 `refreshToken:<值>不存在`，说明路由和字段名都对。
      *
-     * 留着它是因为：① 哪天校内网/校方改版把它接回去了，这里一行都不用改；② 失败路径是有原因的
-     * 降级，不是静默装死。所以 `TokenKeepAlive` 换不动时会把人请回登录页并写明原因。
+     * 失败路径照旧：换不动就退回登录页并写明原因，不静默续。
      */
-    suspend fun refresh(refreshToken: String): Result<TokenBundle> =
-        post("$AUTH_BASE/mobile/refresh.do", "refresh_token" to refreshToken)
+    suspend fun refresh(refreshToken: String): Result<TokenBundle> = withContext(Dispatchers.IO) {
+        val url = "$AUTH_BASE/mobile/refresh.do".toHttpUrlBuilder()
+            .addQueryParameter("refresh_token", refreshToken)
+            .build()
+        val request = Request.Builder().url(url).get()
+            .header("Accept", "application/json")
+            .build()
+        try {
+            client.newCall(request).execute().use { resp ->
+                val body = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) {
+                    return@use Result.failure(AuthUnreachable("学校那边回了 ${resp.code}"))
+                }
+                parseToken(body)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(AuthUnreachable("连不上学校：${e.message ?: e.javaClass.simpleName}"))
+        }
+    }
+
+    /**
+     * 校方会话是否仍有效。GET mobile/valid.do，身份字段与登录后业务接口一致。
+     *
+     * 官方把 `flag:false` 当未登录处理；`data.valid` 是字符串 `"true"` 才算有效。
+     * 网络失败返回 [AuthUnreachable]，调用方不能据此清会话——一次断网不代表 token 失效。
+     */
+    suspend fun validToken(identity: SchoolIdentity): Result<Boolean> {
+        if (identity.accessToken.isBlank() || identity.userCode.isBlank()) {
+            return Result.success(false)
+        }
+        val root = getRoot(
+            "$AUTH_BASE/mobile/valid.do",
+            School.identityFields(identity),
+        ).getOrElse { return Result.failure(it) }
+        if (!root.optBoolean("flag", false)) return Result.success(false)
+        val valid = root.optJSONObject("data")?.optString("valid").orEmpty()
+        return Result.success(valid.trim() == "true")
+    }
+
+    /**
+     * 通知校方注销当前 token。GET mobile/logout.do。
+     *
+     * 官方在响应后清本地 token；本地退出不能等这一发——调用方应限时并忽略失败。
+     */
+    suspend fun logout(identity: SchoolIdentity): Result<Unit> {
+        val root = getRoot(
+            "$AUTH_BASE/mobile/logout.do",
+            School.identityFields(identity),
+        ).getOrElse { return Result.failure(it) }
+        if (!root.optBoolean("flag", false)) {
+            return Result.failure(AuthRejected(root.optString("msg").ifBlank { "退出登录失败" }))
+        }
+        return Result.success(Unit)
+    }
+
+    /**
+     * 实践平台登录状态。POST http://ims.aiit.edu.cn/sxxxMobile/find.do。
+     *
+     * 官方这一条专用 addCommonParamsNew：字段名是 `"userCode "`（末尾有空格），
+     * 且不带 userId/appId。响应 `data.sxxx == "1"` 才算已登录。
+     */
+    suspend fun getLoginStatus(identity: SchoolIdentity): Result<ServiceLoginStatus> {
+        val fields = listOf(
+            "userCode " to identity.userCode,
+            "_userCode" to identity.userCode,
+            "_userName" to School.enc(identity.userName),
+            "_userType" to identity.userType,
+            "access_token" to identity.accessToken,
+        )
+        val root = postRoot("http://ims.aiit.edu.cn/sxxxMobile/find.do", fields)
+            .getOrElse { return Result.failure(it) }
+        if (!root.optBoolean("flag", false)) {
+            return Result.failure(AuthRejected(root.optString("msg").ifBlank { "查询登录状态失败" }))
+        }
+        val data = root.opt("data")
+        val raw = when (data) {
+            is JSONObject -> data.optString("sxxx")
+            is String -> data
+            else -> ""
+        }
+        val message = root.optString("msg").ifBlank {
+            (data as? JSONObject)?.optString("msg").orEmpty()
+        }
+        return Result.success(ServiceLoginStatus(active = raw.trim() == "1", message = message))
+    }
+
+    /**
+     * 用本机记住的明文口令换 UAA C ticket。POST zhxy-new-scps/appService/getWelcomeUaacTicket.do。
+     *
+     * 官方存的就是登录口令明文，换票时原样发；这里同样不加密、不落盘。
+     * 响应 `data` 直接是 ticket 字符串。调用方拼到服务 URL 的 `?ticket=` 后再打开 H5。
+     */
+    suspend fun getWelcomeUaacTicket(identity: SchoolIdentity, password: String): Result<String> {
+        if (password.isBlank()) return Result.failure(AuthRejected("本机没有可用的登录口令"))
+        val fields = School.identityFields(identity) + ("password" to password)
+        val root = postRoot(
+            "https://in.aiit.edu.cn/zhxy-new-scps/appService/getWelcomeUaacTicket.do",
+            fields,
+        ).getOrElse { return Result.failure(it) }
+        if (!root.optBoolean("flag", false)) {
+            return Result.failure(AuthRejected(root.optString("msg").ifBlank { "换票失败" }))
+        }
+        val ticket = when (val data = root.opt("data")) {
+            is String -> data
+            is JSONObject -> data.optString("ticket")
+            else -> ""
+        }
+        if (ticket.isBlank()) return Result.failure(AuthUnreachable("没拿到 ticket：回来的结构不对"))
+        return Result.success(ticket)
+    }
+
+    private suspend fun getRoot(url: String, fields: List<Pair<String, String>>): Result<JSONObject> =
+        withContext(Dispatchers.IO) {
+            val target = url.toHttpUrlBuilder().apply {
+                fields.forEach { (k, v) -> addQueryParameter(k, v) }
+            }.build()
+            executeRoot(
+                Request.Builder().url(target).get()
+                    .header("Accept", "application/json")
+                    .build()
+            )
+        }
+
+    private suspend fun postRoot(url: String, fields: List<Pair<String, String>>): Result<JSONObject> =
+        withContext(Dispatchers.IO) {
+            val form = FormBody.Builder().apply {
+                fields.forEach { (k, v) -> add(k, v) }
+            }.build()
+            executeRoot(
+                Request.Builder().url(url).post(form)
+                    .header("Accept", "application/json")
+                    .build()
+            )
+        }
+
+    private fun executeRoot(request: Request): Result<JSONObject> = try {
+        client.newCall(request).execute().use { resp ->
+            val body = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                return Result.failure(AuthUnreachable("学校那边回了 ${resp.code}"))
+            }
+            val root = runCatching { JSONObject(body) }.getOrNull()
+                ?: return Result.failure(AuthUnreachable("回来的不是 JSON，可能被网关拦了"))
+            Result.success(root)
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(AuthUnreachable("连不上学校：${e.message ?: e.javaClass.simpleName}"))
+    }
 
     private suspend fun post(url: String, vararg fields: Pair<String, String>) = withContext(Dispatchers.IO) {
         val form = FormBody.Builder().apply { fields.forEach { (k, v) -> add(k, v) } }.build()

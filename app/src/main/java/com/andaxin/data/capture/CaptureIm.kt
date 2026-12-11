@@ -48,7 +48,14 @@ data class GroupKind(
     val groups: List<GroupId>,
 )
 
-data class GroupId(val id: String, val name: String)
+data class GroupId(
+    val id: String,
+    val name: String,
+    /** 服务端群类型；抓到的「班级群」是 "1"。 */
+    val groupType: String = "",
+    /** 环信会话 id；服务端未开通时抓到的是 null。 */
+    val imGroupId: String? = null,
+)
 
 class CaptureIm(private val school: School) {
 
@@ -63,9 +70,24 @@ class CaptureIm(private val school: School) {
                     name = o.optString("groupName"),
                     count = o.optInt("groupCount"),
                     groups = arr(o.opt("differGroupVos")).map { g ->
-                        GroupId(g.optString("groupId"), g.optString("groupName"))
+                        GroupId(
+                            id = g.optString("groupId"),
+                            name = g.optString("groupName"),
+                            groupType = g.optString("groupType"),
+                            imGroupId = g.optString("imGroupId").takeUnless { it.isBlank() || it == "null" },
+                        )
                     },
                 )
+            }
+        }
+
+    /**
+     * 按稳定 `groupId` 建索引，只供精确匹配用。不做名字猜测。
+     */
+    suspend fun chatIndex(): Result<Map<String, GroupId>> =
+        kinds().mapCatching { ks ->
+            buildMap {
+                ks.forEach { k -> k.groups.forEach { g -> if (g.id.isNotBlank()) put(g.id, g) } }
             }
         }
 
