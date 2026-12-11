@@ -6,7 +6,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.statusBarsPadding
 import io.github.neoruaa.glasmio.scaffold.GlasmioScaffold
 import android.annotation.SuppressLint
+import android.os.Handler
+import android.os.Looper
 import android.graphics.Bitmap
+import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -72,7 +75,12 @@ fun decodeUrl(s: String): String =
 
 @Composable
 @SuppressLint("SetJavaScriptEnabled")
-fun WebScreen(encoded: String, title: String, onBack: () -> Unit) {
+fun WebScreen(
+    encoded: String,
+    title: String,
+    onBack: () -> Unit,
+    onSportPayload: (String) -> Unit = {},
+) {
     val ink = LocalInk.current
     val url = remember(encoded) { decodeUrl(encoded) }
     var pageTitle by remember { mutableStateOf("") }
@@ -189,6 +197,50 @@ fun WebScreen(encoded: String, title: String, onBack: () -> Unit) {
     }
         },
     )
+}
+
+private class SchoolJsBridge(private val context: android.content.Context, private val onSportPayload: (String) -> Unit) {
+    private val main = Handler(Looper.getMainLooper())
+
+    private fun deliver(payload: String) {
+        main.post { onSportPayload(payload) }
+    }
+
+    @JavascriptInterface
+    fun goAttendance(payload: String) = deliver(payload)
+
+    @JavascriptInterface
+    fun goRunning(payload: String) = deliver(payload)
+
+    @JavascriptInterface
+    fun goSupplementRunning(payload: String) = deliver(payload)
+
+    @JavascriptInterface
+    fun getHistoryRecord(payload: String) = deliver(payload)
+
+    @JavascriptInterface
+    fun scanCode() = Unit
+
+    @JavascriptInterface
+    fun serviceUrlJump(type: Int, url: String) {
+        deliver("__serviceUrlJump__" + type + "__" + url)
+    }
+
+    @JavascriptInterface
+    fun callPhone(phone: String) {
+        try {
+            val intent = android.content.Intent(android.content.Intent.ACTION_DIAL)
+            intent.data = android.net.Uri.parse("tel:" + phone)
+            intent.flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+            context.startActivity(intent)
+        } catch (_: Throwable) { }
+    }
+
+    @JavascriptInterface
+    fun photoModify(url: String) {
+        // 原版只存头像 URL 到偏好，这里交给上层处理
+        deliver("__photoModify__" + url)
+    }
 }
 
 /** 只放行校内与校方那几个域；其余一律不给离开这个容器。 */
