@@ -1,0 +1,45 @@
+name: Publish Beta chat release
+
+on:
+  push:
+    branches: [beta-api-workbench]
+    paths:
+      - ".github/workflows/publish-beta-chat-release.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/beta-api-workbench'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout the published Beta artifact
+        uses: actions/checkout@v4
+        with:
+          ref: beta-api-workbench
+
+      - name: Create or update the public prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="v0.9.73-beta-chat"
+          apk="release-artifacts/0.9.73-beta-chat/AndaXin-0.9.73-beta-chat.apk"
+          sums="release-artifacts/0.9.73-beta-chat/SHA256SUMS.txt"
+          readme="release-artifacts/0.9.73-beta-chat/README.md"
+          test -s "$apk"
+          test -s "$sums"
+          test -s "$readme"
+          (cd "$(dirname "$sums")" && sha256sum --check "$(basename "$sums")")
+          if gh release view "$tag" --repo "$GH_REPO" >/dev/null 2>&1; then
+            gh release upload "$tag" "$apk" "$sums" "$readme" --clobber --repo "$GH_REPO"
+          else
+            gh release create "$tag" "$apk" "$sums" "$readme" \
+              --title "AndaXin Beta 0.9.73 — YunXin 实时聊天" \
+              --notes "Android Beta build for NetEase YunXin real-time chat. Stable and iOS are unchanged. Signed with the local Android debug certificate; see README and SHA256SUMS for installation and verification details." \
+              --prerelease --verify-tag --repo "$GH_REPO"
+          fi
+          gh release view "$tag" --repo "$GH_REPO" --json url,isPrerelease,assets --jq '{url: .url, prerelease: .isPrerelease, assets: [.assets[].name]}'
