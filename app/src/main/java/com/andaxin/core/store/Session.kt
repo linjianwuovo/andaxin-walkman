@@ -171,7 +171,7 @@ class SessionStore(private val store: Store) {
      * 清登录态。
      *
      * `keepPassword` 只有一种情况该给 true：**被顶号 / 到期，而本机记着口令、马上要用它重登**。
-     * 那时候清掉口令就等于把自己锁在门外（`refresh.do` 服务端是死的，重登只能靠口令）。
+     * 那时候清掉口令就等于把自己锁在门外（refresh 也可能换不动，重登只能靠口令）。
      * 他自己按「退出登录」走的是默认 false —— 人都要退了，不该继续存着钥匙。
      */
     suspend fun signOut(keepPassword: Boolean = false) = aiMutex.withLock {

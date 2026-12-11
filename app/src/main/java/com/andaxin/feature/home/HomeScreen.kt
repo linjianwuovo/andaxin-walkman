@@ -69,6 +69,7 @@ import com.andaxin.data.capture.HomeExtras
 import com.andaxin.core.net.RemoteImage
 import com.andaxin.core.schedule.Periods
 import com.andaxin.core.settings.Appearance
+import com.andaxin.core.settings.HomeSettings
 import com.andaxin.core.settings.HeroStyle
 import com.andaxin.core.schedule.shortRoom
 import com.andaxin.data.TimetableSlot
@@ -125,6 +126,7 @@ fun HomeScreen(open: (String) -> Unit = {}, modifier: Modifier = Modifier) {
     val session by graph.session.state.collectAsStateWithLifecycle(com.andaxin.core.store.Session())
     // 首页壁纸跟着「设置 → 主题」里选的那一档走：自动/晨雾/金树/月夜
     val look by graph.appearance.state.collectAsStateWithLifecycle(initialValue = Appearance())
+    val homeSettings by graph.homeSettings.state.collectAsStateWithLifecycle(initialValue = HomeSettings())
     /*
      * 首页下半屏那一栏的数据。以前这里挂的是 `graph.home.load()` 那一发（服务清单 / 轮播图 /
      * 联系方式 / 校历），屏上最后只剩「求助电话」一组号码 —— 10-23 深夜他说"删了换成待办"，
@@ -314,10 +316,23 @@ fun HomeScreen(open: (String) -> Unit = {}, modifier: Modifier = Modifier) {
                             )
                         }
                     }
-                    // 校历那一行跟着问候语走：它就是"今天算第几周"这句话，不该单独占一个区块
-                    if (!extras?.calendar.isNullOrBlank()) {
-                        Spacer(Modifier.height(Gap.xxs))
-                        Text(extras!!.calendar, fontSize = Type.meta, color = ink.faint)
+                    // 校历那一行跟着问候语走：它就是"今天算第几周"这句话，不该单独占一个区块。
+                    // 首页设置入口放在同一行末尾，不单独占一张卡；全部入口被隐藏时这里仍然能回去。
+                    Spacer(Modifier.height(Gap.xxs))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            extras?.calendar.orEmpty(),
+                            fontSize = Type.meta,
+                            color = ink.faint,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (!extras?.calendar.isNullOrBlank()) Spacer(Modifier.width(Gap.sm))
+                        Text(
+                            "首页设置",
+                            fontSize = Type.meta,
+                            color = appearancePrimary(),
+                            modifier = Modifier.pressClick(shrink = false) { open(com.andaxin.shell.Route.HOME_SETTINGS) },
+                        )
                     }
                 }
                 Spacer(Modifier.width(Gap.md))
@@ -453,25 +468,31 @@ fun HomeScreen(open: (String) -> Unit = {}, modifier: Modifier = Modifier) {
             }
 
             Spacer(Modifier.height(Rhythm.sectionGap))
+            val visibleShortcuts = remember(homeSettings) {
+                val byId = HOME_SHORTCUTS.associateBy { it.id }
+                homeSettings.order.mapNotNull { byId[it] }.filter { it.id in homeSettings.visible }
+            }
             SectionBlock("常用入口")
-            val shortcuts = listOf(
-                HomeShortcutItem("运动", "开始与记录", com.andaxin.shell.Route.SPORT, R.drawable.ic_entry_sport, R.drawable.ic_entry_sport_accent),
-                HomeShortcutItem("查寝签到", "记录与详情", com.andaxin.shell.Route.DORM, R.drawable.ic_entry_dorm, R.drawable.ic_entry_dorm_accent),
-                HomeShortcutItem("校园卡", "余额与流水", com.andaxin.shell.Route.CARD, R.drawable.ic_entry_card, R.drawable.ic_entry_card_accent),
-                HomeShortcutItem("报修", "单据与新建", com.andaxin.shell.Route.REPAIR, R.drawable.ic_entry_repair, R.drawable.ic_entry_repair_accent),
-                HomeShortcutItem("AI 课堂", "课件与签到", com.andaxin.shell.Route.AICLASS, R.drawable.ic_entry_aiclass, R.drawable.ic_entry_aiclass_accent),
-                HomeShortcutItem("待办事务", "申请与已办", com.andaxin.shell.Route.AFFAIR, R.drawable.ic_entry_todo, R.drawable.ic_entry_todo_accent),
-            )
-            ServiceGrid(shortcuts) { item, tileModifier, horizontal ->
-                ServiceTile(
-                    title = item.title,
-                    subtitle = item.subtitle,
-                    icon = item.icon,
-                    accentIcon = item.accentIcon,
-                    horizontal = horizontal,
-                    modifier = tileModifier,
-                    onClick = { open(item.route) },
-                )
+            if (visibleShortcuts.isEmpty()) {
+                Sheet(modifier = Modifier.enterFade()) {
+                    RowLine(
+                        title = "常用入口已全部隐藏",
+                        sub = "去首页设置重新打开",
+                        onClick = { open(com.andaxin.shell.Route.HOME_SETTINGS) },
+                    )
+                }
+            } else {
+                ServiceGrid(visibleShortcuts, columns = homeSettings.columns) { item, tileModifier, horizontal ->
+                    ServiceTile(
+                        title = item.title,
+                        subtitle = item.subtitle,
+                        icon = item.icon,
+                        accentIcon = item.accentIcon,
+                        horizontal = horizontal,
+                        modifier = tileModifier,
+                        onClick = { open(item.route) },
+                    )
+                }
             }
 
             /*
@@ -690,14 +711,6 @@ private fun SectionBlock(text: String) {
         modifier = Modifier.padding(top = Rhythm.sectionGap, bottom = Gap.xs, start = Gap.xxs),
     )
 }
-
-private data class HomeShortcutItem(
-    val title: String,
-    val subtitle: String,
-    val route: String,
-    val icon: Int,
-    val accentIcon: Int,
-)
 
 /** 只在需要时把 host 拿出来用（服务清单的副标题已经不显示了，留着给详情用）。 */
 internal fun hostOf(url: String): String = runCatching { Uri.parse(url).host }.getOrNull().orEmpty()

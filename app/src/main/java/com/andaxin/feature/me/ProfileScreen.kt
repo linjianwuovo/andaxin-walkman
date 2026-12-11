@@ -47,6 +47,7 @@ import com.andaxin.shell.Sheet
 import com.andaxin.shell.pressClick
 import com.andaxin.shell.rememberArmConfirm
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * 个人信息。点头像进来这一屏，里面是：
@@ -207,6 +208,11 @@ fun ProfileScreen(onBack: () -> Unit) {
                                  * 真想忘掉口令，去那一页把勾去掉再登一次 —— 那是另一件事。
                                  */
                                 scope.launch {
+                                    // 先留一份身份，退出后再清本地；服务端注销最多等 2 秒，失败也照常本地退出。
+                                    val identity = graph.session.identity()
+                                    if (identity != null) {
+                                        withTimeoutOrNull(2_000) { graph.auth.logout(identity) }
+                                    }
                                     graph.session.signOut(keepPassword = true)
                                     // 学院/班级那两份是内存里的，人退了就把上一位的资料一起放掉
                                     graph.who.clear()

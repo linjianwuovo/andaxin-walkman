@@ -56,7 +56,7 @@ import com.andaxin.shell.registerShelfNavigationViewport
 import com.andaxin.state.MessageModel
 
 @Composable
-fun MessageScreen(modifier: Modifier = Modifier) {
+fun MessageScreen(modifier: Modifier = Modifier, open: (String) -> Unit = {}) {
     val graph = LocalAppGraph.current
     val model = adxViewModel { MessageModel(it.messages) }
     val state by model.state.collectAsStateWithLifecycle()
@@ -88,6 +88,13 @@ fun MessageScreen(modifier: Modifier = Modifier) {
                     )
                 }
             }
+            Spacer(Modifier.height(Gap.sm))
+            Text(
+                text = "站内消息 · 官方旧消息中心",
+                fontSize = Type.meta,
+                color = appearancePrimary(),
+                modifier = Modifier.pressClick { open("site-message") },
+            )
             Spacer(Modifier.height(Gap.lg))
 
             if (state.items.isEmpty() && state.error == null) {

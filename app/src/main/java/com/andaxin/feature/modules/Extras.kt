@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.padding
@@ -33,11 +34,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
@@ -61,6 +65,8 @@ import com.andaxin.shell.Chip
 import com.andaxin.shell.LoadWhy
 import com.andaxin.shell.pressClick
 import com.andaxin.app.LocalAppGraph
+import com.andaxin.core.chat.OfficialApiWorkbenchFactory
+import com.andaxin.core.chat.BetaRealtimeChatFactory
 import com.andaxin.core.design.Gap
 import com.andaxin.core.design.appearanceError
 import com.andaxin.core.design.appearanceOnPrimary
@@ -97,16 +103,28 @@ private val MORE_GROUPS = listOf(
         MoreEntry("素质学分", "credit", R.drawable.ic_entry_credit, R.drawable.ic_entry_credit_accent),
         MoreEntry("劳动教育", "labor", R.drawable.ic_entry_labor, R.drawable.ic_entry_labor_accent),
         MoreEntry("班级群", "group", R.drawable.ic_entry_group, R.drawable.ic_entry_group_accent),
+        MoreEntry("官方旧课表", "official/timetable", R.drawable.ic_entry_exam, R.drawable.ic_entry_exam_accent),
+        MoreEntry("实践签到", "practice", R.drawable.ic_entry_dorm, R.drawable.ic_entry_dorm_accent),
+        MoreEntry("课堂考勤", "classroom", R.drawable.ic_entry_exam, R.drawable.ic_entry_exam_accent),
+        MoreEntry("AI 助手", "ai/assistant", R.drawable.ic_entry_more, R.drawable.ic_entry_more_accent),
     ),
     "校园生活" to listOf(
         MoreEntry("校园卡", "card", R.drawable.ic_entry_card, R.drawable.ic_entry_card_accent),
+        MoreEntry("校园服务", "services", R.drawable.ic_entry_more, R.drawable.ic_entry_more_accent),
+        MoreEntry("首页设置", "home/settings", R.drawable.ic_entry_more, R.drawable.ic_entry_more_accent),
+        MoreEntry("校园资讯", "campus/feed", R.drawable.ic_entry_theme, R.drawable.ic_entry_theme_accent),
+        MoreEntry("全局搜索", "campus/search", R.drawable.ic_entry_more, R.drawable.ic_entry_more_accent),
+        MoreEntry("好友与分组", "friends", R.drawable.ic_entry_group, R.drawable.ic_entry_group_accent),
         MoreEntry("查寝签到", "dorm", R.drawable.ic_entry_dorm, R.drawable.ic_entry_dorm_accent),
+        MoreEntry("体育扫码", "sport/scan", R.drawable.ic_entry_dorm, R.drawable.ic_entry_dorm_accent),
         MoreEntry("离返校", "holiday", R.drawable.ic_entry_holiday, R.drawable.ic_entry_holiday_accent),
         MoreEntry("趣智校园", "qzxy", R.drawable.ic_entry_group, R.drawable.ic_entry_group_accent),
     ),
     "办事" to listOf(
         MoreEntry("待办事务", "affair", R.drawable.ic_entry_todo, R.drawable.ic_entry_todo_accent),
         MoreEntry("报修", "repair", R.drawable.ic_entry_repair, R.drawable.ic_entry_repair_accent),
+        MoreEntry("站内消息", "site-message", R.drawable.ic_entry_more, R.drawable.ic_entry_more_accent),
+        MoreEntry("原版 H5", "legacy/web", R.drawable.ic_entry_more, R.drawable.ic_entry_more_accent),
         MoreEntry("通知设置", "notify", R.drawable.ic_entry_theme, R.drawable.ic_entry_theme_accent),
     ),
 )
@@ -130,6 +148,17 @@ fun MoreScreen(open: (String) -> Unit, onBack: () -> Unit) {
                         onClick = { open(entry.route) },
                     )
                 }
+            }
+        }
+        val betaEntries = buildList {
+            if (OfficialApiWorkbenchFactory.available) add(MoreEntry("官方接口工作台（Beta）", "beta-api-workbench", R.drawable.ic_entry_theme, R.drawable.ic_entry_theme_accent))
+            if (BetaRealtimeChatFactory.available) add(MoreEntry("实时聊天（Beta）", "beta-chat", R.drawable.ic_entry_group, R.drawable.ic_entry_group_accent))
+        }
+        if (betaEntries.isNotEmpty()) {
+            SectionTitle("Beta 工具")
+            if (scale <= 1.3f) MoreCompactGrid(betaEntries, open)
+            else ServiceGrid(betaEntries) { item, tileModifier, horizontal ->
+                ServiceTile(title = item.title, icon = item.icon, accentIcon = item.accentIcon, horizontal = horizontal, modifier = tileModifier, onClick = { open(item.route) })
             }
         }
     }
@@ -363,56 +392,45 @@ fun CardFlowsScreen(onBack: () -> Unit) {
     }
 }
 
-/**
- * 登录。口令在本机用服务器的公钥 RSA 加密后直发 `getToken.do`，不经过任何第三方。
- *
- * 报文的形状是自己 10-19 打实样验过的，见 `data/capture/AuthFeed.kt` 顶上那段注释。
- */
+/** 密码和短信验证码共用现有校园会话；短信入口只在 Beta 显示。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LoginScreen(onDone: () -> Unit, onBack: () -> Unit) {
     val graph = LocalAppGraph.current
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val scope = rememberCoroutineScope()
     val ink = LocalInk.current
-    var firstFrameTraced by remember { mutableStateOf(false) }
-    androidx.compose.runtime.SideEffect {
-        if (!firstFrameTraced) {
-            firstFrameTraced = true
-        }
-    }
+    val smsAvailable = com.andaxin.BuildConfig.FLAVOR == "beta"
+    var smsMode by rememberSaveable { mutableStateOf(false) }
     var account by remember { mutableStateOf("") }
     var secret by remember { mutableStateOf("") }
-    // 默认勾上：这台机器上"每次到期都要手打口令"才是问题，不记是例外
+    var phone by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
     var rememberPw by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
-    // 被"续期失败"请回来的原因：进这一屏时按当前值取一次。
-    // 别用 StateFlow + LaunchedEffect 往 note 里灌 —— 装机实测那样那一行根本不出来：
-    // 会话翻转和 reason 落地不在同一帧，effect 跑到第二次时 reason 已经被消费成 null 了。
+    var sendingCode by remember { mutableStateOf(false) }
+    var resendAt by rememberSaveable { mutableLongStateOf(0L) }
+    var secondsRemaining by remember { mutableIntStateOf(0) }
     var note by remember { mutableStateOf(graph.keepAlive.kicked.value) }
+    var info by remember { mutableStateOf<String?>(null) }
+    val locked = busy || sendingCode
     DisposableEffect(Unit) {
         onDispose { graph.keepAlive.consumeKicked() }
     }
-    // 本机留着学号时先把账号这一格填上：会话掉了只说明那把票不作数了，账号还是那个账号，
-    // 让人把十位数再敲一遍是白折腾。
-    //
-    // 口令这一格也填，而且填的是真从 Keystore 里解出来的那一条 —— 不是摆几个点糊弄人。
-    // 10-23 早上他对着「口令空着、勾却打着、顶上多一颗"用这台机器记住的口令登进去"」这一屏问
-    // "怎么还是没有记住密码"：机器其实记着（现读 `andaxin.preferences_pb`：`auth.pwBlob` 有值、
-    // `auth.userCode` 有值、`auth.pwWhy` 这个键不存在 = 加密那一步没报错），可这件事在屏幕上看不出来。
-    // 「记住密码」在屏幕上就该长成"账号口令都在，按一下登录"，不该是一颗没人会去按的额外键。
-    // 解出来的明文只进这个输入框的内存：不写盘、不进日志、不进上报。
-    //
-    // 原来那颗一键重登的键一并撤了：口令填进格子之后，「登录」那一颗就是它，留两颗做同一件事
-    // 只会让人猜哪颗才是正路。
+    LaunchedEffect(resendAt) {
+        do {
+            val remaining = (resendAt - System.currentTimeMillis()).coerceAtLeast(0L)
+            secondsRemaining = ((remaining + 999L) / 1000L).toInt()
+            if (remaining == 0L) break
+            delay(1_000L)
+        } while (true)
+    }
     LaunchedEffect(Unit) {
         if (account.isBlank()) account = graph.session.accountNow().orEmpty()
         if (secret.isNotBlank() || account.isBlank()) return@LaunchedEffect
         val blob = graph.session.passwordBlob()
         if (blob.isNullOrBlank()) return@LaunchedEffect
-        // 第一次碰 Keystore 那把密钥可能慢，别在帧里等它
         val pw = withContext(Dispatchers.IO) { graph.vault.open(blob) }
         if (pw.isNullOrBlank()) {
-            // 解不开就是真解不开：改过锁屏/指纹会把那把密钥带走，密文坏了同理。
-            // 留着它，每次进这一屏都白试一遍还说不出原因，所以当场忘掉并说清下一步。
             graph.session.forgetPassword()
             rememberPw = false
             note = "机器上那份密码解不开了（系统那把密钥不在了），重输一次就好。"
@@ -423,6 +441,7 @@ fun LoginScreen(onDone: () -> Unit, onBack: () -> Unit) {
 
     val controlHeight = maxOf(52.dp, 24.dp * LocalDensity.current.fontScale + 24.dp)
     ScaffoldPage(title = "", onBack = onBack) {
+        Column(Modifier.fillMaxWidth().imePadding()) {
         Spacer(Modifier.height(Gap.lg))
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             AppIconTile(LauncherIcons.current(LocalContext.current), size = 84.dp)
@@ -436,93 +455,164 @@ fun LoginScreen(onDone: () -> Unit, onBack: () -> Unit) {
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )
-        Spacer(Modifier.height(Gap.xxl))
-        // 字段自带分组内边距，复用玻璃分组卡而不叠加额外内边距。
+        Spacer(Modifier.height(Gap.lg))
+        if (smsAvailable) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Gap.sm)) {
+                AppearanceButton(
+                    onClick = { smsMode = false; code = ""; note = null; info = null },
+                    selected = !smsMode,
+                    enabled = !locked,
+                ) { Text("密码登录", fontSize = Type.body, color = ink.strong) }
+                AppearanceButton(
+                    onClick = { smsMode = true; note = null; info = null },
+                    selected = smsMode,
+                    enabled = !locked,
+                ) { Text("验证码登录", fontSize = Type.body, color = ink.strong) }
+            }
+            Spacer(Modifier.height(Gap.md))
+        }
         Sheet(contentPadding = 0.dp) {
             Column(Modifier.fillMaxWidth()) {
-                SecondaryTextField(
-                    value = account,
-                    onValueChange = { account = it },
-                    placeholder = "校园账号",
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = controlHeight),
-                )
-                SecondaryTextField(
-                    value = secret,
-                    onValueChange = { secret = it },
-                    placeholder = "密码",
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = controlHeight),
-                )
-                // 「记住密码」不是方便少打六个字：校方那条 refresh.do 服务端是死的，
-                // 续期只能拿口令重登一次。不记住 = 每 8 小时、以及每次被顶号，都得手打。
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("记住密码", fontSize = Type.body, color = ink.strong, modifier = Modifier.weight(1f))
-                    // 原生开关只呈现状态；上层透明触控面独占点击和无障碍激活，
-                    // 避免第三方绑定期的 onCheckedChange 改掉 rememberPw / 口令保存分支。
-                    Box(
-                        Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-                        contentAlignment = Alignment.Center,
+                if (smsMode) {
+                    SecondaryTextField(
+                        value = phone,
+                        onValueChange = { value -> phone = value.filter { it in '0'..'9' }.take(11); note = null; info = null },
+                        placeholder = "官方版绑定的手机号",
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Next),
+                        enabled = !locked,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = controlHeight),
+                    )
+                    SecondaryTextField(
+                        value = code,
+                        onValueChange = { value -> code = value.filter { it in '0'..'9' }.take(6); note = null },
+                        placeholder = "6 位短信验证码",
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                        enabled = !locked,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = controlHeight),
+                    )
+                    AppearanceButton(
+                        onClick = {
+                            if (locked || resendAt > System.currentTimeMillis()) return@AppearanceButton
+                            val submittedPhone = phone.trim()
+                            if (!com.andaxin.data.capture.AuthFeed.isValidPhoneNumber(submittedPhone)) {
+                                note = "请输入 11 位有效手机号"
+                                return@AppearanceButton
+                            }
+                            sendingCode = true
+                            // 即使响应超时，服务端也可能已发出短信；此时同样冷却，防止重复触发。
+                            resendAt = System.currentTimeMillis() + 120_000L
+                            note = null
+                            info = null
+                            scope.launch {
+                                try {
+                                    graph.auth.requestVerificationCode(submittedPhone).fold(
+                                        onSuccess = {
+                                            code = ""
+                                            info = "验证码已发送，请查看短信。"
+                                        },
+                                        onFailure = { note = it.message ?: "验证码发送失败，请稍后重试" },
+                                    )
+                                } finally {
+                                    sendingCode = false
+                                }
+                            }
+                        },
+                        enabled = !locked && resendAt <= System.currentTimeMillis() &&
+                            com.andaxin.data.capture.AuthFeed.isValidPhoneNumber(phone.trim()),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                     ) {
-                        SecondarySwitch(
-                            checked = rememberPw,
-                            onCheckedChange = {},
-                            modifier = Modifier.clearAndSetSemantics {},
+                        Text(
+                            when {
+                                sendingCode -> "正在发送…"
+                                secondsRemaining > 0 -> "重新发送（" + secondsRemaining + " 秒）"
+                                else -> "获取验证码"
+                            },
+                            fontSize = Type.body, color = ink.strong,
                         )
-                        Box(
-                            Modifier.matchParentSize()
-                                .toggleable(
-                                    value = rememberPw,
-                                    role = Role.Switch,
+                    }
+                } else {
+                    SecondaryTextField(
+                        value = account,
+                        onValueChange = { account = it },
+                        placeholder = "校园账号",
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                        enabled = !locked,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = controlHeight),
+                    )
+                    SecondaryTextField(
+                        value = secret,
+                        onValueChange = { secret = it },
+                        placeholder = "密码",
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                        enabled = !locked,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = controlHeight),
+                    )
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("记住密码", fontSize = Type.body, color = ink.strong, modifier = Modifier.weight(1f))
+                        Box(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp), contentAlignment = Alignment.Center) {
+                            SecondarySwitch(checked = rememberPw, onCheckedChange = {}, modifier = Modifier.clearAndSetSemantics {})
+                            Box(
+                                Modifier.matchParentSize().toggleable(
+                                    value = rememberPw, enabled = !locked, role = Role.Switch,
                                     onValueChange = { rememberPw = it },
-                                )
-                                .semantics { contentDescription = "记住密码" },
-                        )
+                                ).semantics { contentDescription = "记住密码" },
+                            )
+                        }
                     }
                 }
             }
         }
+        if (smsMode) {
+            Spacer(Modifier.height(Gap.sm))
+            Text("使用官方版绑定的手机号。验证码仅用于本次登录，到期后可重新获取。", fontSize = Type.micro, color = ink.muted)
+        }
         Spacer(Modifier.height(Gap.lg))
-        val canLogin = !busy && account.isNotBlank() && secret.isNotBlank()
+        val canLogin = !locked && if (smsMode) {
+            com.andaxin.data.capture.AuthFeed.isValidPhoneNumber(phone.trim()) &&
+                com.andaxin.data.capture.AuthFeed.isValidVerificationCode(code.trim())
+        } else account.isNotBlank() && secret.isNotBlank()
         SecondaryActionButton(
             onClick = {
+                if (!canLogin || busy || sendingCode) return@SecondaryActionButton
+                val useSms = smsMode
+                val submittedAccount = if (useSms) phone.trim() else account.trim()
+                val submittedSecret = if (useSms) code.trim() else secret
                 busy = true
                 note = null
+                info = null
                 scope.launch {
-                    val r = graph.auth.login(account.trim(), secret)
-                    busy = false
-                    r.fold(
-                        onSuccess = {
-                            /*
-                             * **顺序不能反**：口令那两个键要先写，`session.save()` 放最后。
-                             * `save()` 一落 token，外层 Gate 立刻把这一屏拆出组合，
-                             * 而 `scope` 是 `rememberCoroutineScope()` —— 组合一走它的协程就取消，
-                             * 排在后面的那两次 `setText` 一个都不会执行。
-                             * 装机回读的表现就是：登录成功、首页全是真数据，
-                             * 可「我的」那一格说"没记住"，而且连"存不下的原因"那个键都不存在
-                             * （两个分支都没跑到，才是什么键都不留）。
-                             */
-                            if (rememberPw) {
-                                val sealed = graph.vault.seal(secret)
-                                graph.session.rememberPassword(sealed.getOrNull())
-                                graph.session.rememberPasswordWhy(
-                                    sealed.exceptionOrNull()?.let {
-                                        "${it.javaClass.simpleName}: ${it.message?.take(90)}"
-                                    },
-                                )
-                            } else {
-                                graph.session.rememberPassword(null)
-                                graph.session.rememberPasswordWhy(null)
-                            }
-                            graph.session.save(it)
-                            onDone()
-                        },
-                        onFailure = { note = it.message ?: "登录失败" },
-                    )
+                    try {
+                        val result = if (useSms) graph.auth.loginWithVerificationCode(submittedAccount, submittedSecret)
+                            else graph.auth.login(submittedAccount, submittedSecret)
+                        result.fold(
+                            onSuccess = { token ->
+                                // 会话落地会拆掉本页，凭据处理必须在 save 前完成。
+                                if (useSms) {
+                                    graph.session.forgetPassword()
+                                    code = ""
+                                    secret = ""
+                                } else if (rememberPw) {
+                                    val sealed = graph.vault.seal(submittedSecret)
+                                    graph.session.rememberPassword(sealed.getOrNull())
+                                    graph.session.rememberPasswordWhy(sealed.exceptionOrNull()?.let {
+                                        it.javaClass.simpleName + ": " + it.message?.take(90)
+                                    })
+                                } else {
+                                    graph.session.rememberPassword(null)
+                                    graph.session.rememberPasswordWhy(null)
+                                }
+                                graph.session.save(token)
+                                onDone()
+                            },
+                            onFailure = { note = it.message ?: "登录失败，请检查后重试" },
+                        )
+                    } finally {
+                        busy = false
+                    }
                 }
             },
             enabled = canLogin,
@@ -535,22 +625,23 @@ fun LoginScreen(onDone: () -> Unit, onBack: () -> Unit) {
                 fontSize = Type.title, fontWeight = FontWeight.Medium,
             )
         }
+        info?.let {
+            Spacer(Modifier.height(Gap.md))
+            Text(it, fontSize = Type.body, color = ink.strong, lineHeight = Type.bodyLine)
+        }
         note?.let {
             Spacer(Modifier.height(Gap.md))
             Text(it, fontSize = Type.body, color = appearanceError(), lineHeight = Type.bodyLine)
         }
-        Spacer(Modifier.height(Gap.lg))
         Spacer(Modifier.height(Gap.xl))
-        // 次路居中:它跟「登录」不是同一件事(等于放弃登录),挨着主按钮左对齐会被当成第二颗按钮。
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            AppearanceButton(
-                onClick = {
-                    scope.launch { graph.session.browseWithoutLogin() }
-                    onBack()
-                },
-            ) {
+            AppearanceButton(onClick = {
+                scope.launch { graph.session.browseWithoutLogin() }
+                onBack()
+            }, enabled = !locked) {
                 Text("先不登录，随便看看", fontSize = Type.body, color = ink.muted)
             }
+        }
         }
     }
 }

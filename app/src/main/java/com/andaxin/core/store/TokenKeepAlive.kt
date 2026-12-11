@@ -26,9 +26,8 @@ import kotlinx.coroutines.sync.withLock
  * 后一次会把前一次刚存的 refresh_token 覆盖掉，而学校那条 refresh_token 是一次性的话，
  * 我们手上就只剩一个作废的。宁可串行等那一个来回。
  *
- * **现在这一层实际只跑"请回登录页"那半边**：`AuthFeed.refresh` 顶上记着，10-19 拿真
- * refresh_token 直发那条接口回的是 404。所以到期之后用户会看到一句写明原因的提示、
- * 重登一次，而不是一个说不清的空白首页。接口哪天回去了，这一层不用动。
+ * 续期走 `AuthFeed.refresh`（GET `refresh.do?refresh_token=...`）。换不动时如果本机记住口令，
+ * 会先用口令重登；没有口令才请回登录页并写明原因，而不是留一个说不清的空白首页。
  */
 class TokenKeepAlive(
     private val auth: AuthFeed,
@@ -51,10 +50,22 @@ class TokenKeepAlive(
      * @return true = 现在手里这个 token 还能用（本来就新鲜，或者刚续上了）。
      * 没登录也算 true：这一层不为"没登录"负责，那是 `Gate` 的事。
      */
-    suspend fun ensureFresh(): Boolean = mutex.withLock {
+    suspend fun ensureFresh(validateRemote: Boolean = false): Boolean = mutex.withLock {
         if (!session.signedIn()) return@withLock true
         // 被顶号比过期更常见：任何一屏先撞到"没有访问权限"，这里下一次过闸门时就直接请回登录页，
         // 不再让每一屏各自挂一句"系统异常"。
+        // 启动/回到前台时向校方确认一次这把 token 还活着。服务器明确说无效才清会话；
+        // 网络失败（AuthUnreachable）不动本地，避免断网一次就把人踢回登录页。
+        if (validateRemote) {
+            session.identity()?.let { identity ->
+                val check = auth.validToken(identity)
+                if (check.isSuccess && check.getOrThrow() == false) {
+                    if (reloginFromVault().ok) return@withLock true
+                    dropSession("登录状态已失效，重新登一次。")
+                    return@withLock false
+                }
+            }
+        }
         if (kickedDetector?.value == true) {
             kickedAck()
             // 被顶号是这一行最常撞到的事，而**校方一个账号只留一个活会话** ——
@@ -76,8 +87,7 @@ class TokenKeepAlive(
             session.save(outcome.getOrThrow())
             return@withLock true
         }
-        // 续期那条路（`refresh.do`）服务端是死的，所以到期之后能不能自己活过来，
-        // 全看本机有没有记住口令。有就重登一次，没有才请回登录页。
+        // 续期失败时，还能不能自己活过来全看本机有没有记住口令。有就重登一次，没有才请回登录页。
         val why = reloginFromVault()
         if (why.ok) return@withLock true
         dropSession(
@@ -89,8 +99,8 @@ class TokenKeepAlive(
     /**
      * 用本机记住的口令重新登一次。
      *
-     * 这条路是**唯一**能自动续期的路：`mobile/refresh.do` 服务端是死的（现打验过，见 `AuthFeed`），
-     * `refresh_token` 换不出东西。所以"记住密码"这件事的价值不在少打六个字，
+     * 这条路是 refresh_token 之外的兜底：refresh 换不动、或者被顶号时，
+     * 靠本机记住的口令重登。所以"记住密码"的价值不在少打六个字，
      * 而在被顶号 / 到期之后 App 能自己活过来。
      *
      * 四条边界，每条都回一句自己的 [Relogin.why]：
