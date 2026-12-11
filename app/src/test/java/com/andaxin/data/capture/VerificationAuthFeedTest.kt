@@ -381,6 +381,25 @@ class VerificationAuthFeedTest {
         assertTrue(blocking.intercepted)
     }
 
+    // ---------------------------------------------------------------- refreshToken 请求形状
+
+    @Test fun refreshUsesGetWithRefreshTokenQueryAndNoBody() {
+        val rec = RecordingInterceptor { jsonResponse(body = tokenJson(userCode = "20230001")) }
+        val feed = AuthFeed(client(rec))
+        val result = runBlocking { feed.refresh("refresh-token-abc") }
+
+        assertTrue(result.isSuccess)
+        assertEquals("20230001", result.getOrThrow().userCode)
+        assertEquals(1, rec.requests.size)
+        val req = rec.requests[0]
+        assertEquals("GET", req.method)
+        assertEquals("in.aiit.edu.cn", req.url.host)
+        assertEquals("/zhxy-information/mobile/refresh.do", req.url.encodedPath)
+        assertEquals(listOf("refresh_token"), req.url.queryParameterNames.toList())
+        assertEquals("refresh-token-abc", req.url.queryParameter("refresh_token"))
+        assertEquals(null, req.body)
+    }
+
     // ---------------------------------------------------------------- helpers
 
     /** 读 AuthFeed.kt 源码：优先走仓库相对路径，再退到类路径相邻位置推断，兼容 Gradle 单测的工作目录差异。 */

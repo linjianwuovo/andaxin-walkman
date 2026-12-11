@@ -346,22 +346,25 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 @Composable
 internal fun <T> ServiceGrid(
     entries: List<T>,
+    /** 外部指定每行几张；null = 按屏宽自动。首页设置传 1/2。 */
+    columns: Int? = null,
     tile: @Composable (T, Modifier, Boolean) -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-        val columns = if (fontScale <= 1.3f && maxWidth >= 352.dp * fontScale + Gap.sm) 2 else 1
-        val cellWidth = (maxWidth - Gap.sm * (columns - 1).toFloat()) / columns.toFloat()
-        val horizontal = cellWidth >= 224.dp && fontScale <= 1.3f
+        val autoColumns = if (fontScale <= 1.3f && maxWidth >= 352.dp * fontScale + Gap.sm) 2 else 1
+        val resolvedColumns = columns?.coerceIn(1, 2) ?: autoColumns
+        val cellWidth = (maxWidth - Gap.sm * (resolvedColumns - 1).toFloat()) / resolvedColumns.toFloat()
+        val horizontal = resolvedColumns == 1 && cellWidth >= 224.dp && fontScale <= 1.3f
         // Weighted FlowRow children can be asked for intrinsics; keep constraint measurement at the grid boundary.
         Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Gap.sm)) {
-            entries.chunked(columns).forEach { row ->
+            entries.chunked(resolvedColumns).forEach { row ->
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Gap.sm),
                 ) {
                     row.forEach { entry -> tile(entry, Modifier.weight(1f), horizontal) }
-                    if (row.size < columns) Spacer(Modifier.weight(1f))
+                    if (row.size < resolvedColumns) Spacer(Modifier.weight(1f))
                 }
             }
         }

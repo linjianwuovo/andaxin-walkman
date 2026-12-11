@@ -234,7 +234,7 @@ private fun EntryGrid(entries: List<Entry>, open: (String) -> Unit) {
     val groups = listOf(
         "常用服务" to setOf("affair", "dorm", "card", "repair", "sport", "sport/records", "music"),
         "学习与学分" to setOf("aiclass", "opencourse", "group", "exam", "dekt", "credit", "labor", "holiday"),
-        "设置与信息" to setOf("more", "theme", "about"),
+        "设置与信息" to setOf("more", "home/settings", "theme", "about"),
     )
     groups.forEach { (label, routes) ->
         val grouped = entries.filter { it.route in routes }

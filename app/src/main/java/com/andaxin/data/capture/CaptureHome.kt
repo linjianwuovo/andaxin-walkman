@@ -33,6 +33,10 @@ data class SchoolService(
     val iconUrl: String,
     val targetUrl: String,
     val online: Boolean,
+    /** 官方 sfysfw：7=实践平台登录态，8=UAA C 换票，其余直接开 URL。 */
+    val jumpType: Int = 0,
+    /** 官方 parentFlag=="1" 时走 app-portal 的更多服务页，当前校园服务页不展开。 */
+    val parentFlag: String = "",
 )
 
 /** 「特殊服务」实测是四条联系方式：`description` 是人看的名字，`infoName` 装的却是电话号码。 */
@@ -79,6 +83,8 @@ class CaptureHome(private val school: School, private val session: SessionStore)
                     iconUrl = o.optString("tpUrl"),
                     targetUrl = o.optString("sjdfwdz"),
                     online = o.optString("onlineFlag") == "1",
+                    jumpType = o.optInt("sfysfw", 0),
+                    parentFlag = o.optString("parentFlag"),
                 )
             }.filter { it.name.isNotBlank() }
         }

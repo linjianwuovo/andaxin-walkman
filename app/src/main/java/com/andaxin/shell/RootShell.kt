@@ -94,6 +94,7 @@ import com.andaxin.feature.aiclass.ScanScreen
 import com.andaxin.feature.aiclass.CoursewareScreen
 import com.andaxin.feature.aiclass.QrSignScreen
 import com.andaxin.feature.home.HomeScreen
+import com.andaxin.feature.home.HomeSettingsScreen
 import com.andaxin.feature.me.MeScreen
 import com.andaxin.feature.modules.OnboardingScreen
 import com.andaxin.feature.message.MessageScreen
@@ -111,7 +112,14 @@ import com.andaxin.feature.aiclass.AiClassListScreen
 import com.andaxin.feature.aiclass.OpenCourseDetailScreen
 import com.andaxin.feature.aiclass.OpenCourseListScreen
 import com.andaxin.feature.modules.CampusCardScreen
+import com.andaxin.feature.modules.CampusServicesScreen
 import com.andaxin.feature.modules.GroupScreen
+import com.andaxin.feature.modules.CampusFeedScreen
+import com.andaxin.feature.modules.CampusSearchScreen
+import com.andaxin.feature.modules.SiteMessageScreen
+import com.andaxin.feature.modules.FriendsScreen
+import com.andaxin.feature.modules.GroupManageScreen
+import com.andaxin.feature.modules.OfficialTimetableScreen
 import com.andaxin.feature.modules.CardFlowsScreen
 import com.andaxin.feature.modules.CreditDetailScreen
 import com.andaxin.feature.modules.CreditListScreen
@@ -127,6 +135,7 @@ import com.andaxin.feature.me.ProfileScreen
 import com.andaxin.feature.modules.LoginScreen
 import com.andaxin.core.chat.OfficialApiWorkbenchFactory
 import com.andaxin.core.chat.BetaRealtimeChatFactory
+import com.andaxin.core.chat.CourseGroupChatFactory
 import com.andaxin.feature.modules.MoreScreen
 import com.andaxin.feature.notify.NotifyScreen
 import com.andaxin.feature.modules.RepairDetailScreen
@@ -206,6 +215,8 @@ internal enum class Shelf(
 object Route {
     const val SHELF = "shelf"
     const val THEME = "theme"
+    /** 首页常用入口：显示开关、单双列、卡片顺序。 */
+    const val HOME_SETTINGS = "home/settings"
     const val ABOUT = "about"
     /** 开源许可：GPLv3 §5(d) 要求界面上能看到版权、无担保、许可全文（从「关于」进来）。 */
     const val LICENSES = "licenses"
@@ -220,6 +231,20 @@ object Route {
 
     const val WELCOME = "gate"
     const val MORE = "more"
+    /** 校园服务：官方 getNewAppServiceHome.do 的服务清单，按 sfysfw 决定跳转方式。 */
+    const val SERVICES = "services"
+    /** 官方首页内容：Banner、头条、社区推荐、活动弹窗。 */
+    const val CAMPUS_FEED = "campus/feed"
+    /** 官方全局搜索：联系人 / 服务 / 新闻，一个框全查。 */
+    const val CAMPUS_SEARCH = "campus/search"
+    /** 官方旧站内消息中心。 */
+    const val SITE_MESSAGE = "site-message"
+    /** 好友、好友申请、好友分组。 */
+    const val FRIENDS = "friends"
+    /** 班级群详情：资料、成员、公告和管理操作。 */
+    const val GROUP_DETAIL = "group/detail/{id}?name={name}&type={type}&im={im}"
+    /** 官方旧课表：appService/timeTable.do，与 zhxy-csh 新课表并存供核对。 */
+    const val OFFICIAL_TIMETABLE = "official/timetable"
     /** 音乐：MeiloX 源码并在这个 APK 里，「我的」那一格点它就把那屏拉起来。 */
     const val MUSIC = "music"
     const val QZXY = "qzxy"
@@ -260,6 +285,8 @@ object Route {
     /** 课件预览：一页一张图。 */
     const val AICLASS_PAPER = "aiclass/paper/{r}/{c}/{t}?title={title}"
     const val AICLASS_PLAY = "aiclass/play/{id}"
+    /** 课程/小组的环信群聊。{id} 是服务端给的 imGroupId。 */
+    const val AICLASS_GROUP_CHAT = "aiclass/groupchat/{id}?title={title}"
     const val OPEN_COURSE = "opencourse"
     const val OPEN_COURSE_DETAIL = "opencourse/detail/{id}"
     const val GROUP = "group"
@@ -605,6 +632,7 @@ fun RootShell(initialSession: com.andaxin.core.store.Session = com.andaxin.core.
                 )
             }
             page(Route.THEME) { ThemeScreen(onBack = { nav.popBackStack() }) }
+            page(Route.HOME_SETTINGS) { HomeSettingsScreen(onBack = { nav.popBackStack() }) }
             page(Route.ABOUT) {
                 AboutScreen(onBack = { nav.popBackStack() }, open = openPage)
             }
@@ -631,6 +659,41 @@ fun RootShell(initialSession: com.andaxin.core.store.Session = com.andaxin.core.
             page(Route.MORE) {
                 MoreScreen(
                     open = openPage,
+                    onBack = { nav.popBackStack() },
+                )
+            }
+            page(Route.SERVICES) {
+                CampusServicesScreen(open = openPage, onBack = { nav.popBackStack() })
+            }
+            page(Route.CAMPUS_FEED) {
+                CampusFeedScreen(open = openPage, onBack = { nav.popBackStack() })
+            }
+            page(Route.CAMPUS_SEARCH) {
+                CampusSearchScreen(open = openPage, onBack = { nav.popBackStack() })
+            }
+            page(Route.SITE_MESSAGE) {
+                SiteMessageScreen(open = openPage, onBack = { nav.popBackStack() })
+            }
+            page(Route.FRIENDS) {
+                FriendsScreen(onBack = { nav.popBackStack() })
+            }
+            page(Route.OFFICIAL_TIMETABLE) {
+                OfficialTimetableScreen(onBack = { nav.popBackStack() })
+            }
+            page(
+                Route.GROUP_DETAIL,
+                arguments = listOf(
+                    idPattern(),
+                    androidx.navigation.navArgument("name") { defaultValue = "" },
+                    androidx.navigation.navArgument("type") { defaultValue = "" },
+                    androidx.navigation.navArgument("im") { defaultValue = "" },
+                ),
+            ) { e ->
+                GroupManageScreen(
+                    groupId = e.arguments?.getString(ID_ARG).orEmpty(),
+                    groupType = e.arguments?.getString("type").orEmpty(),
+                    imGroupId = e.arguments?.getString("im").orEmpty(),
+                    initialName = e.arguments?.getString("name").orEmpty(),
                     onBack = { nav.popBackStack() },
                 )
             }
@@ -725,13 +788,26 @@ fun RootShell(initialSession: com.andaxin.core.store.Session = com.andaxin.core.
             page(Route.AICLASS_PLAY, arguments = listOf(idPattern())) { e ->
                 RecordPlayScreen(e.arguments?.getString(ID_ARG).orEmpty(), onBack = { nav.popBackStack() })
             }
+            page(
+                Route.AICLASS_GROUP_CHAT,
+                arguments = listOf(
+                    idPattern(),
+                    androidx.navigation.navArgument("title") { defaultValue = "" },
+                ),
+            ) { e ->
+                CourseGroupChatFactory.Screen(
+                    imGroupId = e.arguments?.getString(ID_ARG).orEmpty(),
+                    title = e.arguments?.getString("title").orEmpty(),
+                    onBack = { nav.popBackStack() },
+                )
+            }
             page(Route.OPEN_COURSE) {
                 OpenCourseListScreen(open = openPage, onBack = { nav.popBackStack() })
             }
             page(Route.OPEN_COURSE_DETAIL, arguments = listOf(idPattern())) { e ->
                 OpenCourseDetailScreen(e.arguments?.getString(ID_ARG).orEmpty(), onBack = { nav.popBackStack() })
             }
-            page(Route.GROUP) { GroupScreen(onBack = { nav.popBackStack() }) }
+            page(Route.GROUP) { GroupScreen(open = openPage, onBack = { nav.popBackStack() }) }
             page(Route.BETA_CHAT) {
                 BetaRealtimeChatFactory.Screen(graph.session) { nav.popBackStack() }
             }
@@ -777,6 +853,23 @@ private fun Gate(
         }
         owner.lifecycle.addObserver(watch)
         onDispose { owner.lifecycle.removeObserver(watch) }
+    }
+    LaunchedEffect(session.loggedIn) {
+        // 登录后先向校方校验一次 token 是否仍有效；失败只留在本地，不误擦会话。
+        if (session.loggedIn) {
+            val fresh = graph.keepAlive.ensureFresh(validateRemote = true)
+            if (fresh) {
+                // 官方 updateUserVersion：只上报版本，失败不影响任何页面。
+                runCatching {
+                    graph.official.updateUserVersion(
+                        versionName = com.andaxin.BuildConfig.VERSION_NAME,
+                        versionCode = com.andaxin.BuildConfig.VERSION_CODE.toString(),
+                    )
+                    // 官方 AXXFragment 每次刷新也会上报这个计数；只存服务端，不展示。
+                    graph.official.arithmetic()
+                }
+            }
+        }
     }
     LaunchedEffect(session.loggedIn, resumed) {
         if (session.loggedIn) graph.keepAlive.ensureFresh()
@@ -1043,7 +1136,7 @@ private fun ShelfHost(
                                     ) {
                                         TimetableScreen()
                                     }
-                                    Shelf.Message -> MessageScreen()
+                                    Shelf.Message -> MessageScreen(open = open)
                                     Shelf.Notice -> NoticeScreen(open = open)
                                     Shelf.Me -> MeScreen(open = open)
                                 }

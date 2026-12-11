@@ -7,6 +7,7 @@ import com.andaxin.core.location.GpsFeed
 import com.andaxin.core.poll.Poller
 import com.andaxin.core.run.RunEngine
 import com.andaxin.core.settings.AppearanceStore
+import com.andaxin.core.settings.HomeSettingsStore
 import com.andaxin.core.store.SessionStore
 import com.andaxin.core.store.Store
 import com.andaxin.core.store.TokenKeepAlive
@@ -94,6 +95,9 @@ class AppGraph(val context: Context) {
     /** 明暗、底栏材质、四根玻璃滑杆 */
     val appearance: AppearanceStore by lazy { AppearanceStore(store) }
 
+    /** 首页常用入口的显示、列数和顺序。 */
+    val homeSettings: HomeSettingsStore by lazy { HomeSettingsStore(store) }
+
     /**
      * 调试面板。beta 那份给实现（假 GPS、模拟路线、关于页那一格），
      * 正式版那份是 null —— 实现类根本不在它的源集里，见 `core/debug/DebugKit.kt`。
@@ -134,6 +138,9 @@ class AppGraph(val context: Context) {
 
     /** 班级群与班内名单（`zhxy-new-scps/im/` 两条）。名单是别人的信息：只在本机看，不导出。 */
     val im by lazy { CaptureIm(school) }
+
+    /** 官方统一接口的剩余部分：首页内容、搜索、好友/群管理、站内消息旧口。 */
+    val official by lazy { com.andaxin.data.capture.OfficialApi(school) }
 
     /**
      * 四路 feed 各自包一层开关：登录了走校方，没登录走占位（见 `data/capture/Sources.kt`）。
