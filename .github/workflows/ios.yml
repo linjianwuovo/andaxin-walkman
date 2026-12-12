@@ -489,6 +489,12 @@ jobs:
           name: ios-artifacts
           path: release-artifact
 
+      - name: 读 ipa 里的版本号
+        id: ipa-version
+        run: |
+          python3 -c "import plistlib, zipfile; z = zipfile.ZipFile('release-artifact/AndaXin-unsigned.ipa'); i = plistlib.load(z.open('Payload/AndaXin.app/Info.plist')); print('version=' + str(i.get('CFBundleShortVersionString', ''))); print('build=' + str(i.get('CFBundleVersion', '')));" | tee ipa-version.txt >> "$GITHUB_OUTPUT"
+          cat ipa-version.txt
+
       - name: 发一版 Release（仅显式 publish=true 时发布无签名 ipa）
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -497,18 +503,21 @@ jobs:
           # 上一轮连着三发都栽在"探针没在目标环境验过"，这里能少一个依赖就少一个。
           API=https://api.github.com/repos/$GITHUB_REPOSITORY
           SHORT="${GITHUB_SHA:0:7}"
+          VERSION="${{ steps.ipa-version.outputs.version }}"
+          BUILD="${{ steps.ipa-version.outputs.build }}"
+          if [ -z "$VERSION" ]; then echo "读不到 ipa 里的 CFBundleShortVersionString"; exit 1; fi
           # Full SHA avoids reusing old short tags that may target another commit.
           TAG="ios-${{ github.sha }}"
-          IPA="AndaXin-$SHORT-${{ github.run_id }}-${{ github.run_attempt }}-unsigned.ipa"
+          IPA="AndaXin-${VERSION}-$SHORT-${{ github.run_id }}-${{ github.run_attempt }}-unsigned.ipa"
           cp release-artifact/AndaXin-unsigned.ipa "$IPA"
           echo "这一发的包：$IPA（$(wc -c < "$IPA") 字节）"
           # 发版这步连着四发都回 400 "Problems parsing JSON"。上一发拿到了硬证据：
           # 我这边按同样内容算出来 275 字节，runner 上 wc -c 报 267 —— 那串中文经
           # heredoc 出去就不是原来那串了。不追这个差异了，直接改成纯 ASCII：
           # printf 一行出 JSON，没有 heredoc、没有多字节字符、没有跨引号续行。
-          BODY="Unsigned ipa for commit $SHORT. Re-sign it on Windows (Sideloadly / i4Tools, free Apple ID) and install. Simulator screenshots and console capture are in the ios-artifacts package of this run."
-          printf '{"tag_name":"%s","name":"iOS build %s","target_commitish":"%s","prerelease":true,"body":"%s"}' \
-            "$TAG" "$SHORT" "${{ github.sha }}" "$BODY" > rel_body.json
+          BODY="Unsigned ipa $VERSION ($BUILD) for commit $SHORT. Re-sign it on Windows (Sideloadly / i4Tools, free Apple ID) and install. Simulator screenshots and console capture are in the ios-artifacts package of this run."
+          printf '{"tag_name":"%s","name":"iOS %s build %s","target_commitish":"%s","prerelease":true,"body":"%s"}' \
+            "$TAG" "$VERSION" "$SHORT" "${{ github.sha }}" "$BODY" > rel_body.json
           # 自证：非 ASCII 字节必须为 0，且这串必须能被 JSON 解析器读过去
           echo "payload 字节: $(wc -c < rel_body.json)"
           LC_ALL=C grep -q '[^ -~]' rel_body.json && echo "里面有非 ASCII 字节（不该发生）" || echo "纯 ASCII：过"

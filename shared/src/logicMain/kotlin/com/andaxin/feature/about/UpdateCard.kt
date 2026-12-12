@@ -72,7 +72,7 @@ internal fun UpdateCard(open: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     val cur = BriefEnv.versionName
     val feed = remember { UpdateFeed() }
-    var channel by remember { mutableStateOf(if (cur.endsWith("-beta")) "beta" else "stable") }
+    var channel by remember { mutableStateOf(if (cur.contains("-beta")) "beta" else "stable") }
     var latest by remember { mutableStateOf<Release?>(null) }
     var at by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }

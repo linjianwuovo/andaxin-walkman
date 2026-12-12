@@ -76,7 +76,7 @@ internal fun UpdateCard(open: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val cur = BuildConfig.VERSION_NAME
-    var channel by remember { mutableStateOf(if (cur.endsWith("-beta")) "beta" else "stable") }
+    var channel by remember { mutableStateOf(if (cur.contains("-beta")) "beta" else "stable") }
     var latest by remember { mutableStateOf<Release?>(null) }
     var at by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -454,7 +454,7 @@ private fun UpdateCardPreview(@PreviewParameter(UpdateCardPreviewCases::class) c
             onPrimary = {},
             onCheck = {},
             onRelease = {},
-            channel = if (case.version?.endsWith("-beta") == true) "beta" else "stable",
+            channel = if (case.version?.contains("-beta") == true) "beta" else "stable",
             onChannel = {},
         )
     }

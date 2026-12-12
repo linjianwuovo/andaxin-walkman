@@ -88,7 +88,7 @@ class UpdateFeed {
             val page = ENTRY_LINK.find(entry.value)?.groupValues?.get(1)?.unescape().orEmpty()
             val tag = page.substringAfterLast('/').trim()
             if (tag.isBlank()) continue
-            val isBeta = tag.endsWith("-beta")
+            val isBeta = isBetaTag(tag)
             if (isBeta != beta) continue
             val version = plainOf(tag.removePrefix("v"))
             val r = Release(
@@ -132,6 +132,9 @@ class UpdateFeed {
          * 别再照老仓那套 `andaxin-<版本>-release.apk` 拼，那个路径在随身听仓里是 404。
          */
         fun apkName(beta: Boolean): String = if (beta) "app-beta-release.apk" else "app-stable-release.apk"
+
+        /** tag 是不是 beta 线：`-beta` 可能带后缀（`v0.9.73-beta-chat`），不能只认结尾。 */
+        fun isBetaTag(tag: String): Boolean = tag.contains("-beta")
         val ENTRIES = Regex("<entry>(.*?)</entry>", RegexOption.DOT_MATCHES_ALL)
         val ENTRY_LINK = Regex("<link[^>]*rel=\"alternate\"[^>]*href=\"([^\"]+)\"")
         val ENTRY_DATE = Regex("<updated>(.*?)</updated>")
@@ -159,8 +162,8 @@ fun versionNewer(latest: String, current: String): Boolean {
     return false
 }
 
-/** 版本名去掉 `-beta` 尾巴；界面上比"是不是同一版"用这个。 */
-fun plainOf(v: String): String = v.removeSuffix("-beta").trim()
+/** 版本名去掉 `-beta` 及后面的渠道尾巴（`0.9.73-beta-chat` → `0.9.73`）；界面上比"是不是同一版"用这个。 */
+fun plainOf(v: String): String = v.substringBefore("-beta").trim()
 
 /** 上次查到的那条存本机（只存版本、tag、时间、两条链接 —— 不存任何凭据）。 */
 data class CachedCheck(val release: Release, val newer: Boolean, val at: String, val channel: String)

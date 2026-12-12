@@ -2,6 +2,7 @@ package com.andaxin.data.capture
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -31,5 +32,18 @@ class LastUpdateTest {
     @Test
     fun blankJsonIsNull() {
         assertNull(LastUpdate.fromJson(""))
+    }
+
+    /** `-beta` 带渠道后缀的 tag 也得算 beta 线，且比版本时剥回主版本号。 */
+    @Test
+    fun betaChatTagIsBetaAndStripsToBaseVersion() {
+        assertTrue(UpdateFeed.isBetaTag("v0.9.73-beta-chat"))
+        assertTrue(UpdateFeed.isBetaTag("v0.9.73-beta"))
+        assertFalse(UpdateFeed.isBetaTag("v0.9.73"))
+        assertEquals("0.9.73", plainOf("0.9.73-beta-chat"))
+        assertEquals("0.9.73", plainOf("0.9.73-beta"))
+        assertEquals("0.9.74", plainOf("0.9.74"))
+        assertTrue(versionNewer("0.9.74", "0.9.73-beta-chat"))
+        assertFalse(versionNewer("0.9.73", "0.9.73-beta-chat"))
     }
 }

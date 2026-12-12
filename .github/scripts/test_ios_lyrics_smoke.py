@@ -1,3 +1,4 @@
+import re
 import tempfile
 from pathlib import Path
 import unittest
@@ -41,6 +42,34 @@ class FixtureReadinessTests(unittest.TestCase):
         for text in ["prefix" + ready, ready + ":extra"]:
             with self.subTest(text=text):
                 self.assertEqual(smoke.fixture_markers(text.encode("ascii")), [])
+
+
+class VersionAlignmentTests(unittest.TestCase):
+    """iOS 版本号必须跟 Android defaultConfig 一致：发版两边说同一句话。"""
+
+    def test_ios_version_matches_android_default_config(self):
+        root = Path(__file__).resolve().parents[2]
+        gradle = (root / "app" / "build.gradle.kts").read_text(encoding="utf-8")
+        start = gradle.index("defaultConfig {")
+        depth = 0
+        block_lines = []
+        for line in gradle[start:].splitlines():
+            block_lines.append(line)
+            depth += line.count("{") - line.count("}")
+            if depth == 0:
+                break
+        block = "\n".join(block_lines)
+        name = re.search(r'versionName\s*=\s*"([^"]+)"', block)
+        code = re.search(r"versionCode\s*=\s*(\d+)", block)
+        self.assertIsNotNone(name, "app/build.gradle.kts defaultConfig 里找不到 versionName")
+        self.assertIsNotNone(code, "app/build.gradle.kts defaultConfig 里找不到 versionCode")
+        project = (root / "iosApp" / "project.yml").read_text(encoding="utf-8")
+        marketing = re.search(r'MARKETING_VERSION:\s*"([^"]+)"', project)
+        build = re.search(r'CURRENT_PROJECT_VERSION:\s*"([^"]+)"', project)
+        self.assertIsNotNone(marketing, "iosApp/project.yml 里找不到 MARKETING_VERSION")
+        self.assertIsNotNone(build, "iosApp/project.yml 里找不到 CURRENT_PROJECT_VERSION")
+        self.assertEqual(marketing.group(1), name.group(1), "iOS MARKETING_VERSION 与 Android versionName 不一致")
+        self.assertEqual(build.group(1), code.group(1), "iOS CURRENT_PROJECT_VERSION 与 Android versionCode 不一致")
 
 
 if __name__ == "__main__":
