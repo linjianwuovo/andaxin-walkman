@@ -68,6 +68,7 @@ kotlin {
                 // androidJvm/iosArm64/iosSimulatorArm64/jvm 四端变体齐全；
                 // 登录这一批共享层界面要用它（输入框、按钮、Scaffold 一族）。
                 implementation(libs.miuix.ui)
+                implementation(musiclibs.korlibs.crypto)
             }
         }
 

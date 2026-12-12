@@ -58,6 +58,14 @@ object BriefEnv {
     var takePhoto: (@Composable (onPhoto: (bytes: ByteArray, name: String, preview: androidx.compose.ui.graphics.ImageBitmap?) -> Unit) -> (() -> Unit))? = null
 
     /**
+     * 「挑一个文件交上来」。原版实践附件上传、scpsFile 录音上传走的就是文件选择器：
+     * 安卓 = `ActivityResultContracts.GetContent()` 读回字节，iOS = UIDocumentPickerViewController。
+     * 交回来的是**字节 + 文件名** —— 共享层只管把字节递 `ExtraServices.practiceUpload/uploadScpsFile`。
+     * 不插 = 那两颗上传按钮整颗不画（不摆按不动的键）。
+     */
+    var pickFile: (@Composable (mime: String, onPicked: (bytes: ByteArray, name: String) -> Unit) -> (() -> Unit))? = null
+
+    /**
      * 「主题 → 首页壁纸」那一排缩略图怎么画。安卓 = `res/drawable-nodpi` 那三张 `hero_*`；
      * iOS 不插 = 共享层画 `heroBrush` 那三段渐变，**和首页没图时画的是同一份**，
      * 所以缩略图不骗人：选了之后首页真就长那样。

@@ -80,3 +80,32 @@ class ExpandedApiParserTest {
         assertEquals(1, parsePlaylistDetail(playlistJson)!!.songs.size)
     }
 }
+
+class SongCommentsTest {
+    @Test fun commentsUrlCarriesPaging() {
+        val call = neteaseSongCommentsCall(123L, limit = 20, offset = 40)
+        assertTrue(call.url.contains("/api/comment/music?id=123"))
+        assertTrue(call.url.contains("limit=20"))
+        assertTrue(call.url.contains("offset=40"))
+    }
+
+    @Test fun parsesCommentsEnvelope() {
+        val json = "{\"comments\":[{\"commentId\":880001,\"user\":{\"nickname\":\"阿信\",\"avatarUrl\":\"http://a\"},\"content\":\"好听！\",\"likedCount\":12,\"time\":1700000000000,\"replyCount\":2}],\"total\":57,\"more\":true}"
+        val page = parseSongComments(json)
+        assertEquals(1, page.comments.size)
+        assertEquals(880001L, page.comments[0].commentId)
+        assertEquals("阿信", page.comments[0].user)
+        assertEquals("好听！", page.comments[0].content)
+        assertEquals(12, page.comments[0].likedCount)
+        assertEquals(1700000000000L, page.comments[0].timeMs)
+        assertEquals(2, page.comments[0].replyCount)
+        assertEquals(57, page.total)
+        assertTrue(page.more)
+    }
+
+    @Test fun toleratesBrokenEnvelope() {
+        val page = parseSongComments("not json")
+        assertEquals(0, page.comments.size)
+        assertTrue(!page.more)
+    }
+}

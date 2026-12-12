@@ -65,6 +65,23 @@ interface BriefGraph {
     val timetable: com.andaxin.data.TimetableFeed
     val debug: com.andaxin.core.debug.DebugPanel?
 
+    /** 官方 59 接口那一层（首页内容/搜索/站内消息/好友/群管理/公告）：平移自安卓 OfficialApi。 */
+    val official: com.andaxin.data.capture.OfficialApi
+
+    /** 原版隐藏模块那几套独立登录的服务（实践签到/课堂考勤/AI 助手/体育扫码）：平移自安卓 ExtraServices。 */
+    val extra: com.andaxin.data.capture.ExtraServices
+
+    /** 首页「常用入口」的显示/顺序/列数偏好（平移自安卓 HomeSettings）。 */
+    val homeSettings: com.andaxin.core.settings.HomeSettingsStore
+    /** 登录四件（validToken/logout/getLoginStatus/getWelcomeUaacTicket）都在这张嘴上。 */
+    val auth: com.andaxin.data.capture.AuthFeed
+    /** 首页服务清单那一发（「校园服务」页消费 services()）。 */
+    val home: com.andaxin.data.capture.CaptureHome
+    /** 明文口令的保险柜：换 UAA C ticket、实践/AI 那几套独立登录都要它。 */
+    val vault: com.andaxin.core.store.Vault
+    /** token 续期/被顶号自动重登那一层（平移自安卓 TokenKeepAlive）。 */
+    val keepAlive: com.andaxin.core.store.TokenKeepAlive
+
     /** 运动那一屏的三条口：定位源、跑步引擎、校方那台体育数据口。 */
     val gps: com.andaxin.core.location.GpsSource
     val engine: com.andaxin.core.run.RunEngine

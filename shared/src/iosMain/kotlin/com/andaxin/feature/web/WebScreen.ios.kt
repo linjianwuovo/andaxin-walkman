@@ -22,7 +22,13 @@ import platform.WebKit.WKNavigation
 import platform.WebKit.WKNavigationAction
 import platform.WebKit.WKNavigationActionPolicy
 import platform.WebKit.WKNavigationDelegateProtocol
+import platform.WebKit.WKScriptMessage
+import platform.WebKit.WKScriptMessageHandlerProtocol
+import platform.WebKit.WKUserContentController
+import platform.WebKit.WKUserScript
+import platform.WebKit.WKUserScriptInjectionTime
 import platform.WebKit.WKWebView
+import platform.WebKit.WKWebViewConfiguration
 import platform.darwin.NSObject
 
 /*
@@ -43,9 +49,44 @@ import platform.darwin.NSObject
  * 页面标题不自画一条栏：iOS 的栏归 UINavigationController（`hostDrawsTopBar = true`），
  * 所以加载完成后把 `webView.title` 写回宿主 VC 的 navigationItem，跟系统那条栏同步。
  */
+/*
+ * 原版 WebActivity 挂了个叫 `android` 的 JS 桥（PushConst.FRAMEWORK_PKGNAME = "android"），
+ * 体育 H5 用 `android.goAttendance(json)` 这类调用把扫码上下文递回原生，跳体育扫码页。
+ * WKWebView 没有 addJavascriptInterface，等价物是 WKUserScript 注入 window.android +
+ * webkit.messageHandlers.<name> 回传，这里两者都挂上，槽位与安卓 SchoolJsBridge 一一对应。
+ */
+private const val BRIDGE_SLOTS = "goAttendance goRunning goSupplementRunning getHistoryRecord"
+
+@OptIn(ExperimentalForeignApi::class)
+private class SchoolJsBridge(private val onPayload: (String) -> Unit) : NSObject(), WKScriptMessageHandlerProtocol {
+    override fun userContentController(
+        userContentController: WKUserContentController,
+        didReceiveScriptMessage: WKScriptMessage,
+    ) {
+        val body = didReceiveScriptMessage.body as? String ?: didReceiveScriptMessage.body.toString()
+        onPayload(body)
+    }
+}
+
+private val BRIDGE_JS = """
+(function() {
+  if (window.android) return;
+  function send(name, payload) {
+    try { webkit.messageHandlers[name].postMessage(String(payload == null ? "" : payload)); } catch (e) {}
+  }
+  window.android = {
+    goAttendance: function(p) { send('goAttendance', p); },
+    goRunning: function(p) { send('goRunning', p); },
+    goSupplementRunning: function(p) { send('goSupplementRunning', p); },
+    getHistoryRecord: function(p) { send('getHistoryRecord', p); },
+    scanCode: function() {}
+  };
+})();
+"""
+
 @OptIn(ExperimentalForeignApi::class)
 @Composable
-fun WebScreen(encoded: String, title: String, onBack: () -> Unit) {
+fun WebScreen(encoded: String, title: String, onBack: () -> Unit, onSportPayload: (String) -> Unit = {}) {
     val url = decodeUrl(encoded)
     val host = LocalUIViewController.current
     var failed by remember { mutableStateOf<String?>(null) }
@@ -85,7 +126,17 @@ fun WebScreen(encoded: String, title: String, onBack: () -> Unit) {
 
     UIKitView(
         factory = {
-            val view = WKWebView(frame = cValue<CGRect>())
+            val bridge = SchoolJsBridge { onSportPayload(it) }
+            val config = WKWebViewConfiguration()
+            config.userContentController.addUserScript(
+                WKUserScript(
+                    BRIDGE_JS,
+                    WKUserScriptInjectionTime.WKUserScriptInjectionTimeAtDocumentStart,
+                    false,
+                ),
+            )
+            BRIDGE_SLOTS.split(' ').forEach { config.userContentController.addScriptMessageHandler(bridge, it) }
+            val view = WKWebView(frame = cValue<CGRect>(), configuration = config)
             view.navigationDelegate = delegate
             view.allowsBackForwardNavigationGestures = true
             NSURL.URLWithString(url)?.let { view.loadRequest(NSURLRequest(uRL = it)) }

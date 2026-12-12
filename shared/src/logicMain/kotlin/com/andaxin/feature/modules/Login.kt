@@ -40,7 +40,10 @@ import com.andaxin.core.store.Vault
 import com.andaxin.data.capture.AuthFeed
 import com.andaxin.feature.brief.ScaffoldPage
 import com.andaxin.shell.pressClick
+import com.andaxin.shell.Chip
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.delay
+import kotlin.time.Clock
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Button as MiuixButton
@@ -80,12 +83,29 @@ fun LoginScreen(deps: LoginDeps, onDone: () -> Unit, onBack: () -> Unit) {
     // 默认勾上：这台机器上"每次到期都要手打口令"才是问题，不记是例外
     var rememberPw by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
+    var smsMode by remember { mutableStateOf(false) }
+    var phone by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    var sendingCode by remember { mutableStateOf(false) }
+    // 120 秒重发冷却是防连点的：即使上次请求超时了，服务端也可能已经把短信发出去了。
+    var resendAt by remember { mutableStateOf(0L) }
+    var secondsRemaining by remember { mutableStateOf(0) }
+    var info by remember { mutableStateOf<String?>(null) }
+    val locked = busy || sendingCode
     // 被"续期失败"请回来的原因：进这一屏时按当前值取一次。
     // 别用 StateFlow + LaunchedEffect 往 note 里灌 —— 装机实测那样那一行根本不出来：
     // 会话翻转和 reason 落地不在同一帧，effect 跑到第二次时 reason 已经被消费成 null 了。
     var note by remember { mutableStateOf(deps.kicked.value) }
     DisposableEffect(Unit) {
         onDispose { deps.consumeKicked() }
+    }
+    LaunchedEffect(resendAt) {
+        do {
+            val remaining = (resendAt - Clock.System.now().toEpochMilliseconds()).coerceAtLeast(0L)
+            secondsRemaining = ((remaining + 999L) / 1000L).toInt()
+            if (remaining == 0L) break
+            delay(1_000L)
+        } while (true)
     }
     // 本机留着学号时先把账号这一格填上：会话掉了只说明那把票不作数了，账号还是那个账号，
     // 让人把十位数再敲一遍是白折腾。
@@ -119,25 +139,103 @@ fun LoginScreen(deps: LoginDeps, onDone: () -> Unit, onBack: () -> Unit) {
 
     ScaffoldPage(title = "登录", onBack = onBack) {
         Column(verticalArrangement = Arrangement.spacedBy(Gap.md)) {
-            MiuixTextField(
-                value = account,
-                onValueChange = { account = it },
-                label = "校园账号",
-                useLabelAsPlaceholder = true,
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            MiuixTextField(
-                value = secret,
-                onValueChange = { secret = it },
-                label = "口令",
-                useLabelAsPlaceholder = true,
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            // app 版短信入口是 BuildConfig.FLAVOR == "beta" 的门；iOS 只有一个 flavor，短信入口直接给。
+            Row(horizontalArrangement = Arrangement.spacedBy(Gap.sm)) {
+                Chip("密码登录", picked = !smsMode) {
+                    smsMode = false; code = ""; note = null; info = null
+                }
+                Chip("验证码登录", picked = smsMode) {
+                    smsMode = true; note = null; info = null
+                }
+            }
+            if (smsMode) {
+                MiuixTextField(
+                    value = phone,
+                    onValueChange = { v ->
+                        phone = v.filter { it in '0'..'9' }.take(11); note = null; info = null
+                    },
+                    label = "官方版绑定的手机号",
+                    useLabelAsPlaceholder = true,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                MiuixTextField(
+                    value = code,
+                    onValueChange = { v -> code = v.filter { it in '0'..'9' }.take(6); note = null },
+                    label = "6 位短信验证码",
+                    useLabelAsPlaceholder = true,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                MiuixButton(
+                    onClick = {
+                        if (locked || resendAt > Clock.System.now().toEpochMilliseconds()) return@MiuixButton
+                        val submittedPhone = phone.trim()
+                        if (!AuthFeed.isValidPhoneNumber(submittedPhone)) {
+                            note = "请输入 11 位有效手机号"
+                            return@MiuixButton
+                        }
+                        sendingCode = true
+                        // 即使响应超时，服务端也可能已发出短信；此时同样冷却，防止重复触发。
+                        resendAt = Clock.System.now().toEpochMilliseconds() + 120_000L
+                        note = null
+                        info = null
+                        scope.launch {
+                            try {
+                                deps.auth.requestVerificationCode(submittedPhone).fold(
+                                    onSuccess = {
+                                        code = ""
+                                        info = "验证码已发送，请查看短信。"
+                                    },
+                                    onFailure = { note = it.message ?: "验证码发送失败，请稍后重试" },
+                                )
+                            } finally {
+                                sendingCode = false
+                            }
+                        }
+                    },
+                    enabled = !locked && resendAt <= Clock.System.now().toEpochMilliseconds() &&
+                        AuthFeed.isValidPhoneNumber(phone.trim()),
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColorsPrimary(),
+                ) {
+                    Text(
+                        text = when {
+                            sendingCode -> "正在发送…"
+                            secondsRemaining > 0 -> "重新发送（" + secondsRemaining + " 秒）"
+                            else -> "获取验证码"
+                        },
+                        fontSize = Type.body, fontWeight = FontWeight.Medium,
+                    )
+                }
+                Text(
+                    text = "使用官方版绑定的手机号。验证码仅用于本次登录，到期后可重新获取。",
+                    fontSize = Type.micro, color = ink.muted, lineHeight = Type.microLine,
+                )
+            } else {
+                MiuixTextField(
+                    value = account,
+                    onValueChange = { account = it },
+                    label = "校园账号",
+                    useLabelAsPlaceholder = true,
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                MiuixTextField(
+                    value = secret,
+                    onValueChange = { secret = it },
+                    label = "口令",
+                    useLabelAsPlaceholder = true,
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
+        if (!smsMode) {
         Spacer(Modifier.height(Gap.md))
         // 「记住密码」这一格不是方便少打六个字：refresh 会过期、会被顶号、也可能被服务端提前作废，
         // 换不动时只能拿口令重登一次。不记住 = 每 8 小时、以及每次被顶号，都得回到这一屏手打。
@@ -171,13 +269,22 @@ fun LoginScreen(deps: LoginDeps, onDone: () -> Unit, onBack: () -> Unit) {
                 )
             }
         }
+        }
         Spacer(Modifier.height(Gap.lg))
         MiuixButton(
             onClick = {
+                val useSms = smsMode
+                val submittedAccount = if (useSms) phone.trim() else account.trim()
+                val submittedSecret = if (useSms) code.trim() else secret
                 busy = true
                 note = null
+                info = null
                 scope.launch {
-                    val r = deps.auth.login(account.trim(), secret)
+                    val r = if (useSms) {
+                        deps.auth.loginWithVerificationCode(submittedAccount, submittedSecret)
+                    } else {
+                        deps.auth.login(submittedAccount, submittedSecret)
+                    }
                     busy = false
                     r.fold(
                         onSuccess = {
@@ -190,7 +297,12 @@ fun LoginScreen(deps: LoginDeps, onDone: () -> Unit, onBack: () -> Unit) {
                              * 可「我的」那一格说"没记住"，而且连"存不下的原因"那个键都不存在
                              * （两个分支都没跑到，才是什么键都不留）。
                              */
-                            if (rememberPw) {
+                            if (useSms) {
+                                // 验证码是一次性的，落盘没有意义还添乱；登进来后把口令痕迹清干净。
+                                deps.session.forgetPassword()
+                                code = ""
+                                secret = ""
+                            } else if (rememberPw) {
                                 val sealed = deps.vault.seal(secret)
                                 deps.session.rememberPassword(sealed.getOrNull())
                                 deps.session.rememberPasswordWhy(
@@ -209,7 +321,11 @@ fun LoginScreen(deps: LoginDeps, onDone: () -> Unit, onBack: () -> Unit) {
                     )
                 }
             },
-            enabled = !busy && account.isNotBlank() && secret.isNotBlank(),
+            enabled = !busy && !sendingCode && (if (smsMode) {
+                AuthFeed.isValidPhoneNumber(phone.trim()) && AuthFeed.isValidVerificationCode(code.trim())
+            } else {
+                account.isNotBlank() && secret.isNotBlank()
+            }),
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColorsPrimary(),
         ) {
@@ -221,6 +337,10 @@ fun LoginScreen(deps: LoginDeps, onDone: () -> Unit, onBack: () -> Unit) {
         note?.let {
             Spacer(Modifier.height(Gap.md))
             Text(it, fontSize = Type.body, color = MaterialTheme.colorScheme.error, lineHeight = Type.bodyLine)
+        }
+        info?.let {
+            Spacer(Modifier.height(Gap.md))
+            Text(it, fontSize = Type.body, color = ink.strong, lineHeight = Type.bodyLine)
         }
         Spacer(Modifier.height(Gap.lg))
         Text(

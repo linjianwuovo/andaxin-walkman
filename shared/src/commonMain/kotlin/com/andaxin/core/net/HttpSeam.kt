@@ -19,7 +19,14 @@ sealed interface HttpBody {
     data class Text(val content: String, val contentType: String) : HttpBody
 
     /** 单文件 multipart（fdygl 传照片、报修传图那一族：一个字段名一个文件）。 */
-    data class Upload(val field: String, val fileName: String, val mime: String, val bytes: ByteArray) : HttpBody
+    data class Upload(
+        val field: String,
+        val fileName: String,
+        val mime: String,
+        val bytes: ByteArray,
+        /** 同一个 multipart 里附带的普通表单字段（实践上传的 token 就靠它）。 */
+        val fields: List<Pair<String, String>> = emptyList(),
+    ) : HttpBody
 }
 
 data class HttpCall(
@@ -34,6 +41,11 @@ class HttpReply(
     /** 全部响应头摊平成键值对；同名头（Set-Cookie）出现多次就有多对。名字保原样大小写。 */
     val headers: List<Pair<String, String>>,
     val bodyText: String,
+    /**
+     * 原始响应字节。eapi 回包是「加密字节」，不能走文本（文本化会吃掉高位字节），
+     * 所以引擎把原字节也留下来；不给时用 bodyText 的 UTF-8。
+     */
+    val bodyBytes: ByteArray = bodyText.encodeToByteArray(),
 ) {
     val isSuccessful: Boolean get() = status in 200..299
     fun header(name: String): String? = headers.firstOrNull { it.first.equals(name, ignoreCase = true) }?.second

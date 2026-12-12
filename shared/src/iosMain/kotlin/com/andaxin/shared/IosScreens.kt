@@ -32,6 +32,19 @@ import com.andaxin.feature.aiclass.OpenCourseListScreen
 import com.andaxin.feature.about.AboutScreen
 import com.andaxin.feature.about.LicenseScreen
 import com.andaxin.feature.modules.GroupScreen
+import com.andaxin.feature.modules.CampusFeedScreen
+import com.andaxin.feature.modules.CampusSearchScreen
+import com.andaxin.feature.modules.OfficialTimetableScreen
+import com.andaxin.feature.modules.SiteMessageScreen
+import com.andaxin.feature.modules.FriendsScreen
+import com.andaxin.feature.modules.GroupManageScreen
+import com.andaxin.feature.modules.CampusServicesScreen
+import com.andaxin.feature.modules.PracticeScreen
+import com.andaxin.feature.modules.ClassroomScreen
+import com.andaxin.feature.modules.AiAssistantScreen
+import com.andaxin.feature.modules.SportsScanScreen
+import com.andaxin.feature.modules.LegacyWebLinksScreen
+import com.andaxin.feature.home.HomeSettingsScreen
 import com.andaxin.feature.aiclass.AiClassListScreen
 import com.andaxin.feature.aiclass.CourseDetailScreen
 import com.andaxin.feature.modules.CampusCardScreen
@@ -61,6 +74,8 @@ import com.andaxin.feature.me.ProfileScreen
 import com.andaxin.feature.modules.LoginDeps
 import com.andaxin.feature.modules.LoginScreen
 import com.andaxin.feature.modules.OnboardingScreen
+import com.andaxin.feature.aiclass.GroupChatScreen
+import com.andaxin.feature.modules.QzxyScreen
 import com.andaxin.feature.web.WebScreen
 import com.andaxin.feature.sport.SportDetailScreen
 import com.andaxin.feature.sport.SportMaintainScreen
@@ -181,6 +196,7 @@ fun IosAppGraph.homeViewController(): UIViewController {
                         // 所以首页下半屏永远画四个「—」。安卓那侧 HomeTab 传的就是这四路，照搬。
                         loadExtras = { home.load() },
                         todoFeeds = listOf(affairList, toReadList, myAffairList, handledList),
+                        homeSettings = homeSettings,
                     ),
                     open = { key -> push(host, key) },
                 )
@@ -263,7 +279,7 @@ fun IosAppGraph.loginViewController(onDone: () -> Unit): UIViewController {
                     session = session,
                     vault = vault,
                     kicked = loginKicked,
-                    consumeKicked = { loginKicked.value = null },
+                    consumeKicked = { keepAlive.consumeKicked() },
                 ),
                 onDone = onDone,
                 onBack = {
@@ -369,7 +385,7 @@ internal fun IosAppGraph.routeOf(host: UIViewController?, key: String): IosRoute
         key.startsWith("opencourse/detail/") -> IosRoute("公开课详情") {
             OpenCourseDetailScreen(uid = detailId, onBack = {})
         }
-        key == "group" -> IosRoute("班级群") { GroupScreen(onBack = {}) }
+        key == "group" -> IosRoute("班级群") { GroupScreen(open = open, onBack = {}) }
         key == "notice" -> IosRoute("公告") { NoticeScreen(deps = NoticeDeps(model = noticeModel), open = open) }
         key == "about" -> IosRoute("关于安大信") { AboutScreen(open = open, onBack = {}) }
         key == "licenses" -> IosRoute("开源许可") { LicenseScreen(onBack = {}) }
@@ -402,7 +418,13 @@ internal fun IosAppGraph.routeOf(host: UIViewController?, key: String): IosRoute
 
         // 应用内网页：参数是 URL-safe Base64（无填充）后的地址，编解码都在共享层 UrlCodec 里
         key.startsWith("web/") -> IosRoute("网页") {
-            WebScreen(encoded = key.removePrefix("web/"), title = "", onBack = {})
+            WebScreen(
+                encoded = key.removePrefix("web/"),
+                title = "",
+                onBack = {},
+                // 体育 H5 经 android 桥递回扫码上下文，转投体育扫码页（与安卓 RootShell 同路由形状）
+                onSportPayload = { open("sport/scan/" + encodeUrl(it)) },
+            )
         }
         key.startsWith("aiclass/paper/") -> {
             val rest = key.removePrefix("aiclass/paper/")
@@ -431,6 +453,60 @@ internal fun IosAppGraph.routeOf(host: UIViewController?, key: String): IosRoute
             )
         }
 
+
+        // 官方接口一族：资讯/搜索/站内消息/好友/群管理/服务大厅/旧课表（安卓 Route 同名 key）
+        key == "campus/feed" -> IosRoute("校园资讯") { CampusFeedScreen(open = open, onBack = {}) }
+        key == "campus/search" -> IosRoute("全局搜索") { CampusSearchScreen(open = open, onBack = {}) }
+        key == "site-message" -> IosRoute("站内消息") { SiteMessageScreen(open = open, onBack = {}) }
+        key == "friends" -> IosRoute("好友与分组") { FriendsScreen(onBack = {}) }
+        key == "services" -> IosRoute("校园服务") { CampusServicesScreen(open = open, onBack = {}) }
+        key == "official/timetable" -> IosRoute("官方课表") { OfficialTimetableScreen(onBack = {}) }
+        key == "home/settings" -> IosRoute("首页设置") { HomeSettingsScreen(onBack = {}) }
+
+        // 群管理：group/detail/<enc>?name=<enc>&type=<enc>&im=<enc>（encodeUrl 后不含 ?&=，可按 ? 切）
+        key.startsWith("group/detail/") -> {
+            val rest = key.removePrefix("group/detail/")
+            val path = rest.substringBefore("?")
+            val query = rest.substringAfter("?", "")
+            val params = query.split("&").mapNotNull {
+                val eq = it.indexOf("=")
+                if (eq <= 0) null else it.take(eq) to decodeUrl(it.substring(eq + 1))
+            }.toMap()
+            IosRoute(params["name"]?.ifBlank { null } ?: "群管理") {
+                GroupManageScreen(
+                    groupId = decodeUrl(path),
+                    groupType = params["type"] ?: "",
+                    imGroupId = params["im"] ?: "",
+                    initialName = params["name"] ?: "",
+                    onBack = {},
+                )
+            }
+        }
+
+        // 隐藏接口一族：实践签到/课堂考勤/AI 助手/体育扫码/旧 H5 汇总
+        key == "practice" -> IosRoute("实践签到") { PracticeScreen(open = open, onBack = {}) }
+        key == "classroom" -> IosRoute("课堂考勤") { ClassroomScreen(open = open, onBack = {}) }
+        key == "ai/assistant" -> IosRoute("AI 助手") { AiAssistantScreen(onBack = {}) }
+        key == "sport/scan" -> IosRoute("体育扫码") { SportsScanScreen(initialPayload = "", onBack = {}) }
+        key.startsWith("sport/scan/") -> IosRoute("体育扫码") {
+            SportsScanScreen(initialPayload = decodeUrl(key.removePrefix("sport/scan/")), onBack = {})
+        }
+        key == "legacy/web" -> IosRoute("旧版页面") { LegacyWebLinksScreen(open = open, onBack = {}) }
+        // 课程群聊：安卓 Beta flavor 接了环信 SDK，稳定版基线是「未接入」的说明屏
+        // （capabilities.json 规则「Android stable baseline only」）——iOS 保持同款占位。
+        key.startsWith("aiclass/groupchat/") -> {
+            val rest = key.removePrefix("aiclass/groupchat/")
+            val path = rest.substringBefore("?")
+            val title = rest.substringAfter("?", "").split("&")
+                .firstOrNull { it.startsWith("title=") }
+                ?.let { decodeUrl(it.removePrefix("title=")) }.orEmpty()
+            IosRoute(title.ifBlank { "群聊" }) {
+                GroupChatScreen(imGroupId = decodeUrl(path), title = title, onBack = {})
+            }
+        }
+
+        // 趣智校园：安卓那套是独立 qzxy-lite 库（支付宝 SDK + MQTT 长连接），iOS 侧先占位。
+        key == "qzxy" -> IosRoute("趣智校园") { QzxyScreen(onBack = {}) }
         else -> null
     }
 }

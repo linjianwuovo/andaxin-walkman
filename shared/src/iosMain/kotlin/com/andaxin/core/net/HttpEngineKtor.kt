@@ -12,13 +12,20 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.http.contentType
 import io.ktor.http.HttpMethod
 import io.ktor.http.Parameters
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.content.TextContent
 import io.ktor.client.request.forms.FormDataContent
+import io.ktor.client.call.body
 import io.ktor.utils.io.ByteWriteChannel
 import io.ktor.utils.io.writeFully
+import io.ktor.utils.io.charsets.Charset
+import io.ktor.utils.io.charsets.Charsets
+import io.ktor.utils.io.charsets.decode
+import kotlinx.io.Buffer
+import kotlinx.io.write
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -81,6 +88,13 @@ private class KtorEngine(private val config: HttpEngineConfig) : HttpEngine {
                         is HttpBody.Text -> setBody(TextContent(b.content, ContentType.parse(b.contentType)))
                         is HttpBody.Upload -> {
                             val boundary = "andaxin-${nowMillis()}"
+                            val fieldsPart = buildString {
+                                for ((k, v) in b.fields) {
+                                    append("--").append(boundary).append("\r\n")
+                                    append("Content-Disposition: form-data; name=\"").append(k).append("\"\r\n\r\n")
+                                    append(v).append("\r\n")
+                                }
+                            }.encodeToByteArray()
                             val head = buildString {
                                 append("--").append(boundary).append("\r\n")
                                 append("Content-Disposition: form-data; name=\"").append(b.field)
@@ -90,7 +104,7 @@ private class KtorEngine(private val config: HttpEngineConfig) : HttpEngine {
                             val tail = "\r\n--$boundary--\r\n".encodeToByteArray()
                             setBody(
                                 RawContent(
-                                    head + b.bytes + tail,
+                                    fieldsPart + head + b.bytes + tail,
                                     ContentType.parse("multipart/form-data; boundary=$boundary"),
                                 ),
                             )
@@ -113,6 +127,8 @@ private class KtorEngine(private val config: HttpEngineConfig) : HttpEngine {
             }
         }
 
+        // body 只能消费一次，所以先收字节，文本由字节派生
+        val bytes = runCatching { response.body<ByteArray>() }.getOrDefault(ByteArray(0))
         return HttpReply(
             status = response.status.value,
             headers = buildList {
@@ -120,9 +136,19 @@ private class KtorEngine(private val config: HttpEngineConfig) : HttpEngine {
                     response.headers.getAll(name)?.forEach { value -> add(name to value) }
                 }
             },
-            bodyText = response.bodyAsText(),
+            bodyText = decodeText(bytes, response.contentType()?.parameter("charset")),
+            bodyBytes = bytes,
         )
     }
+
+
+    /** 字节派生文本：按 Content-Type 的 charset 解，缺省/失败都落 UTF-8。 */
+    private fun decodeText(bytes: ByteArray, charsetName: String?): String = runCatching {
+        val cs = if (charsetName.isNullOrBlank()) Charsets.UTF_8 else Charset.forName(charsetName)
+        val buffer = Buffer()
+        buffer.write(bytes)
+        cs.newDecoder().decode(buffer, Int.MAX_VALUE)
+    }.getOrElse { bytes.decodeToString() }
 
     private fun hostOf(url: String): String? =
         url.substringAfter("//", "").substringBefore('/').takeIf { it.isNotEmpty() }

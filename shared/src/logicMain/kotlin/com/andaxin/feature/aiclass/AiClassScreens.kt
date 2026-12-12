@@ -58,10 +58,12 @@ import com.andaxin.core.design.LocalInk
 import com.andaxin.core.design.Palette
 import com.andaxin.core.design.Radius
 import com.andaxin.core.net.formUrlEncode
+import com.andaxin.feature.web.encodeUrl
 import com.andaxin.feature.brief.RemotePhoto
 import com.andaxin.data.capture.AiAttendance
 import com.andaxin.data.capture.AiCourse
 import com.andaxin.data.capture.AiItem
+import com.andaxin.data.capture.GroupId
 import com.andaxin.feature.brief.ScaffoldPage
 import com.andaxin.shell.Hairline
 import com.andaxin.shell.Sheet
@@ -96,6 +98,26 @@ private const val TAB_MEMBER = 6
 private const val TAB_NOTE = 7
 private const val TAB_CHAPTER = 8
 
+/**
+ * 一个群聊入口。只从服务端真给的 [GroupId.imGroupId] 开聊；
+ * 群没开通会话就把状态写清楚，不挂一个点了没反应的按钮。
+ */
+private fun chatItem(g: GroupId, label: String): AiItem {
+    val im = g.imGroupId
+    return AiItem(
+        id = "chat:" + g.id,
+        title = "$label · ${g.name.ifBlank { "群聊" }}",
+        sub = if (im.isNullOrBlank()) "群还没开通会话 ID" else "环信群 · 点击进入",
+        right = if (im.isNullOrBlank()) "未开通" else "进入",
+        extra = buildMap {
+            put("info", "true")
+            if (!im.isNullOrBlank()) {
+                put("chatId", im)
+                put("chatTitle", g.name)
+            }
+        },
+    )
+}
 /**
  * 拉不到的原因写成一句人话。
  *
@@ -233,11 +255,30 @@ fun CourseDetailScreen(courseId: String, open: (String) -> Unit, onBack: () -> U
 
                 else -> graph.fif.ensure().mapCatching { ids ->
                     val gs = graph.fifApi.groups(c.teachClassId)
-                    if (gs.isEmpty()) emptyList()
-                    else {
-                        val (mine, members) = graph.fifApi.myGroup(c.teachClassId, ids.memberUserId, gs.first().id)
-                        buildList {
-                            mine?.let { add(AiItem(it.id, "我的小组 · ${it.title}", it.sub, it.right)) }
+                    // 群聊只认服务端给的稳定 id：课程班号、以及每个活动小组自己的 id。
+                    // 对不上就明确写「暂未关联」，绝不拿名字去猜归属。
+                    val chatRes = graph.im.chatIndex()
+                    val chats = chatRes.getOrDefault(emptyMap())
+                    buildList {
+                        chats[c.teachClassId]?.let { add(chatItem(it, "课程群聊")) }
+                        gs.forEach { g -> chats[g.id]?.let { add(chatItem(it, "小组群聊 · ${g.title}")) } }
+                        if (none { it.extra["chatId"] != null }) {
+                            add(
+                                AiItem(
+                                    id = "chat:none",
+                                    title = if (chatRes.isFailure) "群聊 · 读取失败" else "群聊 · 暂未关联",
+                                    sub = if (chatRes.isFailure) {
+                                        "群聊数据没拉到，稍后重进小组页再试"
+                                    } else {
+                                        "服务端没有给出与本课程或小组对应的稳定群 ID"
+                                    },
+                                    extra = mapOf("info" to "true"),
+                                ),
+                            )
+                        }
+                        if (gs.isNotEmpty()) {
+                            val (mine, members) = graph.fifApi.myGroup(c.teachClassId, ids.memberUserId, gs.first().id)
+                            mine?.let { add(AiItem(it.id, "我的小组 · ${it.title}", it.sub, it.right, extra = mapOf("info" to "true"))) }
                             addAll(members)
                         }
                     }
@@ -325,6 +366,7 @@ fun CourseDetailScreen(courseId: String, open: (String) -> Unit, onBack: () -> U
                 // 其余栏的条目没有下一步，给它们挂个不会响的 clickable 比不挂更坏（点了没反应看着像坏了）
                 val live = tab == TAB_LIVE
                 val section = tab == TAB_CHAPTER && item.extra["leaf"] == "true"
+                val chatId = item.extra["chatId"].orEmpty()
                 // 课件/其他资源：点进去看页 —— 一条 PPT 在官方那边是"一页一图"（`viewCoursewareTeacher`）。
                 // 原文件那条直链（列表这一发就带着）顺手递一手，进去才有"下载原文件"那颗按钮 ——
                 // 10-27 他一句「为什么不提供 ppt 下载按钮」，当时我只做了页图那条，把下载整条漏了。
@@ -335,6 +377,12 @@ fun CourseDetailScreen(courseId: String, open: (String) -> Unit, onBack: () -> U
                         .padding(bottom = Gap.sm)
                         .then(
                             when {
+                                chatId.isNotBlank() -> Modifier.pressClick {
+                                    open(
+                                        "aiclass/groupchat/" + encodeUrl(chatId) +
+                                            "?title=" + encodeUrl(item.extra["chatTitle"].orEmpty())
+                                    )
+                                }
                                 live -> Modifier.pressClick { open("aiclass/play/${item.id}") }
                                 paper -> Modifier.pressClick {
                                     val rid = item.extra["resourceId"].orEmpty()

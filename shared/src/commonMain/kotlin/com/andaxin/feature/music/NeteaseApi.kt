@@ -3,6 +3,9 @@ package com.andaxin.feature.music
 import com.andaxin.core.net.HttpBody
 import com.andaxin.core.net.HttpCall
 import com.andaxin.core.net.formUrlEncode
+import com.andaxin.core.net.HttpReply
+import com.andaxin.core.net.NeteaseWireCodec
+import com.andaxin.core.concurrency.nowMillis
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -146,6 +149,47 @@ fun neteaseSongDetailCall(ids: List<Long>, musicU: String? = null): HttpCall = H
     headers = baseHeaders(musicU),
 )
 
+data class MusicComment(
+    val commentId: Long,
+    val user: String,
+    val avatar: String,
+    val content: String,
+    val likedCount: Int,
+    val timeMs: Long,
+    val replyCount: Int,
+)
+
+data class MusicCommentPage(val comments: List<MusicComment>, val total: Int, val more: Boolean)
+
+/** 歌曲评论：匿名老接口 /api/comment/music，cookie 头与其余调用同一套。 */
+fun neteaseSongCommentsCall(id: Long, limit: Int = 20, offset: Int = 0, musicU: String? = null): HttpCall = HttpCall(
+    method = "GET",
+    url = "https://music.163.com/api/comment/music?id=" + id +
+        "&limit=" + limit.coerceIn(1, 50) + "&offset=" + offset.coerceAtLeast(0),
+    headers = baseHeaders(musicU),
+)
+
+fun parseSongComments(json: String): MusicCommentPage = runCatching {
+    val root = Json.parseToJsonElement(json).jsonObject
+    val comments = arrayOrEmpty(root, "comments").mapNotNull { el ->
+        val user = runCatching { el.jsonObject["user"]?.jsonObject }.getOrNull()
+        MusicComment(
+            commentId = longOrNull(el, "commentId") ?: 0L,
+            user = contentOrNull(user, "nickname").orEmpty(),
+            avatar = firstCover(user),
+            content = contentOrNull(el, "content").orEmpty(),
+            likedCount = intOrNull(el, "likedCount") ?: 0,
+            timeMs = longOrNull(el, "time") ?: 0L,
+            replyCount = intOrNull(el, "replyCount") ?: 0,
+        )
+    }
+    MusicCommentPage(
+        comments = comments,
+        total = intOrNull(root, "total") ?: comments.size,
+        more = runCatching { root["more"]?.jsonPrimitive?.booleanOrNull == true }.getOrNull() ?: comments.isNotEmpty(),
+    )
+}.getOrElse { MusicCommentPage(emptyList(), 0, false) }
+
 private fun contentOrNull(obj: JsonElement?, key: String): String? = runCatching { obj?.jsonObject?.get(key)?.jsonPrimitive?.contentOrNull }.getOrNull()
 private fun longOrNull(obj: JsonElement?, key: String): Long? = runCatching { obj?.jsonObject?.get(key)?.jsonPrimitive?.longOrNull }.getOrNull()
 private fun intOrNull(obj: JsonElement?, key: String): Int? = runCatching { obj?.jsonObject?.get(key)?.jsonPrimitive?.intOrNull }.getOrNull()
@@ -159,7 +203,7 @@ private fun parseSongElement(obj: JsonElement): MusicSong {
         id = longOrNull(obj, "id") ?: 0L,
         name = contentOrNull(obj, "name").orEmpty(),
         artist = artists.mapNotNull { contentOrNull(it, "name") }.joinToString(" / "),
-        album = contentOrNull(album, "name").orEmpty(),
+        album = contentOrNull(album, "name") ?: contentOrNull(album, "title").orEmpty(),
         cover = firstCover(album),
         duration = longOrNull(obj, "duration") ?: longOrNull(obj, "dt") ?: 0L,
         artistId = artists.firstOrNull()?.let { longOrNull(it, "id") } ?: 0L,
@@ -574,3 +618,565 @@ fun parseCloudSongs(json: String): MusicSongPage {
     }
     return MusicSongPage(songs, root["hasMore"]?.jsonPrimitive?.booleanOrNull ?: false, intOrNull(root, "count") ?: songs.size)
 }
+
+
+// ==== 网易云 weapi/eapi 线路：每日推荐 / 歌曲百科 / 消息族 ====
+// 请求真形对齐 .local/meisource/index.js（wireRequest/wirePayload/respondFeature）：
+// weapi = POST https://music.163.com/weapi/<rest>；eapi = POST https://interface3.music.163.com/eapi/<rest>。
+
+private const val WIRE_WEB = "https://music.163.com"
+private const val WIRE_EAPI_HOST = "https://interface3.music.163.com"
+private const val WIRE_CSRF = "40ab38f0a305fc4c7ff68e636bcf34aa"
+private const val WIRE_UA_WEAPI =
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 Edg/124.0.0.0"
+private const val WIRE_UA_EAPI =
+    "Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Safari/537.36 Chrome/91.0.4472.164 NeteaseMusicDesktop/3.0.18.203152"
+private const val WIRE_OSVER = "Microsoft-Windows-10-Professional-build-22631-64bit"
+private const val WIRE_APPVER = "3.0.18.203152"
+private const val WIRE_VERSIONCODE = "6006066"
+private const val WIRE_BUILDVER = "1768990079"
+private const val WIRE_RESOLUTION = "2268x1080"
+
+private val WIRE_ID_RE = Regex("^[1-9][0-9]{0,18}$")
+
+private fun wireRandomHex(length: Int): String {
+    val digits = "0123456789abcdef"
+    return (1..length).map { digits[kotlin.random.Random.nextInt(16)] }.joinToString("")
+}
+
+private val wireDeviceId: String = wireRandomHex(32)
+private val wireNuid: String = wireRandomHex(32)
+
+private fun jsonEscape(value: String): String = buildString {
+    append('"')
+    for (c in value) when (c) {
+        '"' -> append("\\\"")
+        '\\' -> append("\\\\")
+        '\n' -> append("\\n")
+        '\r' -> append("\\r")
+        '\t' -> append("\\t")
+        else -> if (c.code < 0x20) append("\\u").append(c.code.toString(16).padStart(4, '0')) else append(c)
+    }
+    append('"')
+}
+
+private fun jsonValue(value: Any?): String = when (value) {
+    null -> "null"
+    is Boolean, is Int, is Long, is Double -> value.toString()
+    else -> jsonEscape(value.toString())
+}
+
+private fun wireJson(vararg fields: Pair<String, Any?>): String =
+    fields.joinToString(",", "{", "}") { (k, v) -> jsonEscape(k) + ":" + jsonValue(v) }
+
+private fun eapiHeader(musicU: String?): String {
+    val fields = mutableListOf<Pair<String, Any?>>(
+        "osver" to WIRE_OSVER,
+        "deviceId" to wireDeviceId,
+        "os" to "pc",
+        "appver" to WIRE_APPVER,
+        "versioncode" to WIRE_VERSIONCODE,
+        "mobilename" to "Mi+A3",
+        "buildver" to WIRE_BUILDVER,
+        "resolution" to WIRE_RESOLUTION,
+        "__csrf" to WIRE_CSRF,
+        "channel" to "netease",
+        "requestId" to (nowMillis().toString() + "-" + wireRandomHex(8)),
+    )
+    if (!musicU.isNullOrBlank()) fields += "MUSIC_U" to musicU
+    return fields.joinToString(",", "{", "}") { (k, v) -> jsonEscape(k) + ":" + jsonValue(v) }
+}
+
+private fun eapiData(fields: List<Pair<String, Any?>>, musicU: String?): String {
+    val parts = fields.map { (k, v) -> jsonEscape(k) + ":" + jsonValue(v) }.toMutableList()
+    parts += jsonEscape("header") + ":" + eapiHeader(musicU)
+    parts += jsonEscape("e_r") + ":false"
+    return parts.joinToString(",", "{", "}")
+}
+
+private fun wireCookie(musicU: String?): String = buildString {
+    append("os=pc; appver=").append(WIRE_APPVER)
+    append("; osver=").append(WIRE_OSVER)
+    append("; channel=netease; versioncode=").append(WIRE_VERSIONCODE)
+    append("; mobilename=Mi+A3; buildver=").append(WIRE_BUILDVER)
+    append("; resolution=").append(WIRE_RESOLUTION)
+    append("; deviceId=").append(wireDeviceId)
+    append("; brand=Android; packageType=release; ntes_kaola_ad=1")
+    append("; _ntes_nuid=").append(wireNuid)
+    append("; WNMCID=").append(wireNuid)
+    append("; WEVNSM=1.0.0; __csrf=").append(WIRE_CSRF)
+    if (!musicU.isNullOrBlank()) append("; MUSIC_U=").append(musicU)
+}
+
+private fun wireCall(mode: String, rest: String, data: String, musicU: String?): HttpCall {
+    val weapi = mode == NeteaseWireCodec.MODE_WEAPI
+    val url = (if (weapi) WIRE_WEB else WIRE_EAPI_HOST) + (if (weapi) "/weapi/" else "/eapi/") + rest
+    val headers = buildList {
+        add("User-Agent" to if (weapi) WIRE_UA_WEAPI else WIRE_UA_EAPI)
+        add("Content-Type" to "application/x-www-form-urlencoded")
+        add("Cookie" to wireCookie(musicU))
+        if (weapi) add("Referer" to WIRE_WEB)
+    }
+    return HttpCall(
+        method = "POST",
+        url = url,
+        headers = headers,
+        body = HttpBody.Form(NeteaseWireCodec.encodeForm(mode, "/api/" + rest, data)),
+    )
+}
+
+/** eapi 回包可能是 AES-ECB 密文（解密后还可能套 gzip），统一走 codec 解回文本。 */
+fun neteaseReplyText(reply: HttpReply, mode: String): String = NeteaseWireCodec.decodeText(reply.bodyBytes, mode)
+
+// ---- 归一化模型（对齐 index.js respondFeature 的输出形状）----
+
+data class MusicDailyRecommendation(val songId: Long, val reason: String)
+
+data class MusicDailySongs(
+    val title: String,
+    val description: String,
+    val creatorName: String,
+    val updatedAtMs: Long,
+    val songs: List<MusicSong>,
+    val recommendations: List<MusicDailyRecommendation>,
+)
+
+data class WikiMemory(
+    val id: String,
+    val kind: String,
+    val date: String?,
+    val playCount: Long?,
+    val durationMinutes: Long?,
+    val text: String?,
+)
+
+data class WikiTagGroup(val id: String, val title: String, val values: List<String>)
+data class WikiAttribute(val id: String, val title: String, val value: String)
+data class WikiDetail(val id: String, val title: String, val subtitle: String?, val body: String?)
+data class WikiAssociationGroup(val id: String, val title: String, val countText: String?, val details: List<WikiDetail>)
+data class WikiReview(val id: String, val attribution: String, val body: String)
+data class WikiSimilarSong(val id: String, val title: String, val artist: String?, val note: String?, val artworkUrl: String?)
+data class WikiRelatedPlaylist(val id: String, val title: String, val artworkUrl: String?, val playCount: Long?)
+
+data class MusicSongWiki(
+    val memories: List<WikiMemory> = emptyList(),
+    val tagGroups: List<WikiTagGroup> = emptyList(),
+    val attributes: List<WikiAttribute> = emptyList(),
+    val associationGroups: List<WikiAssociationGroup> = emptyList(),
+    val reviews: List<WikiReview> = emptyList(),
+    val similarSongs: List<WikiSimilarSong> = emptyList(),
+    val relatedPlaylists: List<WikiRelatedPlaylist> = emptyList(),
+    val contributionUrl: String? = null,
+)
+
+data class MessageUser(
+    val id: String,
+    val nickname: String,
+    val avatarUrl: String?,
+    val signature: String?,
+    val remarkName: String?,
+    val avatarBadgeUrl: String?,
+)
+
+data class MessageResource(val kind: String, val id: String, val title: String, val subtitle: String?, val artworkUrl: String?)
+data class MessagePayload(val text: String, val resource: MessageResource?)
+
+data class MessageConversation(
+    val id: String,
+    val fromUser: MessageUser?,
+    val toUser: MessageUser?,
+    val lastMessageTime: Long,
+    val summary: String,
+    val unreadCount: Int,
+    val isOfficialGroup: Boolean,
+)
+
+data class MessageRow(val id: String, val fromUser: MessageUser?, val toUser: MessageUser?, val time: Long, val payload: MessagePayload)
+data class MessageConversationsPage(val conversations: List<MessageConversation>, val hasMore: Boolean, val nextTime: Long)
+data class MessageContactsPage(val contacts: List<MessageUser>, val hasMore: Boolean, val nextOffset: Int)
+
+// ---- ui helper（songWikiData 的 ui* 家族）----
+
+private fun nullableText(value: String?): String? = value?.trim()?.takeIf { it.isNotEmpty() }
+private fun textMax(value: String?, max: Int): String = (value ?: "").let { if (it.length > max) it.substring(0, max) else it }
+private fun uniqueText(values: List<String?>): List<String> = values.mapNotNull { nullableText(it) }.distinct()
+
+private fun artwork(url: String?): String? {
+    val v = textMax(url, 8192).trim()
+    return when {
+        v.isEmpty() -> null
+        v.startsWith("http://") -> "https://" + v.substring(7)
+        v.startsWith("https://") -> v
+        else -> null
+    }
+}
+
+private fun uiMain(ui: JsonElement?): String? = nullableText(contentOrNull(ui?.jsonObject?.get("mainTitle"), "title"))
+
+private fun uiSubs(ui: JsonElement?): List<String> {
+    val many = uniqueText(arrayOrEmpty(ui, "subTitles").map { contentOrNull(it, "title") })
+    return if (many.isNotEmpty()) many
+    else listOfNotNull(nullableText(contentOrNull(ui?.jsonObject?.get("subTitle"), "title")))
+}
+
+private fun uiTexts(ui: JsonElement?): List<String> = uniqueText(arrayOrEmpty(ui, "textLinks").map { contentOrNull(it, "text") })
+private fun uiDescriptions(ui: JsonElement?): List<String> = uniqueText(arrayOrEmpty(ui, "descriptions").map { contentOrNull(it, "description") })
+private fun uiButtons(ui: JsonElement?): List<String> = uniqueText(arrayOrEmpty(ui, "buttons").map { contentOrNull(it, "text") })
+private fun uiImage(ui: JsonElement?): String? = artwork(contentOrNull(arrayOrEmpty(ui, "images").firstOrNull(), "imageUrl"))
+private fun blockResources(block: JsonElement?): List<JsonElement> = arrayOrEmpty(block, "creatives").flatMap { arrayOrEmpty(it, "resources") }
+
+// ---- 端点调用 ----
+
+/** 每日推荐（weapi /api/v3/discovery/recommend/songs，body {}）。 */
+fun neteaseDailySongsCall(musicU: String? = null): HttpCall =
+    wireCall(NeteaseWireCodec.MODE_WEAPI, "v3/discovery/recommend/songs", "{}", musicU)
+
+/** 歌曲百科（eapi /api/song/play/about/block/page，字段 songId）。 */
+fun neteaseSongWikiCall(songId: Long, musicU: String? = null): HttpCall =
+    wireCall(NeteaseWireCodec.MODE_EAPI, "song/play/about/block/page", eapiData(listOf("songId" to songId), musicU), musicU)
+
+/** 私信会话列表（weapi /api/msg/private/users）。 */
+fun neteasePrivateConversationsCall(offset: Int = 0, limit: Int = 50, musicU: String? = null): HttpCall =
+    wireCall(
+        NeteaseWireCodec.MODE_WEAPI, "msg/private/users",
+        wireJson("offset" to offset, "limit" to limit.coerceIn(1, 100), "total" to "true"), musicU,
+    )
+
+/** 私信历史（weapi /api/msg/private/history；before=-1 表示最新）。 */
+fun neteasePrivateMessagesCall(userId: Long, before: Long = -1L, limit: Int = 100, musicU: String? = null): HttpCall =
+    wireCall(
+        NeteaseWireCodec.MODE_WEAPI, "msg/private/history",
+        wireJson("userId" to userId, "time" to before, "limit" to limit.coerceIn(1, 100), "total" to "true"), musicU,
+    )
+
+/** 私信发送纯文本（eapi /api/msg/private/send；userIds 去重排序，msg ≤5000 字）。 */
+fun neteaseSendPrivateTextCall(userIds: List<Long>, message: String, musicU: String? = null): HttpCall {
+    val recipients = userIds.filter { it > 0 }.distinct().sorted()
+    require(recipients.isNotEmpty()) { "userIds empty" }
+    val text = message.trim()
+    require(text.isNotEmpty() && text.length <= 5000) { "message" }
+    return wireCall(
+        NeteaseWireCodec.MODE_EAPI, "msg/private/send",
+        eapiData(
+            listOf(
+                "type" to "text",
+                "msg" to text,
+                "userIds" to recipients.joinToString(",", "[", "]") { it.toString() },
+            ),
+            musicU,
+        ),
+        musicU,
+    )
+}
+
+/** 发送结果：code == 200 视为成功。 */
+fun neteaseSendOk(json: String): Boolean = runCatching {
+    val root = Json.parseToJsonElement(json).jsonObject
+    root["code"]?.jsonPrimitive?.intOrNull == 200
+}.getOrDefault(false)
+
+/** 官方会话聚合（eapi /api/communication/aggregation/dialogue/list，records 是 JSON 字符串）。 */
+fun neteaseOfficialConversationsCall(before: Long = -1L, limit: Int = 20, musicU: String? = null): HttpCall {
+    val meta = wireJson("aggregationType" to 1, "relatedId" to 8888, "time" to before, "limit" to limit.coerceIn(1, 100))
+    return wireCall(
+        NeteaseWireCodec.MODE_EAPI, "communication/aggregation/dialogue/list",
+        eapiData(listOf("dialogueAggregationQueryMeta" to meta), musicU), musicU,
+    )
+}
+
+/** 联系人（关注列表，weapi /api/user/getfollows/<userId>）。 */
+fun neteaseMessageContactsCall(userId: Long, offset: Int = 0, limit: Int = 100, musicU: String? = null): HttpCall =
+    wireCall(
+        NeteaseWireCodec.MODE_WEAPI, "user/getfollows/" + userId,
+        wireJson("offset" to offset, "limit" to limit.coerceIn(1, 100), "order" to true), musicU,
+    )
+
+// ---- 解析 ----
+
+private fun parseDailyTrack(obj: JsonElement): MusicSong {
+    val album = obj.jsonObject["al"]?.takeUnless { it is kotlinx.serialization.json.JsonNull }
+        ?: obj.jsonObject["album"]?.takeUnless { it is kotlinx.serialization.json.JsonNull }
+    val artists = arrayOrEmpty(obj, "ar").ifEmpty { arrayOrEmpty(obj, "artists") }
+    return MusicSong(
+        id = longOrNull(obj, "id") ?: longOrNull(obj, "songId") ?: 0L,
+        name = contentOrNull(obj, "name") ?: contentOrNull(obj, "title").orEmpty(),
+        artist = artists.mapNotNull { contentOrNull(it, "name") }.joinToString(" / "),
+        album = contentOrNull(album, "name") ?: contentOrNull(album, "title").orEmpty(),
+        cover = artwork(contentOrNull(album, "picUrl") ?: contentOrNull(obj, "picUrl") ?: contentOrNull(obj, "coverUrl")).orEmpty(),
+        duration = longOrNull(obj, "dt") ?: longOrNull(obj, "duration") ?: longOrNull(obj, "durationMs") ?: 0L,
+        artistId = artists.firstOrNull()?.let { longOrNull(it, "id") } ?: 0L,
+        albumId = album?.let { longOrNull(it, "id") } ?: 0L,
+    )
+}
+
+/** 每日推荐：data.dailySongs + data.recommendReasons（只保留有对应曲目的理由）。 */
+fun parseDailySongs(json: String): MusicDailySongs = runCatching {
+    val root = Json.parseToJsonElement(json).jsonObject
+    val data = root["data"] as? JsonObject ?: JsonObject(emptyMap())
+    val songs = arrayOrEmpty(data, "dailySongs").map { parseDailyTrack(it) }
+    val ids = songs.map { it.id }.toSet()
+    val recommendations = arrayOrEmpty(data, "recommendReasons").mapNotNull { r ->
+        val sid = longOrNull(r, "songId") ?: return@mapNotNull null
+        MusicDailyRecommendation(sid, textMax(contentOrNull(r, "reason"), 1000))
+    }.filter { it.songId in ids }
+    MusicDailySongs("每日推荐", "根据你的音乐口味生成，每日更新", "网易云音乐", nowMillis(), songs, recommendations)
+}.getOrElse {
+    MusicDailySongs("每日推荐", "根据你的音乐口味生成，每日更新", "网易云音乐", nowMillis(), emptyList(), emptyList())
+}
+
+/** 歌曲百科：blocks -> memories/tagGroups/attributes/associationGroups/reviews/similarSongs/relatedPlaylists。 */
+fun parseSongWiki(json: String): MusicSongWiki = runCatching {
+    val root = Json.parseToJsonElement(json).jsonObject
+    val data = root["data"]?.takeIf { it is JsonObject }
+    val blocks = arrayOrEmpty(data, "blocks")
+    val memories = mutableListOf<WikiMemory>()
+    val tagGroups = mutableListOf<WikiTagGroup>()
+    val attributes = mutableListOf<WikiAttribute>()
+    val associationGroups = mutableListOf<WikiAssociationGroup>()
+    val reviews = mutableListOf<WikiReview>()
+    var contributionUrl: String? = null
+
+    blocks.filter { contentOrNull(it, "code") == "SONG_PLAY_ABOUT_MUSIC_MEMORY" }
+        .flatMap { blockResources(it) }
+        .forEachIndexed { index, resource ->
+            val ext = resource.jsonObject["resourceExt"] ?: resource.jsonObject["resourceExtInfo"]
+            val type = (contentOrNull(resource, "resourceType") ?: "").uppercase()
+            if (type == "FIRST_LISTEN") {
+                val date = nullableText(contentOrNull(ext?.jsonObject?.get("musicFirstListenDto"), "date"))
+                if (date != null) memories += WikiMemory("first-listen-" + index, "FirstListen", date, null, null, null)
+            } else if (type == "TOTAL_PLAY") {
+                val total = ext?.jsonObject?.get("musicTotalPlayDto") as? JsonObject
+                if (total != null) {
+                    val playCount = longOrNull(total, "playCount")
+                    val duration = contentOrNull(total, "duration")?.toDoubleOrNull() ?: 0.0
+                    memories += WikiMemory(
+                        "total-play-" + index, "TotalPlay", null,
+                        playCount, if (duration > 0) duration.toLong() else null,
+                        nullableText(contentOrNull(total, "text")),
+                    )
+                }
+            }
+        }
+
+    blocks.filter { contentOrNull(it, "code") in setOf("SONG_PLAY_ABOUT_SONG_BASIC", "SONG_PLAY_ABOUT_MUSIC_SONG_GRADE") }
+        .forEachIndexed { blockIndex, block ->
+            val blockCode = contentOrNull(block, "code").orEmpty()
+            arrayOrEmpty(block, "creatives").forEachIndexed { index, creative ->
+                val key = blockCode + "-" + blockIndex + "-" + index
+                val ui = creative.jsonObject["uiElement"]
+                val title = uiMain(ui)
+                val resources = arrayOrEmpty(creative, "resources")
+                val kind = (contentOrNull(creative, "creativeType") ?: "").lowercase()
+                when {
+                    kind == "songtag" || kind == "songbiztag" -> {
+                        val values = uniqueText(resources.mapNotNull { uiMain(it.jsonObject["uiElement"]) } + uiTexts(ui))
+                        if (values.isNotEmpty()) tagGroups += WikiTagGroup(key, title.orEmpty(), values)
+                    }
+                    kind == "songcomment" -> resources.forEachIndexed { i, r ->
+                        val rui = r.jsonObject["uiElement"]
+                        val body = uiDescriptions(rui).firstOrNull()
+                        if (body != null) reviews += WikiReview(key + "-" + i, uiMain(rui).orEmpty(), body)
+                    }
+                    kind == "sheet" -> {
+                        val value = uiButtons(ui).firstOrNull()
+                            ?: if (resources.isNotEmpty()) resources.size.toString() else null
+                        if (value != null) attributes += WikiAttribute(key, title.orEmpty(), value)
+                    }
+                    else -> {
+                        val details = resources.mapIndexedNotNull { i, r ->
+                            val rui = r.jsonObject["uiElement"]
+                            val dTitle = uiMain(rui)
+                            val subtitle = uniqueText(uiSubs(rui) + uiTexts(rui)).joinToString(" · ").ifEmpty { null }
+                            val body = uiDescriptions(rui).joinToString("\n").ifEmpty { null }
+                            if (dTitle != null || subtitle != null || body != null) {
+                                WikiDetail(key + "-" + i, dTitle.orEmpty(), subtitle, body)
+                            } else null
+                        }
+                        if (details.isNotEmpty()) {
+                            associationGroups += WikiAssociationGroup(key, title.orEmpty(), uiButtons(ui).firstOrNull(), details)
+                        } else {
+                            val values = uniqueText(uiTexts(ui) + uiButtons(ui))
+                            if (values.isNotEmpty()) attributes += WikiAttribute(key, title.orEmpty(), values.joinToString("、"))
+                        }
+                    }
+                }
+            }
+            if (contributionUrl == null) {
+                for (link in arrayOrEmpty(block.jsonObject["uiElement"], "textLinks")) {
+                    val url = artwork(contentOrNull(link, "url"))
+                    if (url != null && url.startsWith("https://")) {
+                        contributionUrl = url
+                        break
+                    }
+                }
+            }
+        }
+
+    val similarSongs = blocks.filter { contentOrNull(it, "code") == "SONG_PLAY_ABOUT_SIMILAR_SONG" }
+        .flatMap { blockResources(it) }
+        .filter { (contentOrNull(it, "resourceType") ?: "").lowercase() == "song" }
+        .mapNotNull { r ->
+            val rid = contentOrNull(r, "resourceId")?.takeIf { WIRE_ID_RE.matches(it) } ?: return@mapNotNull null
+            val rui = r.jsonObject["uiElement"]
+            val title = uiMain(rui)?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            WikiSimilarSong(rid, title, uiSubs(rui).joinToString(" / ").ifEmpty { null }, uiDescriptions(rui).firstOrNull(), uiImage(rui))
+        }.distinctBy { it.id }
+
+    val relatedPlaylists = blocks.filter { contentOrNull(it, "code") == "SONG_PLAY_ABOUT_RELATED_PLAYLIST" }
+        .flatMap { blockResources(it) }
+        .filter { (contentOrNull(it, "resourceType") ?: "").lowercase() == "playlist" }
+        .mapNotNull { r ->
+            val rid = contentOrNull(r, "resourceId")?.takeIf { WIRE_ID_RE.matches(it) } ?: return@mapNotNull null
+            val rui = r.jsonObject["uiElement"]
+            val title = uiMain(rui)?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            val ext = r.jsonObject["resourceExt"] ?: r.jsonObject["resourceExtInfo"]
+            WikiRelatedPlaylist(rid, title, uiImage(rui), longOrNull(ext, "playCount"))
+        }.distinctBy { it.id }
+
+    MusicSongWiki(memories, tagGroups, attributes, associationGroups, reviews, similarSongs, relatedPlaylists, contributionUrl)
+}.getOrElse { MusicSongWiki() }
+
+private fun parseMessageContact(value: JsonElement?): MessageUser? {
+    val v = value as? JsonObject ?: return null
+    val idText = contentOrNull(v, "userId")?.takeIf { WIRE_ID_RE.matches(it) } ?: return null
+    return MessageUser(
+        id = idText,
+        nickname = nullableText(contentOrNull(v, "nickname")) ?: "NetEase user",
+        avatarUrl = artwork(contentOrNull(v, "avatarUrl")),
+        signature = nullableText(contentOrNull(v, "signature")),
+        remarkName = nullableText(contentOrNull(v, "remarkName")),
+        avatarBadgeUrl = artwork(contentOrNull(v.jsonObject["avatarDetail"], "identityIconUrl")),
+    )
+}
+
+private fun parseSharedResource(kind: String, value: JsonElement?): MessageResource? {
+    val v = value as? JsonObject ?: return null
+    val rid = contentOrNull(v, "id")?.takeIf { WIRE_ID_RE.matches(it) } ?: return null
+    val album = v.jsonObject["al"]?.takeUnless { it is kotlinx.serialization.json.JsonNull }
+        ?: v.jsonObject["album"]?.takeUnless { it is kotlinx.serialization.json.JsonNull }
+    val artists = arrayOrEmpty(v, "ar").ifEmpty { arrayOrEmpty(v, "artists") }
+        .mapNotNull { contentOrNull(it, "name") }.filter { it.isNotBlank() }.take(50)
+    val subtitle = if (kind == "Playlist") {
+        nullableText(contentOrNull(v.jsonObject["creator"], "nickname"))
+    } else {
+        artists.joinToString(" / ").ifEmpty { null } ?: nullableText(contentOrNull(v.jsonObject["artist"], "name"))
+    }
+    val cover = when (kind) {
+        "Song" -> contentOrNull(album, "picUrl")
+        "Playlist" -> contentOrNull(v, "coverImgUrl") ?: contentOrNull(v, "picUrl")
+        else -> contentOrNull(v, "picUrl")
+    }
+    return MessageResource(kind, rid, nullableText(contentOrNull(v, "name")) ?: kind, subtitle, artwork(cover))
+}
+
+private fun parseMessagePayload(serialized: JsonElement?): MessagePayload {
+    val wire: JsonObject = when {
+        serialized == null || serialized is kotlinx.serialization.json.JsonNull -> null
+        serialized is JsonObject -> serialized
+        else -> runCatching {
+            Json.parseToJsonElement(serialized.jsonPrimitive.contentOrNull.orEmpty()) as? JsonObject
+        }.getOrNull()
+    } ?: run {
+        val raw = if (serialized is JsonPrimitive) serialized.contentOrNull.orEmpty() else serialized?.toString().orEmpty()
+        return MessagePayload(textMax(raw, 20000), null)
+    }
+    var resource: MessageResource? = null
+    for ((field, kind) in listOf("song" to "Song", "playlist" to "Playlist", "album" to "Album")) {
+        val candidate = wire[field]
+        if (candidate != null && candidate !is kotlinx.serialization.json.JsonNull) {
+            resource = parseSharedResource(kind, candidate)
+            break
+        }
+    }
+    return MessagePayload(textMax(contentOrNull(wire, "msg"), 20000).trim(), resource)
+}
+
+private fun parseConversation(value: JsonElement): MessageConversation {
+    val from = parseMessageContact(value.jsonObject["fromUser"])
+    val to = parseMessageContact(value.jsonObject["toUser"])
+    val users = listOf(from?.id ?: "0", to?.id ?: "0").sortedWith(compareBy<String>({ it.length }, { it }))
+    val payload = parseMessagePayload(value.jsonObject["lastMsg"])
+    return MessageConversation(
+        id = users.joinToString("-"),
+        fromUser = from,
+        toUser = to,
+        lastMessageTime = longOrNull(value, "lastMsgTime") ?: 0L,
+        summary = payload.text.ifEmpty { payload.resource?.title.orEmpty() },
+        unreadCount = (longOrNull(value, "newMsgCount") ?: 0L).toInt(),
+        isOfficialGroup = (longOrNull(value, "aggregationType") ?: 0L) == 1L ||
+            listOfNotNull(from, to).any { it.id == "8888" || it.nickname == "官方号消息" },
+    )
+}
+
+private fun parseMessageRow(value: JsonElement): MessageRow {
+    val time = longOrNull(value, "time") ?: 0L
+    return MessageRow(
+        id = nullableText(contentOrNull(value, "id")) ?: time.toString(),
+        fromUser = parseMessageContact(value.jsonObject["fromUser"]),
+        toUser = parseMessageContact(value.jsonObject["toUser"]),
+        time = time,
+        payload = parseMessagePayload(value.jsonObject["msg"]),
+    )
+}
+
+/** 私信会话：body.msgs -> conversation() 族。 */
+fun parsePrivateConversations(json: String): List<MessageConversation> = runCatching {
+    val root = Json.parseToJsonElement(json).jsonObject
+    arrayOrEmpty(root, "msgs").map { parseConversation(it) }
+}.getOrElse { emptyList() }
+
+/** 私信历史：body.msgs -> privateMessage() 族，按 time 升序。 */
+fun parsePrivateMessages(json: String): List<MessageRow> = runCatching {
+    val root = Json.parseToJsonElement(json).jsonObject
+    arrayOrEmpty(root, "msgs").map { parseMessageRow(it) }.sortedBy { it.time }
+}.getOrElse { emptyList() }
+
+/** 官方会话聚合：data.records 是 JSON 字符串；noticeAccount 覆盖昵称/头像。 */
+fun parseOfficialConversations(json: String): MessageConversationsPage = runCatching {
+    val root = Json.parseToJsonElement(json).jsonObject
+    val data = root["data"] as? JsonObject ?: JsonObject(emptyMap())
+    val records: List<JsonElement> = (runCatching {
+        (Json.parseToJsonElement(contentOrNull(data, "records") ?: "[]") as? JsonArray)?.toList()
+    }.getOrNull() ?: emptyList()).ifEmpty { arrayOrEmpty(data, "records") }
+    val conversations = records.map { record ->
+        val rawContact = arrayOrEmpty(record.jsonObject["userInfoVO"], "userInfoDetailList").firstOrNull()
+        val last = record.jsonObject["lastMsg"]
+        var contact = parseMessageContact(rawContact)
+        val notice = last?.jsonObject?.get("noticeAccount") as? JsonObject
+        val noticeFlag = when (val f = last?.jsonObject?.get("noticeAccountFlag")) {
+            null, is kotlinx.serialization.json.JsonNull -> false
+            is JsonPrimitive -> f.booleanOrNull ?: ((f.longOrNull ?: 0L) != 0L || f.contentOrNull.orEmpty() == "true")
+            else -> true
+        }
+        if (noticeFlag && notice != null && contact != null) {
+            contact = contact.copy(
+                nickname = nullableText(contentOrNull(notice, "name")) ?: contact.nickname,
+                avatarUrl = artwork(contentOrNull(notice, "avatarUrl")) ?: contact.avatarUrl,
+                remarkName = null,
+            )
+        }
+        MessageConversation(
+            id = contact?.id ?: "0",
+            fromUser = contact,
+            toUser = null,
+            lastMessageTime = longOrNull(last, "time") ?: 0L,
+            summary = textMax(contentOrNull(last, "briefText"), 20000),
+            unreadCount = (longOrNull(record.jsonObject["msgCountVO"], "unreadCount") ?: 0L).toInt(),
+            isOfficialGroup = false,
+        )
+    }
+    val more = (data["more"] as? JsonPrimitive)?.booleanOrNull == true
+    val nextTime = records.lastOrNull()?.let { longOrNull(it.jsonObject["lastMsg"], "time") } ?: -1L
+    MessageConversationsPage(conversations, more && records.isNotEmpty(), nextTime)
+}.getOrElse { MessageConversationsPage(emptyList(), false, -1L) }
+
+/** 联系人：body.follow -> contacts() 族，按 id 去重。 */
+fun parseMessageContacts(json: String, offset: Int = 0, limit: Int = 100): MessageContactsPage = runCatching {
+    val root = Json.parseToJsonElement(json).jsonObject
+    val rows = arrayOrEmpty(root, "follow")
+    val seen = mutableSetOf<String>()
+    val contacts = rows.mapNotNull { parseMessageContact(it) }.filter { seen.add(it.id) }
+    val moreFromServer = (root["more"] as? JsonPrimitive)?.booleanOrNull
+    val hasMore = rows.isNotEmpty() && (moreFromServer ?: (rows.size >= limit))
+    MessageContactsPage(contacts, hasMore, offset + rows.size)
+}.getOrElse { MessageContactsPage(emptyList(), false, offset) }
