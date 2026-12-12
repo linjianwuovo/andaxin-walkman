@@ -89,6 +89,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -528,15 +529,15 @@ private fun SettingTab(controller: MusicController, onLogin: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionTitle("播放与歌词")
         SettingRow("恢复播放进度") {
-            Switch(checked = controller.restorePlaybackPosition, onCheckedChange = controller::setRestorePlaybackPosition, modifier = Modifier.testTag("music-restore-position"))
+            Switch(checked = controller.restorePlaybackPosition, onCheckedChange = controller::setRestorePlaybackPosition, modifier = Modifier.semantics { selected = controller.restorePlaybackPosition }.testTag("music-restore-position"))
         }
         Text("下次启动时恢复上次位置；始终暂停，点击播放后继续。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         SettingRow("列表循环偏好") {
-            Switch(checked = controller.loopPlaybackEnabled, onCheckedChange = controller::setLoopPlaybackEnabled, modifier = Modifier.testTag("music-loop-playback"))
+            Switch(checked = controller.loopPlaybackEnabled, onCheckedChange = controller::setLoopPlaybackEnabled, modifier = Modifier.semantics { selected = controller.loopPlaybackEnabled }.testTag("music-loop-playback"))
         }
         Text("切换播放模式时，决定随机或顺序模式是否循环整份队列。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         SettingRow("始终切到上一首") {
-            Switch(checked = controller.alwaysPrevious, onCheckedChange = controller::setAlwaysPrevious, modifier = Modifier.testTag("music-always-previous"))
+            Switch(checked = controller.alwaysPrevious, onCheckedChange = controller::setAlwaysPrevious, modifier = Modifier.semantics { selected = controller.alwaysPrevious }.testTag("music-always-previous"))
         }
         Text("关闭后，播放超过 3 秒时先回到本曲开头；否则切到上一首。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         SettingRow("播放音质") {
@@ -572,7 +573,7 @@ private fun SettingTab(controller: MusicController, onLogin: () -> Unit) {
                 Switch(
                     checked = controller.tabVisibility[label] == true,
                     onCheckedChange = { controller.setTabVisible(label, it) },
-                    modifier = Modifier.testTag("music-tab-visible-$label"),
+                    modifier = Modifier.semantics { selected = controller.tabVisibility[label] == true }.testTag("music-tab-visible-$label"),
                 )
             }
         }
@@ -601,10 +602,10 @@ private fun SettingTab(controller: MusicController, onLogin: () -> Unit) {
             }
         }
         SettingRow("翻译歌词") {
-            Switch(checked = controller.translateLyrics, onCheckedChange = controller::setTranslateLyrics, modifier = Modifier.testTag("music-translate-lyrics"))
+            Switch(checked = controller.translateLyrics, onCheckedChange = controller::setTranslateLyrics, modifier = Modifier.semantics { selected = controller.translateLyrics }.testTag("music-translate-lyrics"))
         }
         SettingRow("音译 / 罗马音") {
-            Switch(checked = controller.romanizeLyrics, onCheckedChange = controller::setRomanizeLyrics, modifier = Modifier.testTag("music-romanize-lyrics"))
+            Switch(checked = controller.romanizeLyrics, onCheckedChange = controller::setRomanizeLyrics, modifier = Modifier.semantics { selected = controller.romanizeLyrics }.testTag("music-romanize-lyrics"))
         }
         Text("译文和音译分别显示接口提供的文本；接口未返回时不自动生成。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         SectionTitle("均衡器")
