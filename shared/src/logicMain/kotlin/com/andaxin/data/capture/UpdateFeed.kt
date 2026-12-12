@@ -163,28 +163,34 @@ fun versionNewer(latest: String, current: String): Boolean {
 fun plainOf(v: String): String = v.removeSuffix("-beta").trim()
 
 /** 上次查到的那条存本机（只存版本、tag、时间、两条链接 —— 不存任何凭据）。 */
+data class CachedCheck(val release: Release, val newer: Boolean, val at: String, val channel: String)
+
 object LastUpdate {
     const val KEY = "app.lastUpdate"
 
-    fun toJson(r: Release, newer: Boolean, at: String): String = JSONObject()
+    /** 用户选的检测渠道（"beta" / "stable"），跟检测结果分开存。 */
+    const val KEY_CHANNEL = "app.updateChannel"
+
+    fun toJson(r: Release, newer: Boolean, at: String, channel: String): String = JSONObject()
         .put("version", r.version).put("tag", r.tag).put("date", r.date)
         .put("apkUrl", r.apkUrl).put("pageUrl", r.pageUrl)
-        .put("newer", newer).put("at", at).toString()
+        .put("newer", newer).put("at", at).put("channel", channel).toString()
 
-    /** 回 (那条 release, 是不是新版, 什么时候查的)。 */
-    fun fromJson(raw: String): Triple<Release, Boolean, String>? {
+    /** 回上次检测的那条；旧缓存没有 channel 字段时 channel 为空串。 */
+    fun fromJson(raw: String): CachedCheck? {
         if (raw.isBlank()) return null
         val o = runCatching { JSONObject(raw) }.getOrNull() ?: return null
-        return Triple(
-            Release(
+        return CachedCheck(
+            release = Release(
                 version = o.optString("version"),
                 tag = o.optString("tag"),
                 date = o.optString("date"),
                 apkUrl = o.optString("apkUrl"),
                 pageUrl = o.optString("pageUrl"),
             ),
-            o.optBoolean("newer"),
-            o.optString("at"),
+            newer = o.optBoolean("newer"),
+            at = o.optString("at"),
+            channel = o.optString("channel"),
         )
     }
 }

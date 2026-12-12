@@ -51,6 +51,7 @@ import com.andaxin.data.capture.Release
 import com.andaxin.data.capture.UpdateFeed
 import com.andaxin.feature.brief.BriefEnv
 import com.andaxin.feature.web.encodeUrl
+import com.andaxin.shell.Chip
 import com.andaxin.shell.Hairline
 import com.andaxin.shell.Sheet
 import kotlinx.coroutines.launch
@@ -70,8 +71,8 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 internal fun UpdateCard(open: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     val cur = BriefEnv.versionName
-    val beta = cur.endsWith("-beta")
     val feed = remember { UpdateFeed() }
+    var channel by remember { mutableStateOf(if (cur.endsWith("-beta")) "beta" else "stable") }
     var latest by remember { mutableStateOf<Release?>(null) }
     var at by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -82,11 +83,28 @@ internal fun UpdateCard(open: (String) -> Unit) {
 
     // 重开 App 就能看到上次查到的版本；不会自动重新检查
     LaunchedEffect(Unit) {
-        val raw = BriefEnv.graph.store.peekString(BriefEnv.graph.store.snapshot(), LastUpdate.KEY).orEmpty()
-        LastUpdate.fromJson(raw)?.let { (release, _, checkedAt) ->
-            latest = release
-            at = checkedAt
-            cached = true
+        val store = BriefEnv.graph.store
+        val prefs = store.snapshot()
+        store.peekString(prefs, LastUpdate.KEY_CHANNEL)?.takeIf { it == "beta" || it == "stable" }?.let { channel = it }
+        LastUpdate.fromJson(store.peekString(prefs, LastUpdate.KEY).orEmpty())?.let { c ->
+            if (c.channel.isBlank() || c.channel == channel) {
+                latest = c.release
+                at = c.at
+                cached = true
+            }
+        }
+    }
+
+    // 切渠道就是换了一条线：缓存结果不再作数，引导重新检测
+    val pickChannel: (String) -> Unit = { c ->
+        if (c != channel && !busy) {
+            channel = c
+            scope.launch { BriefEnv.graph.store.setText(LastUpdate.KEY_CHANNEL, c) }
+            latest = null
+            at = ""
+            cached = false
+            why = null
+            queued = null
         }
     }
 
@@ -95,7 +113,6 @@ internal fun UpdateCard(open: (String) -> Unit) {
         if (busy) return@download
         queued = null
         queueFailed = false
-        val channel = if (beta) "beta" else "stable"
         val version = r.version.take(48).replace(Regex("[^A-Za-z0-9._-]+"), "-").trim('.', '_', '-').ifEmpty { "unknown" }
         val file = "app-$channel-$version.apk"
         if (BriefEnv.saveUrl?.invoke(file, r.apkUrl) == true) {
@@ -112,14 +129,14 @@ internal fun UpdateCard(open: (String) -> Unit) {
             scope.launch {
                 busy = true
                 why = null
-                val res = feed.check(cur, beta)
+                val res = feed.check(cur, channel == "beta")
                 busy = false
                 res.fold(
                     onSuccess = { c ->
                         latest = c.latest
                         at = c.checkedAt
                         cached = false
-                        BriefEnv.graph.store.setText(LastUpdate.KEY, LastUpdate.toJson(c.latest, c.newer, c.checkedAt))
+                        BriefEnv.graph.store.setText(LastUpdate.KEY, LastUpdate.toJson(c.latest, c.newer, c.checkedAt, channel))
                     },
                     onFailure = { e ->
                         why = (e.message ?: "暂时无法确认最新版本，请重新检测。").take(120)
@@ -140,6 +157,8 @@ internal fun UpdateCard(open: (String) -> Unit) {
         queueFailed = queueFailed,
         onCheck = check,
         onDownload = download,
+        channel = channel,
+        onChannel = pickChannel,
     )
 }
 
@@ -154,6 +173,8 @@ private fun UpdateCardContent(
     queueFailed: Boolean,
     onCheck: () -> Unit,
     onDownload: () -> Unit,
+    channel: String,
+    onChannel: (String) -> Unit,
 ) {
     val ink = LocalInk.current
     val primary = updatePrimaryColor()
@@ -165,6 +186,14 @@ private fun UpdateCardContent(
         Column(Modifier.padding(Gap.lg)) {
             UpdateCardHeader(state = state, colors = phaseColors)
             Spacer(Modifier.height(Gap.md))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("检测渠道", fontSize = Type.meta, color = ink.muted)
+                Spacer(Modifier.width(Gap.sm))
+                Chip("稳定版", picked = channel == "stable", onClick = { onChannel("stable") })
+                Spacer(Modifier.width(Gap.xs))
+                Chip("Beta 版", picked = channel == "beta", onClick = { onChannel("beta") })
+            }
+            Spacer(Modifier.height(Gap.xs))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("当前版本", fontSize = Type.meta, color = ink.muted)
                 Spacer(Modifier.width(Gap.sm))

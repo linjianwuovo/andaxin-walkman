@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
@@ -63,6 +64,7 @@ import com.andaxin.core.settings.DayNight
 import com.andaxin.data.capture.LastUpdate
 import com.andaxin.data.capture.Release
 import com.andaxin.feature.web.encodeUrl
+import com.andaxin.shell.Chip
 import com.andaxin.shell.Hairline
 import com.andaxin.shell.Sheet
 import io.github.neoruaa.glasmio.icons.GlasmioIcon
@@ -74,7 +76,7 @@ internal fun UpdateCard(open: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val cur = BuildConfig.VERSION_NAME
-    val beta = cur.endsWith("-beta")
+    var channel by remember { mutableStateOf(if (cur.endsWith("-beta")) "beta" else "stable") }
     var latest by remember { mutableStateOf<Release?>(null) }
     var at by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -84,12 +86,28 @@ internal fun UpdateCard(open: (String) -> Unit) {
     var queueFailed by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        LastUpdate.fromJson(graph.store.peekString(graph.store.snapshot(), LastUpdate.KEY).orEmpty())
-            ?.let { (r, _, t) ->
-                latest = r
-                at = t
+        val prefs = graph.store.snapshot()
+        graph.store.peekString(prefs, LastUpdate.KEY_CHANNEL)?.takeIf { it == "beta" || it == "stable" }?.let { channel = it }
+        LastUpdate.fromJson(graph.store.peekString(prefs, LastUpdate.KEY).orEmpty())?.let { c ->
+            if (c.channel.isBlank() || c.channel == channel) {
+                latest = c.release
+                at = c.at
                 cached = true
             }
+        }
+    }
+
+    // 切渠道就是换了一条线：缓存结果不再作数，引导重新检测
+    val pickChannel: (String) -> Unit = { c ->
+        if (c != channel && !busy) {
+            channel = c
+            scope.launch { graph.store.setText(LastUpdate.KEY_CHANNEL, c) }
+            latest = null
+            at = ""
+            cached = false
+            why = null
+            queued = null
+        }
     }
 
     val state = updateCardState(cur, latest?.version, busy, why, cached)
@@ -100,7 +118,7 @@ internal fun UpdateCard(open: (String) -> Unit) {
             queued = null
             queueFailed = false
             scope.launch {
-                val result = graph.updates.check(cur, beta)
+                val result = graph.updates.check(cur, channel == "beta")
                 busy = false
                 val ok = result.getOrNull()
                 if (ok == null) {
@@ -109,7 +127,7 @@ internal fun UpdateCard(open: (String) -> Unit) {
                     latest = ok.latest
                     at = ok.checkedAt
                     cached = false
-                    graph.store.setText(LastUpdate.KEY, LastUpdate.toJson(ok.latest, ok.newer, ok.checkedAt))
+                    graph.store.setText(LastUpdate.KEY, LastUpdate.toJson(ok.latest, ok.newer, ok.checkedAt, channel))
                 }
             }
         }
@@ -121,7 +139,6 @@ internal fun UpdateCard(open: (String) -> Unit) {
         queueFailed = false
         runCatching {
             val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-            val channel = if (beta) "beta" else "stable"
             val version = r.version.take(48)
                 .replace(Regex("[^A-Za-z0-9._-]+"), "-")
                 .trim('.', '_', '-')
@@ -157,6 +174,8 @@ internal fun UpdateCard(open: (String) -> Unit) {
         onPrimary = if (state.primaryAction == UpdateAction.Download) download else check,
         onCheck = check,
         onRelease = { latest?.let { open("web/" + encodeUrl(it.pageUrl)) } },
+        channel = channel,
+        onChannel = pickChannel,
     )
 }
 
@@ -173,12 +192,21 @@ private fun UpdateCardContent(
     onPrimary: () -> Unit,
     onCheck: () -> Unit,
     onRelease: () -> Unit,
+    channel: String,
+    onChannel: (String) -> Unit,
 ) {
     val ink = LocalInk.current
     val primary = updatePrimaryColor()
     Sheet(Modifier.padding(top = Gap.xl)) {
-        UpdateCardHeader(currentVersion.endsWith("-beta"), state)
+        UpdateCardHeader(channel == "beta", state)
         Spacer(Modifier.height(Gap.lg))
+        Text("检测渠道", fontSize = Type.meta, color = ink.muted)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Chip("稳定版", picked = channel == "stable", onClick = { onChannel("stable") })
+            Spacer(Modifier.width(Gap.xs))
+            Chip("Beta 版", picked = channel == "beta", onClick = { onChannel("beta") })
+        }
+        Spacer(Modifier.height(Gap.md))
         Text("当前版本", fontSize = Type.meta, color = ink.muted)
         Text(
             currentVersion,
@@ -426,6 +454,8 @@ private fun UpdateCardPreview(@PreviewParameter(UpdateCardPreviewCases::class) c
             onPrimary = {},
             onCheck = {},
             onRelease = {},
+            channel = if (case.version?.endsWith("-beta") == true) "beta" else "stable",
+            onChannel = {},
         )
     }
 }
