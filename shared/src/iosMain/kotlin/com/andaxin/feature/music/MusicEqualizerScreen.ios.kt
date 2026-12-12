@@ -12,6 +12,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -58,7 +60,7 @@ internal fun EqualizerSection() {
         Switch(
             checked = config.enabled,
             onCheckedChange = { on -> apply(config.copy(enabled = on), preset) },
-            modifier = Modifier.testTag("music-eq-switch"),
+            modifier = Modifier.semantics { selected = config.enabled }.testTag("music-eq-switch"),
         )
     }
     // 预设：横向一排 chip，最后一个 Custom 只在用户拖过滑杆之后才有意义。
