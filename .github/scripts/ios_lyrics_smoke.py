@@ -504,6 +504,7 @@ def production_snapshot(repo, sha, executable):
     }
     outputs = {".gradle", ".kotlin", "build", "build-device", "Payload", PROJECT,
                "shared/build", "app/build", "music/build", "glasmio/.gradle", "glasmio/.kotlin", "glasmio/build",
+               "buildSrc/.gradle", "buildSrc/.kotlin", "buildSrc/build",
                "music/.cxx", "glasmio/glasmio-glass/.cxx"}
     outputs.update(f"glasmio/{module}/build" for module in
                    ("glasmio-core", "glasmio-glass", "glasmio-ui", "glasmio-scaffold", "glasmio-icons"))
