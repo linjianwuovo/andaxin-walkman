@@ -122,7 +122,14 @@ kotlin {
     // kotlin.native.jvmArgs 一起用。
     targets.withType<org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget>().configureEach {
         binaries.all {
-            freeCompilerArgs += listOf("-Xdisable-phases=RemoveRedundantCallsToStaticInitializersPhase")
+            // 只对 release 链接关掉这个相位：OOM 只发生在 linkReleaseFramework（静态初始化分析
+            // 在 release 优化下最重，CI 48930684631 java heap space）。debug/simulator framework
+            // 是音乐 UI 测试（MusicParityTests）跑的那份，保持默认编译 —— 实测对它关掉这个相位会让
+            // Compose Switch 的无障碍 isSelected 不更新，7 个开关断言全在 assertSelected 上 5s
+            // 超时（CI 48937579948）。所以按 buildType 区分，只 release 生效。
+            if (buildType == org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType.RELEASE) {
+                freeCompilerArgs += listOf("-Xdisable-phases=RemoveRedundantCallsToStaticInitializersPhase")
+            }
         }
     }
 }
