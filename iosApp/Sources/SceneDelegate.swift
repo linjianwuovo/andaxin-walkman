@@ -130,6 +130,11 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
     }
 
+    /// 回前台：登录着就让 Kotlin 侧过一遍 token 续期闸门（对应安卓 RootShell 的 ON_RESUME 那发）。
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        graph?.onForeground()
+    }
+
     /// 换根。showingTabs 存一份现状，别在重复回调里把用户当前那一格的导航栈掀掉。
     private func swap(toTabs: Bool, _ g: IosAppGraph) {
         if showingTabs == toTabs { return }

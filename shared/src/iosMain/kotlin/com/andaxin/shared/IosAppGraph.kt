@@ -114,9 +114,17 @@ class IosAppGraph(documentsPath: String) : com.andaxin.feature.brief.BriefGraph 
         },
         writeGuest = { session.browseWithoutLogin() },
     )
-    val vault = createVault()
-    val auth: AuthFeed = AuthFeed()
+    override val vault: com.andaxin.core.store.Vault = createVault()
+    override val auth: AuthFeed = AuthFeed()
     val school: School = School(session)
+    /** token 续期 / 被顶号自动重登（照安卓 AppGraph 那一发装配）。 */
+    override val keepAlive: com.andaxin.core.store.TokenKeepAlive by lazy {
+        com.andaxin.core.store.TokenKeepAlive(
+            auth, session,
+            kickedDetector = school.kicked, kickedAck = { school.consumeKicked() },
+            vault = vault,
+        )
+    }
 
     /** 定位源：主线程建（见 IosGps 顶上那段），跑步那一屏从图里拿它。 */
     override val gps: IosGps = IosGps()
@@ -146,6 +154,16 @@ class IosAppGraph(documentsPath: String) : com.andaxin.feature.brief.BriefGraph 
     // 另外两根（本机相簿缩略图、相册选择器）要 PHPhotoLibrary 那套授权，还没做 ——
     // 插槽没人插时界面自己会明写一句"这一端还没接传图"，不会画一颗按不动的「＋」。
     init {
+        // 被顶号那面旗一立就过一遍续期闸门（照安卓 RootShell:939-941）：要么自动重登，
+        // 要么清会话把原因送到登录页那句上。
+        scope.launch {
+            school.kicked.collect { if (it) keepAlive.ensureFresh() }
+        }
+        // keepAlive.kicked 镜像进 loginKicked：登录页读的就是它。原来没人写这面镜子，
+        // 被顶号的提示在 iOS 上是死的（安卓 Extras.kt:413 读的是 graph.keepAlive.kicked）。
+        scope.launch {
+            keepAlive.kicked.collect { loginKicked.value = it }
+        }
         com.andaxin.feature.brief.PhotoHost.attached = { url -> IosImages.load(url) }
         // 地图瓦片那台：运动那一屏画高德瓦片要它（存 Documents/tiles，取用 NSURLSession）
         // 自己新建一份 IosFiles：它是无状态的（只记根路径），而下面那条 `files` 属性
@@ -211,7 +229,7 @@ class IosAppGraph(documentsPath: String) : com.andaxin.feature.brief.BriefGraph 
     )
 
     /** 校历那一发 + 实习生标记（安卓叫 graph.home，同一条 CaptureHome）。 */
-    val home = CaptureHome(school, session)
+    override val home = CaptureHome(school, session)
     /** 「我的」那一页的学院/专业/班级/辅导员。 */
     val profile = CaptureProfile(school)
     /** 「第二课堂」那一屏的数据口（安卓 graph.secondClass 同名）。 */
@@ -292,6 +310,16 @@ class IosAppGraph(documentsPath: String) : com.andaxin.feature.brief.BriefGraph 
         com.andaxin.data.capture.AiCourseFeed(fif, fifApi)
     }
     override val im: com.andaxin.data.capture.CaptureIm by lazy { com.andaxin.data.capture.CaptureIm(school) }
+    override val official: com.andaxin.data.capture.OfficialApi by lazy {
+        com.andaxin.data.capture.OfficialApi(school)
+    }
+    /** 实践/考勤/AI 助手那几套独立登录要拿明文口令换 token，所以图里要递 vault。 */
+    override val extra: com.andaxin.data.capture.ExtraServices by lazy {
+        com.andaxin.data.capture.ExtraServices(school, session, vault)
+    }
+    override val homeSettings: com.andaxin.core.settings.HomeSettingsStore by lazy {
+        com.andaxin.core.settings.HomeSettingsStore(store)
+    }
     override val appearance: com.andaxin.core.settings.AppearanceStore by lazy {
         com.andaxin.core.settings.AppearanceStore(store)
     }
@@ -404,6 +432,13 @@ class IosAppGraph(documentsPath: String) : com.andaxin.feature.brief.BriefGraph 
         scope.launch { rootGate.resolve(onResolved) }
     }
 
+    /** 回前台那一发（安卓 RootShell:900-902 的对应物）：登录着就过一遍续期闸门。 */
+    fun onForeground() {
+        scope.launch {
+            if (session.state.first().loggedIn) keepAlive.ensureFresh()
+        }
+    }
+
     /**
      * Flow 的通知可能携带访客写入前的旧快照；它只触发重读，不直接决定根页面。
      * 重读、回调与访客写入共用一把锁，旧读数要么先交付，要么在写入后重读为新值。
@@ -411,12 +446,33 @@ class IosAppGraph(documentsPath: String) : com.andaxin.feature.brief.BriefGraph 
     fun watchRoot(onChange: (showTabs: Boolean) -> Unit) {
         scope.launch {
             var last: Boolean? = null
+            var validatedOnce = false
             session.state.collect { emitted ->
                 rootGate.resolve { show ->
                     NSLog("AndaXin 图：Gate 通知 loggedIn=" + emitted.loggedIn + " browsing=" + emitted.browsing + " → 当前 showTabs=" + show)
                     if (show != last) {
                         last = show
                         onChange(show)
+                    }
+                }
+                // token 续期闸门（照安卓 RootShell:883-902）：登录态每发一次就过一遍 ——
+                // 冷启动第一发远程验真 + 上报版本，之后只查本地新鲜度，新鲜时一个字节都不发。
+                if (emitted.loggedIn) {
+                    scope.launch {
+                        if (!validatedOnce) {
+                            validatedOnce = true
+                            val fresh = keepAlive.ensureFresh(validateRemote = true)
+                            if (fresh) runCatching {
+                                val info = platform.Foundation.NSBundle.mainBundle.infoDictionary
+                                official.updateUserVersion(
+                                    versionName = (info?.get("CFBundleShortVersionString") as? String).orEmpty(),
+                                    versionCode = (info?.get("CFBundleVersion") as? String).orEmpty(),
+                                )
+                                official.arithmetic()
+                            }
+                        } else {
+                            keepAlive.ensureFresh()
+                        }
                     }
                 }
             }

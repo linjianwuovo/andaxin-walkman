@@ -51,6 +51,7 @@ private class OkHttpEngine(config: HttpEngineConfig) : HttpEngine {
             is HttpBody.Text -> b.content.toRequestBody(b.contentType.toMediaType())
             is HttpBody.Upload -> MultipartBody.Builder()
                 .setType(MultipartBody.FORM)
+                .apply { b.fields.forEach { (k, v) -> addFormDataPart(k, v) } }
                 .addFormDataPart(b.field, b.fileName, b.bytes.toRequestBody(b.mime.toMediaType()))
                 .build()
         }
@@ -62,11 +63,15 @@ private class OkHttpEngine(config: HttpEngineConfig) : HttpEngine {
         val okCall = client.newCall(request)
         if (timeoutMs != null) okCall.timeout().timeout(timeoutMs, TimeUnit.MILLISECONDS)
         okCall.execute().use { resp ->
+            val raw = resp.body
+            val bytes = raw?.bytes() ?: ByteArray(0)
+            val charset = raw?.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
             HttpReply(
                 status = resp.code,
                 // okhttp 的 Headers 本来就是 (名, 值) 对的列表，同名头出现几次就有几对
                 headers = buildList { for ((n, v) in resp.headers) add(n to v) },
-                bodyText = resp.body?.string().orEmpty(),
+                bodyText = bytes.toString(charset),
+                bodyBytes = bytes,
             )
         }
     }

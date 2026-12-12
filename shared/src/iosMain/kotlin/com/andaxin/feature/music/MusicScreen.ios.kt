@@ -297,6 +297,8 @@ private fun HomeTab(controller: MusicController, onSearch: (String) -> Unit, onD
     var rankings by remember { mutableStateOf<List<MusicCatalogItem>>(emptyList()) }
     var rankingsLoaded by remember { mutableStateOf(false) }
     var rankingsFailed by remember { mutableStateOf(false) }
+    var dailyOpen by remember { mutableStateOf(false) }
+    var messagesOpen by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         try {
             rankings = parseRankings(controller.fetchText(neteaseTopListCall(controller.musicU)))
@@ -319,6 +321,33 @@ private fun HomeTab(controller: MusicController, onSearch: (String) -> Unit, onD
         else items(rankings, key = { it.id }) { item ->
             CatalogRow(item, onClick = { onDetail(MusicDetail.TopList(item.id)) })
         }
+        item { SectionTitle("社区") }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(
+                    onClick = { dailyOpen = true },
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text("每日推荐", style = MaterialTheme.typography.bodyMedium)
+                        Text("按口味每日更新", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Surface(
+                    onClick = { messagesOpen = true },
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text("我的消息", style = MaterialTheme.typography.bodyMedium)
+                        Text("私信与官方消息", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
         item { SectionTitle("搜索快捷入口") }
         items(listOf("热门", "新歌", "经典")) { keyword ->
             Surface(
@@ -339,6 +368,12 @@ private fun HomeTab(controller: MusicController, onSearch: (String) -> Unit, onD
             }
         }
         item { Text(controller.message.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+    if (dailyOpen) {
+        DailySongsSheet(controller, onDetail = onDetail) { dailyOpen = false }
+    }
+    if (messagesOpen) {
+        MessagesSheet(controller) { messagesOpen = false }
     }
 }
 
@@ -762,6 +797,9 @@ private fun MusicDetailSheet(initialTarget: MusicDetail, controller: MusicContro
 internal fun SongRow(song: MusicSong, controller: MusicController, showLike: Boolean, onDetail: (MusicDetail) -> Unit) {
     val selected = controller.current?.id == song.id
     var actionsOpen by remember { mutableStateOf(false) }
+    var commentOpen by remember { mutableStateOf(false) }
+    var wikiOpen by remember { mutableStateOf(false) }
+
     var addTarget by remember { mutableStateOf<String?>(null) }
     Row(
         Modifier.fillMaxWidth().clickable { controller.playFromUi(song) }
@@ -807,6 +845,9 @@ internal fun SongRow(song: MusicSong, controller: MusicController, showLike: Boo
     }
     if (actionsOpen) {
         FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(onClick = { commentOpen = true; actionsOpen = false }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("评论", style = MaterialTheme.typography.labelSmall) }
+            TextButton(onClick = { wikiOpen = true; actionsOpen = false }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("百科", style = MaterialTheme.typography.labelSmall) }
+
             TextButton(onClick = { controller.addToQueue(song, playNext = true); actionsOpen = false }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("下一首", style = MaterialTheme.typography.labelSmall) }
             TextButton(onClick = { controller.addToQueue(song); actionsOpen = false }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("入队", style = MaterialTheme.typography.labelSmall) }
             TextButton(onClick = { addTarget = controller.customPlaylists.keys.firstOrNull().orEmpty() }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("存歌单", style = MaterialTheme.typography.labelSmall) }
@@ -814,6 +855,13 @@ internal fun SongRow(song: MusicSong, controller: MusicController, showLike: Boo
             TextButton(onClick = { controller.download(song); actionsOpen = false }, enabled = song.id !in controller.resolvingDownloads && song.id !in IosMusicDownloads.progress, contentPadding = PaddingValues(horizontal = 4.dp)) { Text(if (IosMusicDownloads.localUrl(song.id) != null) "已下载" else "下载", style = MaterialTheme.typography.labelSmall) }
         }
     }
+    if (commentOpen) {
+        CommentSheet(song, controller) { commentOpen = false }
+    }
+    if (wikiOpen) {
+        WikiSheet(song.id, controller, onDetail = onDetail) { wikiOpen = false }
+    }
+
     addTarget?.let { name ->
         var draft by remember { mutableStateOf(name) }
         androidx.compose.material3.AlertDialog(
@@ -845,6 +893,77 @@ internal fun SongRow(song: MusicSong, controller: MusicController, showLike: Boo
         )
     }
 }
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun CommentSheet(song: MusicSong, controller: MusicController, onClose: () -> Unit) {
+    var page by remember { mutableStateOf(0) }
+    var comments by remember { mutableStateOf<List<MusicComment>>(emptyList()) }
+    var total by remember { mutableStateOf(0) }
+    var more by remember { mutableStateOf(true) }
+    var loading by remember { mutableStateOf(true) }
+    var failed by remember { mutableStateOf(false) }
+    LaunchedEffect(song.id, page) {
+        loading = true
+        failed = false
+        try {
+            val text = controller.fetchText(neteaseSongCommentsCall(song.id, 20, page * 20, controller.musicU))
+            val parsed = parseSongComments(text)
+            comments = if (page == 0) parsed.comments else comments + parsed.comments
+            total = parsed.total
+            more = parsed.more
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            failed = true
+        }
+        loading = false
+    }
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "评论 " + (if (total > 0) total else comments.size),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onClose) { Text("关闭") }
+            }
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(comments) { c ->
+                    Row(verticalAlignment = Alignment.Top) {
+                        AlbumArt(c.avatar, Modifier.size(36.dp), CircleShape)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(c.user.ifEmpty { "网易云用户" }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            Text(c.content, style = MaterialTheme.typography.bodyMedium)
+                            Text(commentMeta(c), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                if (comments.isEmpty() && !loading) item { EmptyHint(if (failed) "评论加载失败，稍后再试。" else "还没有评论。") }
+                if (loading && comments.isEmpty()) item { ProgressRow() }
+                if (more && comments.isNotEmpty() && !loading) item {
+                    TextButton(onClick = { page += 1 }) { Text("加载更多") }
+                }
+            }
+        }
+    }
+}
+
+private fun commentMeta(c: MusicComment): String {
+    val time = commentTime(c.timeMs)
+    return time +
+        (if (c.likedCount > 0) " · 赞 " + c.likedCount else "") +
+        (if (c.replyCount > 0) " · 回复 " + c.replyCount else "")
+}
+
+private fun commentTime(ms: Long): String = if (ms <= 0L) "" else runCatching {
+    val formatter = platform.Foundation.NSDateFormatter()
+    formatter.setDateFormat("yyyy-MM-dd HH:mm")
+    formatter.stringFromDate(platform.Foundation.NSDate(timeIntervalSinceReferenceDate = ms / 1000.0 - 978307200.0))
+}.getOrDefault("")
+
 
 @Composable
 private fun MiniPlayer(song: MusicSong, controller: MusicController, expanded: () -> Unit) {
@@ -1155,7 +1274,7 @@ private fun rememberAlbumBitmap(url: String?): ImageBitmap? {
 }
 
 @Composable
-private fun AlbumArt(url: String?, modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(10.dp)) {
+internal fun AlbumArt(url: String?, modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(10.dp)) {
     AlbumArtImage(rememberAlbumBitmap(url), modifier, shape)
 }
 

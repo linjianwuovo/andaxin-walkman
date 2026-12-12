@@ -56,7 +56,11 @@ import com.andaxin.core.design.Rhythm
 import com.andaxin.core.design.Type
 import com.andaxin.core.schedule.LessonPeriods
 import com.andaxin.core.schedule.shortRoom
+import com.andaxin.core.settings.HomeSettings
 import com.andaxin.core.store.Session
+import com.andaxin.shell.ServiceGrid
+import com.andaxin.shell.ServiceTile
+import com.andaxin.shell.pressClick
 import com.andaxin.core.store.SessionStore
 import com.andaxin.core.text.fixed
 import com.andaxin.data.TimetableSlot
@@ -136,6 +140,8 @@ class HomeDeps(
     val loadExtras: suspend () -> Result<HomeExtras>,
     /** 「待办事务」四个数各走各的列表口（app = affairList/toReadList/myAffairList/handledList）。 */
     val todoFeeds: List<ListSource>,
+    /** 常用入口那八格的显示/列数/顺序。null = 不画「首页设置」入口，八格全开按默认序。 */
+    val homeSettings: com.andaxin.core.settings.HomeSettingsStore? = null,
 )
 
 @Composable
@@ -371,6 +377,46 @@ fun HomeScreen(deps: HomeDeps, open: (String) -> Unit = {}, modifier: Modifier =
                         hadClassToday = state.today.isNotEmpty(),
                         known = state.todayKnown && !state.firstLoad,
                         modifier = Modifier.enterFade(session.generation),
+                    )
+                }
+            }
+
+            /*
+             * 常用入口那八格：逐项显示、单双列、上移下移都收在「首页设置」那一屏，
+             * 口径和安卓 HomeScreen 那一版逐条对齐（HomeShortcutCatalog + HomeSettingsStore）。
+             * 不接 homeSettings 就按默认序全画 —— 那是没装设置仓的宿主，不该连入口一起没了。
+             */
+            val shortcutState by (deps.homeSettings?.state
+                ?: kotlinx.coroutines.flow.flowOf(HomeSettings())).collectAsState(HomeSettings())
+            val shortcutById = remember { HOME_SHORTCUTS.associateBy { it.id } }
+            val visibleShortcuts = shortcutState.order.mapNotNull { shortcutById[it] }.filter { it.id in shortcutState.visible }
+            Spacer(Modifier.height(Gap.md))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                SectionBlock("常用入口")
+                Spacer(Modifier.weight(1f))
+                if (deps.homeSettings != null) {
+                    Text(
+                        "首页设置",
+                        fontSize = Type.meta,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.pressClick { open("home/settings") },
+                    )
+                }
+            }
+            if (visibleShortcuts.isEmpty()) {
+                RowLine(
+                    title = "常用入口已全部隐藏",
+                    sub = "去首页设置重新打开",
+                    onClick = { open("home/settings") },
+                )
+            } else {
+                ServiceGrid(visibleShortcuts, columns = shortcutState.columns) { item, tileModifier, horizontal ->
+                    ServiceTile(
+                        title = item.title,
+                        subtitle = item.subtitle,
+                        horizontal = horizontal,
+                        modifier = tileModifier,
+                        onClick = { open(item.route) },
                     )
                 }
             }

@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.andaxin.core.concurrency.nowMillis
 import com.andaxin.core.net.HttpCall
+import com.andaxin.core.net.HttpReply
 import com.andaxin.core.net.HttpEngine
 import com.andaxin.core.net.HttpEngineConfig
 import com.andaxin.core.net.createHttpEngine
@@ -204,6 +205,9 @@ class MusicController(
     }
 
     suspend fun fetchText(call: HttpCall): String = engine.execute(call).bodyText
+
+    /** wire 回包（eapi 是加密字节）要拿完整 HttpReply 交给 NeteaseWireCodec 解。 */
+    suspend fun fetchReply(call: HttpCall): HttpReply = engine.execute(call)
 
     fun setBitrate(value: Int) {
         bitrate = if (value == 320000) 320000 else 128000

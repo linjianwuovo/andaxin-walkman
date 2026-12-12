@@ -8,6 +8,7 @@ import com.andaxin.core.net.HttpEngineConfig
 import com.andaxin.core.net.appendQueryParams
 import com.andaxin.core.net.createHttpEngine
 import com.andaxin.core.json.JSONObject
+import com.andaxin.core.store.SchoolIdentity
 
 /**
  * 登录与刷新 token。
@@ -29,6 +30,8 @@ import com.andaxin.core.json.JSONObject
 
 const val AUTH_BASE = "https://in.aiit.edu.cn/zhxy-information"
 
+private const val SCPS_TICKET_URL = "https://in.aiit.edu.cn/zhxy-new-scps/appService/getWelcomeUaacTicket.do"
+
 
 /**
  * 登录这一类失败的两种结局，必须分开 —— 因为它决定「记住的那份口令还要不要留」。
@@ -44,6 +47,12 @@ class AuthRejected(override val message: String) : Exception(message)
 
 class AuthUnreachable(override val message: String) : Exception(message)
 
+/** 本机策略不放行（shared 平移自 app AuthFeed 的同名异常；触发点后续接 AccountPolicy 时落）。 */
+class LocalBlocked(override val message: String) : Exception(message)
+
+/** getLoginStatus（sxxxMobile/find.do）的结果：`sxxx=="1"` 才算在册。 */
+data class ServiceLoginStatus(val active: Boolean, val message: String = "")
+
 class AuthFeed {
 
     private val engine: HttpEngine = createHttpEngine(
@@ -58,6 +67,35 @@ class AuthFeed {
         // 现在它变成一次 Result.failure，界面上走的是"学校那边不行"那条已有的提示分支。
         val sealed = runCatching { Crypto.encryptPassword(password) }.getOrElse { return Result.failure(it) }
         return post("$AUTH_BASE/mobile/getToken.do", "userCode" to userCode, "password" to sealed)
+    }
+
+    /**
+     * 短信验证码登录：同一个 `getToken.do`，但 password 这一格是**明文验证码**（不走 RSA），
+     * 另带 `loginType=verificationCode` 告诉学校这格是码不是口令（官方 RemoteDataSource.smsLogin 同形）。
+     * 响应解析与 [login] 共用 [post]，TokenBundle 形状一样。
+     */
+    suspend fun loginWithVerificationCode(phoneNo: String, code: String): Result<TokenBundle> =
+        post(
+            "$AUTH_BASE/mobile/getToken.do",
+            "userCode" to phoneNo,
+            "password" to code,
+            "loginType" to "verificationCode",
+        )
+
+    /**
+     * 发短信验证码（`mobile/sms.do`，GET + query `phoneNo`，无鉴权头）。
+     * 实样 `{"data":{"sms":"true"},"flag":true,"rows":[]}`：flag:true 就是发了；
+     * flag:false 是学校明说没发出去（号没绑过之类），转 AuthRejected 让界面说人话。
+     */
+    suspend fun requestVerificationCode(phoneNo: String): Result<Unit> {
+        val root = rawGet("$AUTH_BASE/mobile/sms.do", listOf("phoneNo" to phoneNo))
+            .getOrElse { return Result.failure(it) }
+        if (!root.optBoolean("flag", false)) {
+            return Result.failure(
+                AuthRejected(root.optString("msg").ifBlank { "短信发送失败，请稍后重试" }),
+            )
+        }
+        return Result.success(Unit)
     }
 
     /**
@@ -82,6 +120,107 @@ class AuthFeed {
         ),
     )
 
+    /**
+     * 服务端校验这把 access_token 还算不算活的（mobile/valid.do，GET + 身份 query）。
+     * 响应 `{"flag":true,"data":{"valid":"true"}}` —— `data.valid` 是**字符串** "true" 才算有效；
+     * `flag:false` 官方按未登录处理，这里回 false。网络失败回 failure，**不**当失效
+     * （失效要靠服务端明说，别拿一次抖动把人登出）。
+     */
+    suspend fun validToken(identity: SchoolIdentity): Result<Boolean> {
+        if (identity.accessToken.isBlank() || identity.userCode.isBlank()) return Result.success(false)
+        val root = rawGet("$AUTH_BASE/mobile/valid.do", School.identityFields(identity))
+            .getOrElse { return Result.failure(it) }
+        if (!root.optBoolean("flag", false)) return Result.success(false)
+        return Result.success(root.optJSONObject("data")?.optString("valid").orEmpty().trim() == "true")
+    }
+
+    /** 登出（mobile/logout.do，GET + 身份 query）。flag:false 是学校明说没过，转 AuthRejected。 */
+    suspend fun logout(identity: SchoolIdentity): Result<Unit> {
+        val root = rawGet("$AUTH_BASE/mobile/logout.do", School.identityFields(identity))
+            .getOrElse { return Result.failure(it) }
+        if (!root.optBoolean("flag", false)) {
+            return Result.failure(AuthRejected(root.optString("msg").ifBlank { "登出没被学校接受" }))
+        }
+        return Result.success(Unit)
+    }
+
+    /**
+     * 实践平台在册状态（POST http://ims.aiit.edu.cn/sxxxMobile/find.do）。
+     * 官方 addCommonParamsNew：`"userCode "`（**末尾带空格**）、`_userCode`、`_userName`(enc)、
+     * `_userType`、`access_token` —— 不带 userId/appId。响应 `data.sxxx=="1"` 打开实践平台，
+     * 否则显示 msg。
+     */
+    suspend fun getLoginStatus(identity: SchoolIdentity): Result<ServiceLoginStatus> {
+        val root = rawExecute(
+            HttpCall(
+                url = "http://ims.aiit.edu.cn/sxxxMobile/find.do",
+                headers = listOf("Accept" to "application/json"),
+                body = HttpBody.Form(
+                    listOf(
+                        "userCode " to identity.userCode,
+                        "_userCode" to identity.userCode,
+                        "_userName" to School.enc(identity.userName),
+                        "_userType" to identity.userType,
+                        "access_token" to identity.accessToken,
+                    ),
+                ),
+            ),
+        ).getOrElse { return Result.failure(it) }
+        val data = root.optJSONObject("data")
+        val active = data?.optString("sxxx") == "1"
+        val message = root.optString("msg").ifBlank { data?.optString("msg").orEmpty() }
+        return Result.success(ServiceLoginStatus(active, message))
+    }
+
+    /**
+     * UAAC 换票（zhxy-new-scps/appService/getWelcomeUaacTicket.do）。
+     * 表单是身份字段 + **明文口令**（官方就这么发的，本机密码保险柜里那份解开用）。
+     * `data` 直接是 ticket 字符串，或 `data.ticket`；拿不到就是结构不对，别拼个空票进 URL。
+     */
+    suspend fun getWelcomeUaacTicket(identity: SchoolIdentity, password: String): Result<String> {
+        if (password.isBlank()) return Result.failure(AuthRejected("本机没有可用的登录口令"))
+        val root = rawExecute(
+            HttpCall(
+                url = SCPS_TICKET_URL,
+                headers = listOf("Accept" to "application/json"),
+                body = HttpBody.Form(School.identityFields(identity) + ("password" to password)),
+            ),
+        ).getOrElse { return Result.failure(it) }
+        val data = root.opt("data")
+        val ticket = when (data) {
+            is String -> data
+            is JSONObject -> data.optString("ticket")
+            else -> ""
+        }
+        return if (ticket.isBlank()) {
+            Result.failure(AuthUnreachable("没拿到 ticket：回来的结构不对"))
+        } else {
+            Result.success(ticket)
+        }
+    }
+
+    private suspend fun rawGet(url: String, fields: List<Pair<String, String>>): Result<JSONObject> =
+        rawExecute(
+            HttpCall(
+                method = "GET",
+                url = appendQueryParams(url, fields),
+                headers = listOf("Accept" to "application/json"),
+            ),
+        )
+
+    /** 只看 HTTP 与 JSON 两层，信封（flag/msg）留给各方法按自己那套接口的语义判。 */
+    private suspend fun rawExecute(call: HttpCall): Result<JSONObject> {
+        val resp = try {
+            engine.execute(call)
+        } catch (e: Exception) {
+            return Result.failure(AuthUnreachable("连不上学校：" + (e.message ?: e::class.simpleName)))
+        }
+        if (!resp.isSuccessful) return Result.failure(AuthUnreachable("学校那边回了 " + resp.status))
+        return runCatching { JSONObject(resp.bodyText) }.fold(
+            onSuccess = { Result.success(it) },
+            onFailure = { Result.failure(AuthUnreachable("回来的不是 JSON，可能被网关拦了")) },
+        )
+    }
     private suspend fun post(url: String, vararg fields: Pair<String, String>): Result<TokenBundle> =
         request(
             HttpCall(
@@ -131,5 +270,18 @@ class AuthFeed {
         } catch (e: Exception) {
             Result.failure(AuthUnreachable("连不上学校：" + (e.message ?: e::class.simpleName)))
         }
+    }
+
+    companion object {
+        /** 官方版绑定的手机号：11 位、1 开头、第二位 3-9、其余全数字。 */
+        fun isValidPhoneNumber(phone: String): Boolean {
+            if (phone.length != 11) return false
+            if (phone[0] != '1' || phone[1] !in '3'..'9') return false
+            return phone.all { it in '0'..'9' }
+        }
+
+        /** 短信码：6 位数字。 */
+        fun isValidVerificationCode(code: String): Boolean =
+            code.length == 6 && code.all { it in '0'..'9' }
     }
 }

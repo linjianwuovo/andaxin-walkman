@@ -117,6 +117,9 @@ fun AboutScreen(
         BriefEnv.aboutExtra?.invoke(open)
 
         Spacer(Modifier.height(Gap.lg))
+        UpdateCard(open)
+
+        Spacer(Modifier.height(Gap.lg))
         // 包名从名片里挪到这儿：它是查问题时要念给我听的那一个，不是每天要看的东西
         Text("包名 ${BriefEnv.applicationId}", fontSize = Type.micro, color = ink.faint)
         Spacer(Modifier.height(Gap.xl))

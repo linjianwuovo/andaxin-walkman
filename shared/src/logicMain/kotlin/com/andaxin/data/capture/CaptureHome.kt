@@ -33,6 +33,10 @@ data class SchoolService(
     val iconUrl: String,
     val targetUrl: String,
     val online: Boolean,
+    /** 原版 ServiceEntity.sfysfw：跳转类型，7=实践状态 8=UAAC 换票，其余直接开链接。 */
+    val jumpType: Int = 0,
+    /** 原版 parentFlag=="1" 是父级入口，跳 H5 moreService 列表。 */
+    val parentFlag: String = "",
 )
 
 /** 「特殊服务」实测是四条联系方式：`description` 是人看的名字，`infoName` 装的却是电话号码。 */
@@ -79,6 +83,8 @@ class CaptureHome(private val school: School, private val session: SessionStore)
                     iconUrl = o.optString("tpUrl"),
                     targetUrl = o.optString("sjdfwdz"),
                     online = o.optString("onlineFlag") == "1",
+                    jumpType = o.optInt("sfysfw", 0),
+                    parentFlag = o.optString("parentFlag"),
                 )
             }.filter { it.name.isNotBlank() }
         }

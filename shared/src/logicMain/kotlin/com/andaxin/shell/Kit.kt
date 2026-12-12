@@ -207,11 +207,14 @@ fun Modifier.enterFade(key: Any? = Unit): Modifier {
 fun Sheet(
     modifier: Modifier = Modifier,
     tint: Color = MaterialTheme.colorScheme.surface,
+    onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val ink = LocalInk.current
+    // 平移注：app 的 Sheet 自带 onClick（水波纹缩放）；共享层这版照补，点了整卡的屏原样平移。
+    val clickable = if (onClick == null) Modifier else Modifier.pressClick(onClick = onClick)
     Card(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.then(clickable).fillMaxWidth(),
         cornerRadius = Radius.Card,
         insideMargin = PaddingValues(Rhythm.cardPad),
         colors = CardColors(color = tint, contentColor = ink.strong),
