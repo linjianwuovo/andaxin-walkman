@@ -114,4 +114,15 @@ kotlin {
             implementation(libs.kotlin.test)
         }
     }
+
+    // Kotlin/Native 2.4.21 的链接期 StaticInitializersOptimization 在新增大量业务代码后
+    // 会把编译器堆顶爆（CI：linkReleaseFrameworkIosArm64 -> java.lang.OutOfMemoryError:
+    // Java heap space，栈顶 BitSet.initWords）。这一步只是"去掉对静态初始化器的冗余调用"
+    // 的优化，关掉不影响语义，只多一点启动期调用；配合 gradle.properties 里调大的
+    // kotlin.native.jvmArgs 一起用。
+    targets.withType<org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget>().configureEach {
+        binaries.all {
+            freeCompilerArgs += listOf("-Xdisable-phases=RemoveRedundantCallsToStaticInitializersPhase")
+        }
+    }
 }
