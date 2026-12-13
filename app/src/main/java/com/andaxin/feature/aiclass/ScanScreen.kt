@@ -226,7 +226,7 @@ private fun ScanViewfinder() {
 }
 
 @Composable
-private fun CameraPreview(onCode: (String) -> Unit) {
+internal fun CameraPreview(onCode: (String) -> Unit) {
     val ink = LocalInk.current
     val glass = LocalAppearanceStyle.current == AppearanceStyle.Glass
     val context = LocalContext.current

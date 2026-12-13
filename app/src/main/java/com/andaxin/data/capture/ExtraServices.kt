@@ -483,8 +483,15 @@ class ExtraServices(
         return call("https://in.aiit.edu.cn/intell-service/" + path, listOf("token" to token), get = true).getOrThrow()
     }
 
+    /** 匿名文件上传（scpsFile/upload.do）的结果：H5 语音/附件桥要把 id 和两个地址一起回传给页面。 */
+    data class ScpsUpload(val id: String, val imgUrl: String, val fileUrl: String)
+
     /** H5 录音桥 callAppRecord 用的匿名文件上传，字段名 uploadFile。 */
-    suspend fun uploadScpsFile(file: File): Result<String> = withContext(Dispatchers.IO) {
+    suspend fun uploadScpsFile(file: File): Result<String> =
+        uploadScpsFileResult(file).map { it.fileUrl.ifBlank { it.imgUrl.ifBlank { it.id } } }
+
+    /** 同 [uploadScpsFile]，但保留 id/imgUrl/fileUrl 三个字段给 H5 回调。 */
+    suspend fun uploadScpsFileResult(file: File): Result<ScpsUpload> = withContext(Dispatchers.IO) {
         runCatching {
             val body = MultipartBody.Builder()
                 .setType(MultipartBody.FORM)
@@ -501,7 +508,11 @@ class ExtraServices(
                 val root = JSONObject(text)
                 if (!root.optBoolean("flag", false)) error(root.optString("msg").ifBlank { "文件上传失败" })
                 val data = root.optJSONObject("data") ?: JSONObject()
-                data.optString("fileUrl").ifBlank { data.optString("imgUrl").ifBlank { data.optString("id") } }
+                ScpsUpload(
+                    id = data.optString("id"),
+                    imgUrl = data.optString("imgUrl"),
+                    fileUrl = data.optString("fileUrl"),
+                )
             }
         }
     }

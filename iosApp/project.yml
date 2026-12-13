@@ -35,6 +35,7 @@ targets:
         # 相机：AI 课堂「扫码签到」那一格要开 AVCaptureSession（ScanScreen.ios.kt）。
         # 缺这个键，requestAccessForMediaType 不会弹框、直接回 false，那格就永远停在"没给权限"。
         NSCameraUsageDescription: 扫一下课桌上那张码就能签到，画面只在本机识别、不上传。
+        NSMicrophoneUsageDescription: 语音留言和课堂录音要用一下麦克风，录完只上传这一段音频。
         # 定位：运动那一格要 CoreLocation 三秒一个点算里程配速（跑步这条线要 UIBackgroundModes 里
         # 带 location，见下面 capability 那段；Apple 明说 allowsBackgroundLocationUpdates=true
         # 而 plist 没这个模式 = 直接终止进程，所以两样要一起给）。

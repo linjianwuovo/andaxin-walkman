@@ -24,6 +24,9 @@
     <!-- 上课倒计时那 30 分钟的前台服务用的类型（specialUse），见下面 <service> 那段注释 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
+    <!-- H5 的 callAppRecord 桥要在网页里录音，只在打开录音弹层时才向用户申请 -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
     <!-- 扫码签到才用相机；不是必须，没相机也能用这个应用 -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />

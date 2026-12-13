@@ -844,6 +844,7 @@ fun RootShell(initialSession: com.andaxin.core.store.Session = com.andaxin.core.
                     "",
                     onBack = { nav.popBackStack() },
                     onSportPayload = { payload -> nav.navigate("sport/scan/" + android.net.Uri.encode(payload)) },
+                    onRoute = { route -> nav.navigate(route) },
                 )
             }
         }

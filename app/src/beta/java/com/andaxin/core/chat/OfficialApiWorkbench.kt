@@ -141,7 +141,7 @@ internal object OfficialApiWorkbench {
                         }
                     }) { Text("刷新登录态") }
                 }
-                Text("固定官方路由 · 62 项（59 条 Volley + 3 条独立 OkHttp）。请求只在点击发送后执行；身份凭据从本机登录态自动注入且不显示。", style = MaterialTheme.typography.bodySmall)
+                Text("固定官方路由 · ${officialApiCatalog.size} 项（59 条 Volley + ${officialApiCatalog.size - 59} 条独立 OkHttp）。请求只在点击发送后执行；身份凭据从本机登录态自动注入且不显示。", style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("搜索接口、功能、路径") }, singleLine = true)
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

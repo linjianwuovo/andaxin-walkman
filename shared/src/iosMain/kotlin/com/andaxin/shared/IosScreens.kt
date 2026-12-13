@@ -424,6 +424,7 @@ internal fun IosAppGraph.routeOf(host: UIViewController?, key: String): IosRoute
                 onBack = {},
                 // 体育 H5 经 android 桥递回扫码上下文，转投体育扫码页（与安卓 RootShell 同路由形状）
                 onSportPayload = { open("sport/scan/" + encodeUrl(it)) },
+                onRoute = { open(it) },
             )
         }
         key.startsWith("aiclass/paper/") -> {
