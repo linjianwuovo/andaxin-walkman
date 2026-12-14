@@ -217,6 +217,8 @@ data class Banner(val id: String, val title: String, val imageUrl: String, val t
     data class FriendProfile(
         val userCode: String, val name: String, val nickname: String, val groupId: String, val groupName: String, val avatar: String,
         val phone: String = "", val college: String = "", val gender: String = "", val title: String = "", val email: String = "",
+        /** 官方 UserDetailEntity.code：addFriend.do 真正使用的目标编号，可能不同于学号 userCode。 */
+        val code: String = "", val userType: String = "",
     )
 
     suspend fun searchFriends(keyword: String, page: Int = 1): Result<List<FriendUser>> = call(
@@ -258,15 +260,26 @@ data class Banner(val id: String, val title: String, val imageUrl: String, val t
             userCode = d.text("userCode"), name = d.text("xm"), nickname = d.text("nc"),
             groupId = d.text("groupId"), groupName = d.text("groupName"), avatar = d.text("tx"),
             phone = d.text("lxfs"), college = d.text("yx"), gender = d.text("xb"), title = d.text("bjzw"), email = d.text("email"),
+            code = d.text("code"), userType = d.text("userType"),
         )
     }
 
     suspend fun addFriendGroup(name: String): Result<Unit> = callUnit("$SC/im/addMyGroup.do", "groupName" to name)
     suspend fun deleteFriendGroup(groupId: String): Result<Unit> = callUnit("$SC/im/deleteMyGroup.do", "groupId" to groupId)
 
-    suspend fun applyFriend(userCode: String, userType: String, remark: String = ""): Result<Unit> = callUnit(
-        "$SC/im/addFriend.do", "userCode" to userCode, "userType" to userType, "addType" to "0", "beforeGroupId" to "", "remark" to remark,
-    )
+    /**
+     * 官方 IMSendFriendApplyActivity 用 queryFriendDetail 返回的 UserDetailEntity.code 作为目标编号，
+     * 且自我介绍默认「我是+当前用户名」、不能为空。这里先取详情再发申请，避免把学号当 code 导致 fail。
+     */
+    suspend fun applyFriend(userCode: String, userType: String, remark: String = ""): Result<Unit> {
+        val detail = friendDetail(userCode, userType).getOrNull()
+        val target = detail?.code?.takeIf { it.isNotBlank() } ?: userCode
+        val type = detail?.userType?.takeIf { it.isNotBlank() } ?: userType
+        val intro = remark.ifBlank { "我是" + school.userName() }.take(20)
+        return callUnit(
+            "$SC/im/addFriend.do", "userCode" to target, "userType" to type, "addType" to "0", "beforeGroupId" to "", "remark" to intro,
+        )
+    }
 
     suspend fun acceptFriend(userCode: String, userType: String, groupId: String): Result<Unit> = callUnit(
         "$SC/im/addFriend.do", "userCode" to userCode, "userType" to userType, "addType" to "1", "beforeGroupId" to groupId, "remark" to "",

@@ -99,7 +99,7 @@ private fun SearchUserCard(
                 d != null -> {
                     SectionTitle("资料卡")
                     listOf(
-                        "姓名" to d.name, "昵称" to d.nickname, "学号" to d.userCode,
+                        "姓名" to d.name, "昵称" to d.nickname, "学号" to d.code.ifBlank { d.userCode },
                         "分组" to d.groupName, "手机" to d.phone, "学院" to d.college,
                         "性别" to d.gender, "班级职务" to d.title, "邮箱" to d.email,
                     ).filter { it.second.isNotBlank() }.forEach { RowLine(title = it.first, sub = it.second) }

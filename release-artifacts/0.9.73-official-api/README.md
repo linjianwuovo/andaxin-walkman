@@ -30,3 +30,9 @@ updateUserVersion 固定上报官方安小信 2.0.5 / versionCode 79（见 app/s
 - 移除首页标题行、“更多”、“我的”和 iOS 路由中的“首页设置”入口，删除对应设置页。
 - 修复「好友与分组 · 找人」「全局搜索」「一键帮助」的输入框被右侧操作按钮挤成 0 宽的问题；按钮改为固定比例宽度，输入框保持可输入。
 - 好友与分组「找人」及全局搜索的联系人结果现在可以点开资料卡，显示姓名、昵称、学号、分组、手机、学院、性别、班级职务、邮箱；接口 queryFriendDetail.do 失败时回退 querySetDetail.do。
+
+## 加好友修复
+
+- 按官方 2.0.5 的 `IMSendFriendApplyActivity` / `RemoteDataSource.addFriend` 对齐：先调 `queryFriendDetail.do`，用返回的 `UserDetailEntity.code` 作为 `addFriend.do` 的 `userCode`，不再直接传搜索结果的 `userCode`。
+- 自我介绍默认「我是 + 当前用户名」，并按官方限制截到 20 个字符，避免空 `remark` 触发服务端 `fail`。
+- 资料卡的「学号」改为显示详情接口返回的 `code`，为空才回退 `userCode`。
