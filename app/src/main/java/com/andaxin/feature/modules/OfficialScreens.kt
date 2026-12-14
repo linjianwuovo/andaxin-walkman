@@ -196,7 +196,7 @@ fun CampusSearchScreen(open: (String) -> Unit, onBack: () -> Unit) {
     ScaffoldPage("全局搜索", onBack) {
         Row(horizontalArrangement = Arrangement.spacedBy(Gap.xs), modifier = Modifier.fillMaxWidth()) {
             SecondaryTextField(value = q, onValueChange = { q = it }, placeholder = "姓名 / 学号 / 服务 / 新闻", modifier = Modifier.weight(1f))
-            ActionRow("搜索", { search() }, enabled = !busy)
+            SecondaryActionButton(onClick = { search() }, enabled = !busy, modifier = Modifier.weight(0.3f)) { Text("搜索", fontSize = Type.meta) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Gap.xs), modifier = Modifier.fillMaxWidth()) {
             listOf(0 to "全部", 1 to "联系人", 2 to "服务", 3 to "新闻").forEach { (type, label) ->
@@ -237,7 +237,7 @@ fun CampusSearchScreen(open: (String) -> Unit, onBack: () -> Unit) {
             RowLine(title = "按类型取联系电话", sub = "typeCode 由官方服务项带入，默认 1")
             Row(horizontalArrangement = Arrangement.spacedBy(Gap.xs), modifier = Modifier.fillMaxWidth()) {
                 SecondaryTextField(value = helpType, onValueChange = { helpType = it }, placeholder = "typeCode", modifier = Modifier.weight(1f))
-                ActionRow("获取", { callHelp() })
+                SecondaryActionButton(onClick = { callHelp() }, modifier = Modifier.weight(0.3f)) { Text("获取", fontSize = Type.meta) }
             }
             if (help.isNotBlank()) Text(help, fontSize = Type.meta, color = LocalInk.current.strong)
         }
@@ -441,7 +441,7 @@ fun FriendsScreen(onBack: () -> Unit) {
         if (tab == 2) {
             Row(horizontalArrangement = Arrangement.spacedBy(Gap.xs), modifier = Modifier.fillMaxWidth()) {
                 SecondaryTextField(value = keyword, onValueChange = { keyword = it }, placeholder = "姓名或学号", modifier = Modifier.weight(1f))
-                ActionRow("查找", { search() }, enabled = !busy)
+                SecondaryActionButton(onClick = { search() }, enabled = !busy, modifier = Modifier.weight(0.3f)) { Text("查找", fontSize = Type.meta) }
             }
             results.forEach { u ->
                 Sheet(modifier = Modifier.fillMaxWidth().padding(bottom = Gap.xs)) {

@@ -105,7 +105,6 @@ android {
         if (file("src/beta/java").isDirectory) {
             create("beta") {
                 dimension = "channel"
-                applicationIdSuffix = ".beta"
                 versionCode = 214
                 versionNameSuffix = "-beta-chat"
                 buildConfigField("String", "YUNXIN_APP_KEY", "\"" + yunxinAppKey + "\"")
