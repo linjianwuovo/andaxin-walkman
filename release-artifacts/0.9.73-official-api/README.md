@@ -3,7 +3,7 @@
 本目录是本地保存的 0.9.73 构建产物，仅用于本机安装与测试，不用于对外发布。
 
 - Android 稳定版：AndaXin-0.9.73.apk（包名 com.andaxin，versionCode 212，versionName 0.9.73）
-- Android Beta 版：AndaXin-0.9.73-beta-chat.apk（包名 com.andaxin.beta，versionCode 214，versionName 0.9.73-beta-chat）
+- Android Beta 版：AndaXin-0.9.73-beta-chat.apk（包名 com.andaxin，versionCode 214，versionName 0.9.73-beta-chat；与稳定版同包名，安装 Beta 会覆盖稳定版，装回稳定版需先卸载或降低版本号）
 
 包名与之前的 walkman 版本保持一致，不跟随校方原版 cn.edu.aiit.axx。签名均为本机 Android Debug 证书（SHA-256 f40e0c29c729e680ca523f63d572ca48204fa2c461c485b3050d5b1c4d65d26a）。
 
@@ -28,3 +28,4 @@ updateUserVersion 固定上报官方安小信 2.0.5 / versionCode 79（见 app/s
 
 - 搜索落地页无论是否已选择搜索源，顶部都提供可输入的搜索框。
 - 移除首页标题行、“更多”、“我的”和 iOS 路由中的“首页设置”入口，删除对应设置页。
+- 修复「好友与分组 · 找人」「全局搜索」「一键帮助」的输入框被右侧操作按钮挤成 0 宽的问题；按钮改为固定比例宽度，输入框保持可输入。
