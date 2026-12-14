@@ -165,6 +165,17 @@ private fun NativeSearchDiscovery(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             actions = { listOfNotNull(sourceAction?.invoke()) },
         ) {
+            item(key = "search-input") {
+                SearchLandingSearchBar(
+                    onSearch = { query ->
+                        Screen.SearchResult.navigate(navController) {
+                            addPath(Uri.encode(query))
+                            addPath("1")
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
             if (history.isNotEmpty()) {
                 item(key = "search-history") {
                     SearchHistorySection(
@@ -379,12 +390,60 @@ internal fun MiuixSearchLandingScreen(sourceViewModel: SourceSearchViewModel = h
     val settings by sourceViewModel.settings.collectAsState()
     val providers by sourceViewModel.sourceChoices.collectAsState()
     val providerId = settings?.preferredSearchProvider
-    if (providerId == null) MiuixPinnedPage("搜索") { Box(Modifier.fillMaxSize()) }
+    if (providerId == null) SearchLandingPlaceholder()
     else NativeSearchDiscovery(providerId = providerId, sourceAction = {
         sourcePickerHeaderAction(providers, providerId, sourceViewModel::selectProvider)
     })
 }
 
+
+@Composable
+internal fun SearchLandingPlaceholder() {
+    val navController = LocalNavController.current
+    MiuixPinnedPage(title = stringResource(R.string.app_tab_search)) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+        ) {
+            SearchLandingSearchBar(
+                onSearch = { query ->
+                    Screen.SearchResult.navigate(navController) {
+                        addPath(Uri.encode(query))
+                        addPath("1")
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+internal fun SearchLandingSearchBar(
+    onSearch: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var query by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
+    var active by remember { mutableStateOf(false) }
+    MiuixSearchBar(
+        query = query,
+        onQueryChange = { query = it },
+        active = active,
+        onActiveChange = { active = it },
+        onClose = { query = TextFieldValue(""); active = false },
+        placeholder = stringResource(R.string.search_bar_search),
+        closeContentDescription = stringResource(R.string.cancel),
+        onSearch = { input ->
+            val keyword = input.trim()
+            if (keyword.isNotEmpty()) {
+                active = false
+                onSearch(keyword)
+            }
+        },
+        modifier = modifier,
+    )
+}
 
 @Composable
 internal fun MiuixSearchToolbar(

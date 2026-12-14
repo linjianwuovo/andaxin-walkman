@@ -317,21 +317,12 @@ fun HomeScreen(open: (String) -> Unit = {}, modifier: Modifier = Modifier) {
                         }
                     }
                     // 校历那一行跟着问候语走：它就是"今天算第几周"这句话，不该单独占一个区块。
-                    // 首页设置入口放在同一行末尾，不单独占一张卡；全部入口被隐藏时这里仍然能回去。
-                    Spacer(Modifier.height(Gap.xxs))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (!extras?.calendar.isNullOrBlank()) {
+                        Spacer(Modifier.height(Gap.xxs))
                         Text(
                             extras?.calendar.orEmpty(),
                             fontSize = Type.meta,
                             color = ink.faint,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        if (!extras?.calendar.isNullOrBlank()) Spacer(Modifier.width(Gap.sm))
-                        Text(
-                            "首页设置",
-                            fontSize = Type.meta,
-                            color = appearancePrimary(),
-                            modifier = Modifier.pressClick(shrink = false) { open(com.andaxin.shell.Route.HOME_SETTINGS) },
                         )
                     }
                 }
@@ -477,8 +468,7 @@ fun HomeScreen(open: (String) -> Unit = {}, modifier: Modifier = Modifier) {
                 Sheet(modifier = Modifier.enterFade()) {
                     RowLine(
                         title = "常用入口已全部隐藏",
-                        sub = "去首页设置重新打开",
-                        onClick = { open(com.andaxin.shell.Route.HOME_SETTINGS) },
+                        sub = "请重置应用数据后恢复",
                     )
                 }
             } else {

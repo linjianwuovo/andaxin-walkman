@@ -23,3 +23,8 @@
 ## 版本上报
 
 updateUserVersion 固定上报官方安小信 2.0.5 / versionCode 79（见 app/src/main/java/com/andaxin/data/capture/OfficialApi.kt 的 OfficialClientVersion）。iOS 安装包本轮未保留本地副本。
+
+## 本版 UI 修正
+
+- 搜索落地页无论是否已选择搜索源，顶部都提供可输入的搜索框。
+- 移除首页标题行、“更多”、“我的”和 iOS 路由中的“首页设置”入口，删除对应设置页。

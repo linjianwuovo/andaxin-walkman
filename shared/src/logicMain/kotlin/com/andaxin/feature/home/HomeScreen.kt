@@ -391,23 +391,11 @@ fun HomeScreen(deps: HomeDeps, open: (String) -> Unit = {}, modifier: Modifier =
             val shortcutById = remember { HOME_SHORTCUTS.associateBy { it.id } }
             val visibleShortcuts = shortcutState.order.mapNotNull { shortcutById[it] }.filter { it.id in shortcutState.visible }
             Spacer(Modifier.height(Gap.md))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                SectionBlock("常用入口")
-                Spacer(Modifier.weight(1f))
-                if (deps.homeSettings != null) {
-                    Text(
-                        "首页设置",
-                        fontSize = Type.meta,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.pressClick { open("home/settings") },
-                    )
-                }
-            }
+            SectionBlock("常用入口")
             if (visibleShortcuts.isEmpty()) {
                 RowLine(
                     title = "常用入口已全部隐藏",
-                    sub = "去首页设置重新打开",
-                    onClick = { open("home/settings") },
+                    sub = "请重置应用数据后恢复",
                 )
             } else {
                 ServiceGrid(visibleShortcuts, columns = shortcutState.columns) { item, tileModifier, horizontal ->

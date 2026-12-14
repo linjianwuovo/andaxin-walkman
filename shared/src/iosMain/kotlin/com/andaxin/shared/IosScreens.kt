@@ -44,7 +44,6 @@ import com.andaxin.feature.modules.ClassroomScreen
 import com.andaxin.feature.modules.AiAssistantScreen
 import com.andaxin.feature.modules.SportsScanScreen
 import com.andaxin.feature.modules.LegacyWebLinksScreen
-import com.andaxin.feature.home.HomeSettingsScreen
 import com.andaxin.feature.aiclass.AiClassListScreen
 import com.andaxin.feature.aiclass.CourseDetailScreen
 import com.andaxin.feature.modules.CampusCardScreen
@@ -462,7 +461,6 @@ internal fun IosAppGraph.routeOf(host: UIViewController?, key: String): IosRoute
         key == "friends" -> IosRoute("好友与分组") { FriendsScreen(onBack = {}) }
         key == "services" -> IosRoute("校园服务") { CampusServicesScreen(open = open, onBack = {}) }
         key == "official/timetable" -> IosRoute("官方课表") { OfficialTimetableScreen(onBack = {}) }
-        key == "home/settings" -> IosRoute("首页设置") { HomeSettingsScreen(onBack = {}) }
 
         // 群管理：group/detail/<enc>?name=<enc>&type=<enc>&im=<enc>（encodeUrl 后不含 ?&=，可按 ? 切）
         key.startsWith("group/detail/") -> {

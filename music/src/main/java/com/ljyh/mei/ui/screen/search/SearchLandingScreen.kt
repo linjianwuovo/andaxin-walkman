@@ -5,7 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import com.ljyh.mei.ui.navigation.MeiloXLoadingPage
+import com.ljyh.mei.ui.miuix.SearchLandingPlaceholder
 
 @Composable
 fun SearchLandingScreen(sourceViewModel: SourceSearchViewModel = hiltViewModel(key = "source-search-choice")) {
@@ -13,7 +13,7 @@ fun SearchLandingScreen(sourceViewModel: SourceSearchViewModel = hiltViewModel(k
     val settings by sourceViewModel.settings.collectAsState()
     val providers by sourceViewModel.sourceChoices.collectAsState()
     val providerId = settings?.preferredSearchProvider
-    if (providerId == null) MeiloXLoadingPage("搜索")
+    if (providerId == null) SearchLandingPlaceholder()
     else SharedSearchLandingScreen(providerId = providerId, sourceAction = {
         sourcePickerHeaderAction(providers, providerId, sourceViewModel::selectProvider)
     })

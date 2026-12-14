@@ -56,6 +56,7 @@ import androidx.lifecycle.viewModelScope
 import coil3.compose.AsyncImage
 import com.kyant.capsule.ContinuousRoundedRectangle
 import com.ljyh.mei.R
+import com.ljyh.mei.ui.miuix.SearchLandingSearchBar
 import com.ljyh.mei.constants.PodcastsEnabledKey
 import com.ljyh.mei.constants.HomeRowHorizontalPadding
 import com.ljyh.mei.constants.homeCardSpacing
@@ -150,6 +151,17 @@ fun SharedSearchLandingScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             actions = { listOfNotNull(sourceAction?.invoke()) },
         ) {
+            item(key = "search-input") {
+                SearchLandingSearchBar(
+                    onSearch = { query ->
+                        Screen.SearchResult.navigate(navController) {
+                            addPath(Uri.encode(query))
+                            addPath("1")
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
             if (history.isNotEmpty()) {
                 item(key = "search-history") {
                     SearchHistorySection(
