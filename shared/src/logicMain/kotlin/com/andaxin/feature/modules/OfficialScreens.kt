@@ -59,6 +59,58 @@ private fun ActionRow(text: String, onClick: () -> Unit, enabled: Boolean = true
     }
 }
 
+/**
+ * 搜索出来的用户卡片：点姓名行就地展开 queryFriendDetail 资料卡。
+ * [action] 是卡片底部的业务按钮（如加好友），展开资料卡不会触发它。
+ */
+@Composable
+private fun SearchUserCard(
+    title: String,
+    sub: String,
+    right: String,
+    userCode: String,
+    userType: String,
+    action: @Composable () -> Unit = {},
+) {
+    val graph = BriefEnv.graph
+    val scope = rememberCoroutineScope()
+    var open by remember { mutableStateOf(false) }
+    var profile by remember { mutableStateOf<OfficialApi.FriendProfile?>(null) }
+    var profileBusy by remember { mutableStateOf(false) }
+    var profileWhy by remember { mutableStateOf("") }
+    fun toggle() {
+        if (open) { open = false; return }
+        if (userCode.isBlank()) { profileWhy = "这个结果没有用户编号"; open = true; return }
+        open = true; profile = null; profileWhy = ""; profileBusy = true
+        scope.launch {
+            val detailResult = graph.official.friendDetail(userCode, userType)
+            if (!open) return@launch
+            profile = detailResult.getOrNull() ?: graph.official.friendProfile(userCode).getOrNull()
+            profileWhy = detailResult.exceptionOrNull()?.message.orEmpty()
+            profileBusy = false
+        }
+    }
+    Sheet(modifier = Modifier.fillMaxWidth().padding(bottom = Gap.xs)) {
+        RowLine(title = title, sub = sub, right = right, onClick = { toggle() })
+        if (open) {
+            val d = profile
+            when {
+                profileBusy -> Hint("正在加载资料卡…")
+                d != null -> {
+                    SectionTitle("资料卡")
+                    listOf(
+                        "姓名" to d.name, "昵称" to d.nickname, "学号" to d.userCode,
+                        "分组" to d.groupName, "手机" to d.phone, "学院" to d.college,
+                        "性别" to d.gender, "班级职务" to d.title, "邮箱" to d.email,
+                    ).filter { it.second.isNotBlank() }.forEach { RowLine(title = it.first, sub = it.second) }
+                }
+                else -> Hint(profileWhy.ifBlank { "资料卡没取到" }, bad = true)
+            }
+        }
+        action()
+    }
+}
+
 /** 首页内容：Banner、头条、社区推荐、活动弹窗。对应官方 getBannerList / getNewsThree / findCommunityRecommend / getActivityPopWinList。 */
 @Composable
 fun CampusFeedScreen(open: (String) -> Unit, onBack: () -> Unit) {
@@ -209,9 +261,13 @@ fun CampusSearchScreen(open: (String) -> Unit, onBack: () -> Unit) {
             if (r.contacts.isNotEmpty()) {
                 SectionTitle("联系人")
                 r.contacts.forEach { c ->
-                    Sheet(modifier = Modifier.fillMaxWidth().padding(bottom = Gap.xs)) {
-                        RowLine(title = c.name, sub = listOf(c.college, c.className, c.title).filter { it.isNotBlank() }.joinToString(" · "), right = c.phone)
-                    }
+                    SearchUserCard(
+                        title = c.name,
+                        sub = listOf(c.college, c.className, c.title).filter { it.isNotBlank() }.joinToString(" · "),
+                        right = c.phone,
+                        userCode = c.userCode,
+                        userType = c.userType,
+                    )
                 }
             }
             if (r.services.isNotEmpty()) {
@@ -444,8 +500,13 @@ fun FriendsScreen(onBack: () -> Unit) {
                 SecondaryActionButton(onClick = { search() }, enabled = !busy, modifier = Modifier.weight(0.3f)) { Text("查找", fontSize = Type.meta) }
             }
             results.forEach { u ->
-                Sheet(modifier = Modifier.fillMaxWidth().padding(bottom = Gap.xs)) {
-                    RowLine(title = u.name, sub = listOf(u.department, u.nickname).filter { it.isNotBlank() }.joinToString(" · "), right = u.userCode)
+                SearchUserCard(
+                    title = u.name,
+                    sub = listOf(u.department, u.nickname).filter { it.isNotBlank() }.joinToString(" · "),
+                    right = u.userCode,
+                    userCode = u.userCode,
+                    userType = u.userType,
+                ) {
                     ActionRow("加好友", { scope.launch { val res = graph.official.applyFriend(u.userCode, u.userType); why = res.exceptionOrNull()?.message ?: "已发送申请"; } })
                 }
             }
