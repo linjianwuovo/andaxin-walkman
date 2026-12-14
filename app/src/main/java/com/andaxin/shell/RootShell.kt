@@ -1,5 +1,6 @@
 package com.andaxin.shell
 
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -97,6 +98,7 @@ import com.andaxin.feature.home.HomeScreen
 import com.andaxin.feature.home.HomeSettingsScreen
 import com.andaxin.feature.me.MeScreen
 import com.andaxin.feature.modules.OnboardingScreen
+import com.andaxin.feature.message.MessageDetailScreen
 import com.andaxin.feature.message.MessageScreen
 import com.andaxin.feature.notice.NoticeDetailScreen
 import com.andaxin.feature.notice.NoticeScreen
@@ -307,6 +309,8 @@ object Route {
     const val BETA_CHAT = "beta-chat"
     /** 公告详情：{id} 进来时已 Uri.encode 过（校方那批 id 里带斜杠）。 */
     const val NOTICE_DETAIL = "notice/detail/{id}"
+    /** 消息详情：{id} 进来时已 Uri.encode 过（校方那批 id 里带斜杠）。 */
+    const val MESSAGE_DETAIL = "message/detail/{id}"
 
     /**
      * 自带 WebView。参数是 **URL-safe Base64**（无填充）后的地址：
@@ -768,6 +772,11 @@ fun RootShell(initialSession: com.andaxin.core.store.Session = com.andaxin.core.
             page(Route.NOTICE_DETAIL, arguments = listOf(idPattern())) { e ->
                 NoticeDetailScreen(e.arguments?.getString(ID_ARG).orEmpty()) { nav.popBackStack() }
             }
+            page(Route.MESSAGE_DETAIL, arguments = listOf(idPattern())) { e ->
+                MessageDetailScreen(
+                    e.arguments?.getString(ID_ARG).orEmpty().let { Uri.decode(it) },
+                ) { nav.popBackStack() }
+            }
             page(Route.AICLASS) { AiClassListScreen(open = openPage, onBack = { nav.popBackStack() }) }
             page(
                 Route.AICLASS_SIGN_QR,
@@ -886,12 +895,9 @@ private fun Gate(
         if (session.loggedIn) {
             val fresh = graph.keepAlive.ensureFresh(validateRemote = true)
             if (fresh) {
-                // 官方 updateUserVersion：只上报版本，失败不影响任何页面。
+                // 官方 updateUserVersion：版本号固定伪装成官方 2.0.5(79)，失败不影响任何页面。
                 runCatching {
-                    graph.official.updateUserVersion(
-                        versionName = com.andaxin.BuildConfig.VERSION_NAME,
-                        versionCode = com.andaxin.BuildConfig.VERSION_CODE.toString(),
-                    )
+                    graph.official.updateUserVersion()
                     // 官方 AXXFragment 每次刷新也会上报这个计数；只存服务端，不展示。
                     graph.official.arithmetic()
                 }

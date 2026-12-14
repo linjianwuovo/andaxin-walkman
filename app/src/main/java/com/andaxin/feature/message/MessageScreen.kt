@@ -1,5 +1,6 @@
 package com.andaxin.feature.message
 
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,8 +61,6 @@ fun MessageScreen(modifier: Modifier = Modifier, open: (String) -> Unit = {}) {
     val graph = LocalAppGraph.current
     val model = adxViewModel { MessageModel(it.messages) }
     val state by model.state.collectAsStateWithLifecycle()
-    // 第一下按下去只是把这一行 arm 起来，第二次才真发 `readPushMessage.do`
-    var armedRead by remember { mutableStateOf<String?>(null) }
 
     // 下拉一次重拉这一屏：新消息不用杀进程重开才看得见
     Refreshable({ model.refresh() }, modifier.fillMaxSize().appearancePageBackground()) {
@@ -104,16 +103,13 @@ fun MessageScreen(modifier: Modifier = Modifier, open: (String) -> Unit = {}) {
             } else if (state.items.isNotEmpty()) {
                 Sheet {
                     state.items.forEachIndexed { i, item ->
-                        // 「标已读」也是一发写操作（`msgCenter/readPushMessage.do`），以前点一下行就替学校发了，
-                        // 而这条口的成功响应我们一次都没验过 —— 现在要连按两下，第一下只把这行变成"再按一次"
-                        MessageRow(item, armed = armedRead == item.id) {
-                            if (!item.unread) return@MessageRow
-                            if (armedRead == item.id) {
-                                armedRead = null
-                                model.markRead(item.id)
-                            } else {
-                                armedRead = item.id
-                            }
+                        // 点一行 = 打开这一条的全屏二级页（正文在详情页里）。
+                        // 标已读不再在列表这一层做：详情页进去才标，顺序跟官方前端一致
+                        // （见 CaptureMessages.markRead 上面的取证：弹正文 + 顺手标已读）。
+                        // 列表这份整份进缓存 —— 详情页靠它按 id 捞正文（校方没有单条正文接口）。
+                        MessageRow(item) {
+                            MessageDetailCache.putAll(state.items)
+                            open(MESSAGE_DETAIL_ROUTE + Uri.encode(item.id))
                         }
                         if (i != state.items.lastIndex) {
                             Spacer(Modifier.height(Gap.xs))
@@ -151,7 +147,7 @@ fun MessageScreen(modifier: Modifier = Modifier, open: (String) -> Unit = {}) {
 }
 
 @Composable
-private fun MessageRow(item: MessageItem, armed: Boolean = false, onClick: () -> Unit) {
+private fun MessageRow(item: MessageItem, onClick: () -> Unit) {
     val ink = LocalInk.current
     val fontScale = LocalDensity.current.fontScale
     val glass = LocalAppearanceStyle.current == AppearanceStyle.Glass
@@ -183,13 +179,13 @@ private fun MessageRow(item: MessageItem, armed: Boolean = false, onClick: () ->
                 }
                 if (stacked) {
                     Spacer(Modifier.height(Gap.sm))
-                    MessageTime(item, armed)
+                    MessageTime(item)
                 }
             }
             if (!stacked) {
                 Spacer(Modifier.width(Gap.md))
                 Column(Modifier.widthIn(max = 96.dp), horizontalAlignment = Alignment.End) {
-                    MessageTime(item, armed)
+                    MessageTime(item)
                 }
             }
         }
@@ -198,12 +194,8 @@ private fun MessageRow(item: MessageItem, armed: Boolean = false, onClick: () ->
 }
 
 @Composable
-private fun MessageTime(item: MessageItem, armed: Boolean) {
+private fun MessageTime(item: MessageItem) {
     val ink = LocalInk.current
-    if (armed) {
-        Text("再按一次标已读", fontSize = Type.micro, lineHeight = Type.metaLine,
-            color = appearanceError(), modifier = Modifier.padding(bottom = Gap.xxs))
-    }
     Text(item.sentAt.substringAfter(' ').ifBlank { item.sentAt },
         fontSize = Type.micro, lineHeight = Type.microLine, color = ink.muted)
 }

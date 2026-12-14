@@ -56,3 +56,10 @@
 -dontwarn com.meizu.cloud.pushsdk.**
 -dontwarn com.vivo.push.**
 -dontwarn com.xiaomi.mipush.sdk.**
+
+
+# ── 小米 MiPush 6.0.1-C（app/libs/MiPush_SDK_Client_6_0_1-C.jar）────────
+# SDK 内部大量按类名反射/跨进程取组件，release 的 R8 不能拆。
+-keep class com.xiaomi.** { *; }
+-keep class com.andaxin.push.** { *; }
+-dontwarn com.xiaomi.**

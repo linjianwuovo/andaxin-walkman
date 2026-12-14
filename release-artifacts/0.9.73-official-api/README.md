@@ -1,0 +1,25 @@
+# 0.9.73 本地构建包
+
+本目录是本地保存的 0.9.73 构建产物，仅用于本机安装与测试，不用于对外发布。
+
+- Android 稳定版：AndaXin-0.9.73.apk（包名 com.andaxin，versionCode 212，versionName 0.9.73）
+- Android Beta 版：AndaXin-0.9.73-beta-chat.apk（包名 com.andaxin.beta，versionCode 214，versionName 0.9.73-beta-chat）
+
+包名与之前的 walkman 版本保持一致，不跟随校方原版 cn.edu.aiit.axx。签名均为本机 Android Debug 证书（SHA-256 f40e0c29c729e680ca523f63d572ca48204fa2c461c485b3050d5b1c4d65d26a）。
+
+## 推送 SDK
+
+本包已接入官方安小信使用的全部推送通道：
+
+- 个推 Getui gtsdk 3.3.17.0（核心），gtc 3.3.5.0
+- 华为 HMS Push hwp 1.0.6（appid 102829099，push 5.0.4.302）
+- 魅族 Push mzp 1.1.4（MZ_134449 / MZ_1ab00e4c5f5841029f3c0ac31102a71f）
+- 小米 MiPush 6_0_1-C（XM_2882303761518637658 / XM_5561863745658）
+
+个推/厂商回调分别落到 app/src/main/java/com/andaxin/push/GetuiPush.kt、GetuiPushService.kt、GetuiIntentService.kt；小米回调在 XiaomiPush.kt、XiaomiPushReceiver.kt。注册结果和错误统一写入 SharedPreferences `andaxin.push`（regId/getuiClientId/getuiDeviceToken/lastError 等）；透传消息补本地通知，通知点击统一落到「消息」格。
+
+默认使用官方 APK 的 appId/appKey；但包名仍是 com.andaxin，厂商通道可能要求包名与厂商后台登记一致，若真机注册失败请优先检查 SharedPreferences 里的错误码，或在 local.properties 配 mipush.appId/mipush.appKey、getui.appId 等换成本包名对应的凭据。
+
+## 版本上报
+
+updateUserVersion 固定上报官方安小信 2.0.5 / versionCode 79（见 app/src/main/java/com/andaxin/data/capture/OfficialApi.kt 的 OfficialClientVersion）。iOS 安装包本轮未保留本地副本。

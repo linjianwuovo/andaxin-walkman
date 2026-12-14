@@ -12,6 +12,8 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import com.andaxin.app.AppGraph
 import com.andaxin.core.launcher.LauncherIcons
+import com.andaxin.push.GetuiPush
+import com.andaxin.push.XiaomiPush
 import com.ljyh.mei.AppContext
 import com.ljyh.mei.constants.DefaultImageCacheLimitMb
 import com.ljyh.mei.constants.ImageCacheLimitMbKey
@@ -69,7 +71,15 @@ class AndaXinApp : Application(), SingletonImageLoader.Factory {
         // 偏偏 super.onCreate() 之后（Hilt 注入、AppGraph、CrashHandler）处处都在读偏好。
         // 上游 AppContext 就是靠这一行提前返回保命的，注释原文：
         // "The isolated JavaScript worker must not initialize Hilt, accounts or app storage."
+
         if (android.os.Process.isIsolated()) return
+        // MiPush 会把 Application 拉进 :pushservice；那个进程不需要 Hilt/AppGraph/Poller，
+        // 只保留 Application 自身，避免在推送进程里再起一套轮询。isolated 判断必须在前：
+        // 那个进程里 super.onCreate() 会触发 Hilt 注入并读 UserManager，直接崩。
+        if (Application.getProcessName() != packageName) {
+            super.onCreate()
+            return
+        }
         // 上游把 instance 赋值放在 super.onCreate() 之前（Hilt 在 super 里做注入，
         // 任何注入期读到 AppContext.instance 的代码都要能看到值），顺序照抄。
         AppContext.instance = this
@@ -101,6 +111,9 @@ class AndaXinApp : Application(), SingletonImageLoader.Factory {
         // 本地 MCP 服务（上游在自己的 AppContext 里注入并 start）。
         // McpService 是 internal，宿主摸不到类型，缝在 music 模块的 startMusicMcp 里。
         com.ljyh.mei.startMusicMcp(this)
+        // 厂商推送：只在主进程注册；状态落到 SharedPreferences，失败不拖启动。
+        XiaomiPush.init(this)
+        GetuiPush.init(this)
     }
 
     /**

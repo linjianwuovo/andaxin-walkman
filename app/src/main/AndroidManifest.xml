@@ -18,6 +18,8 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
@@ -63,10 +65,17 @@
         </intent>
     </queries>
 
+    <!-- 小米 MiPush：AAR 的权限声明随 jar 一起手工搬进来（jar 不带 manifest 合并） -->
+    <permission
+        android:name="${applicationId}.permission.MIPUSH_RECEIVE"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="${applicationId}.permission.MIPUSH_RECEIVE" />
+
     <application
         android:name=".AndaXinApp"
         android:allowBackup="false"
         android:networkSecurityConfig="@xml/network_security_config"
+        tools:replace="android:supportsRtl"
 
         android:icon="@mipmap/ic_launcher_blue"
         android:label="@string/app_name"
@@ -151,6 +160,107 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
+
+        <!-- 小米 MiPush 6.0.1-C：手工声明 SDK 组件，见 app/libs/MiPush_SDK_Client_6_0_1-C.jar -->
+        <meta-data android:name="MIPUSH_APPID" android:value="${MIPUSH_APP_ID}" />
+        <meta-data android:name="MIPUSH_APPKEY" android:value="${MIPUSH_APP_KEY}" />
+        <meta-data android:name="MIPUSH_SDK_VERSION_CODE" android:value="60001" />
+        <meta-data android:name="MIPUSH_SDK_VERSION_NAME" android:value="6_0_1-C" />
+
+        <!-- 华为 HMS Push 5.0.4 系列：官方清单的版本声明，hwp 1.0.6 AAR 只带 appid -->
+        <meta-data android:name="com.huawei.hms.client.service.name:push" android:value="push:5.0.4.302" />
+        <meta-data android:name="com.huawei.hms.client.service.name:opendevice" android:value="opendevice:5.0.4.300" />
+        <meta-data android:name="com.huawei.hms.client.service.name:base" android:value="base:5.0.4.301" />
+        <meta-data android:name="com.huawei.hms.min_api_level:push:push" android:value="1" />
+        <meta-data android:name="com.huawei.hms.min_api_level:opendevice:push" android:value="1" />
+        <meta-data android:name="com.huawei.hms.min_api_level:base:hmscore" android:value="1" />
+
+        <service
+            android:name="com.xiaomi.push.service.XMPushService"
+            android:enabled="true"
+            android:exported="false"
+            android:process=":pushservice" />
+
+        <service
+            android:name="com.xiaomi.push.service.XMJobService"
+            android:enabled="true"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:process=":pushservice" />
+
+        <service
+            android:name="com.xiaomi.mipush.sdk.PushMessageHandler"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="com.xiaomi.xmsf.permission.MIPUSH_RECEIVE"
+            android:process=":pushservice" />
+
+        <service
+            android:name="com.xiaomi.mipush.sdk.MessageHandleService"
+            android:enabled="true"
+            android:exported="false"
+            android:process=":pushservice" />
+
+        <receiver
+            android:name="com.xiaomi.push.service.receivers.NetworkStatusReceiver"
+            android:exported="true"
+            android:process=":pushservice">
+            <intent-filter>
+                <action android:name="android.net.conn.CONNECTIVITY_CHANGE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name="com.xiaomi.push.service.receivers.PingReceiver"
+            android:exported="false"
+            android:process=":pushservice">
+            <intent-filter>
+                <action android:name="com.xiaomi.push.PING_TIMER" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name="com.andaxin.push.XiaomiPushReceiver"
+            android:exported="true"
+            android:process=":pushservice">
+            <intent-filter>
+                <action android:name="com.xiaomi.mipush.RECEIVE_MESSAGE" />
+                <action android:name="com.xiaomi.mipush.MESSAGE_ARRIVED" />
+                <action android:name="com.xiaomi.mipush.ERROR" />
+            </intent-filter>
+        </receiver>
+
+        <activity
+            android:name="com.xiaomi.mipush.sdk.NotificationClickedActivity"
+            android:enabled="true"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:launchMode="singleInstance"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <meta-data android:name="supportStyle" android:value="scene|voip" />
+        </activity>
+
+        <!-- 个推 3.3.17：宿主自己的 PushService 与 GTIntentService 回调；华为/魅族组件由 AAR 清单合并 -->
+        <!-- hwp 1.0.6 的清单没给这两个 receiver 写 exported，targetSdk 35 会被清单合并拒绝 -->
+        <receiver
+            android:name="com.igexin.sdk.HmsPushReceiver"
+            android:exported="true" />
+
+        <receiver
+            android:name="com.igexin.sdk.HmsPushSubReceiver"
+            android:exported="true" />
+
+        <service
+            android:name=".push.GetuiPushService"
+            android:label="PushService"
+            android:exported="false"
+            android:process=":pushservice" />
+
+        <service
+            android:name=".push.GetuiIntentService"
+            android:exported="false"
+            android:process=":pushservice" />
 
         <service
             android:name=".core.run.RunService"

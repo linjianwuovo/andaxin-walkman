@@ -27,6 +27,29 @@ val yunxinAppKey = localProps.getProperty("yunxin.appKey", "").trim()
 // 环信（官方 IM 的真实传输层）AppKey：只有 Beta 群聊页用得到，缺省空串
 val easemobAppKey = localProps.getProperty("easemob.appKey", "").trim()
     .replace("\\", "\\\\").replace("\"", "\\\"")
+// 小米 MiPush：缺省用官方包 cn.edu.aiit.axx manifest 里的公开值；可在 local.properties
+// 用 mipush.appId / mipush.appKey 覆盖（raw，不带 XM_）。这套 appId 原本绑定官方包名，
+// 在 com.andaxin 下注册失败是可能的，状态会落到 SharedPreferences 供排查。
+val mipushAppId = localProps.getProperty("mipush.appId", "").trim()
+    .ifBlank { "2882303761518637658" }
+    .replace("\\", "\\\\").replace("\"", "\\\"")
+val mipushAppKey = localProps.getProperty("mipush.appKey", "").trim()
+    .ifBlank { "5561863745658" }
+    .replace("\\", "\\\\").replace("\"", "\\\"")
+val mipushManifestAppId = if (mipushAppId.startsWith("XM_")) mipushAppId else "XM_$mipushAppId"
+val mipushManifestAppKey = if (mipushAppKey.startsWith("XM_")) mipushAppKey else "XM_$mipushAppKey"
+
+// 个推 + 华为 + 魅族：默认值就是官方 cn.edu.aiit.axx 清单里的公开凭据，可被 local.properties 覆盖。
+// 华为清单模板要整串 "appid=102829099"；魅族模板自己会拼 MZ_ 前缀，所以这里存裸值。
+val getuiAppId = localProps.getProperty("getui.appId", "").trim()
+    .ifBlank { "WKLKFYDUJf8LE4nglwobv1" }
+val huaweiAppId = localProps.getProperty("huawei.appId", "").trim()
+    .ifBlank { "appid=102829099" }
+val meizuAppId = localProps.getProperty("meizu.appId", "").trim()
+    .ifBlank { "134449" }
+val meizuAppKey = localProps.getProperty("meizu.appKey", "").trim()
+    .ifBlank { "1ab00e4c5f5841029f3c0ac31102a71f" }
+
 
 android {
     namespace = "com.andaxin"
@@ -41,6 +64,20 @@ android {
         targetSdk = 35
         versionCode = 212
         versionName = "0.9.73"
+
+        // 小米推送：BuildConfig 给 SDK 传 raw 值，manifest 的 meta-data 要 XM_ 前缀
+        buildConfigField("String", "MIPUSH_APP_ID", "\"$mipushAppId\"")
+        buildConfigField("String", "MIPUSH_APP_KEY", "\"$mipushAppKey\"")
+        manifestPlaceholders["MIPUSH_APP_ID"] = mipushManifestAppId
+        manifestPlaceholders["MIPUSH_APP_KEY"] = mipushManifestAppKey
+        // 个推官方 SDK 从 meta-data 读 GETUI_APPID；华为/魅族模板各读自己的占位符
+        buildConfigField("String", "GETUI_APP_ID", "\"$getuiAppId\"")
+        buildConfigField("String", "HUAWEI_APP_ID", "\"$huaweiAppId\"")
+        buildConfigField("String", "MEIZU_APP_ID", "\"$meizuAppId\"")
+        manifestPlaceholders["GETUI_APPID"] = getuiAppId
+        manifestPlaceholders["HUAWEI_APP_ID"] = huaweiAppId
+        manifestPlaceholders["MEIZU_APP_ID"] = meizuAppId
+        manifestPlaceholders["MEIZU_APP_KEY"] = meizuAppKey
 
         // 只出 arm64：装机就是米11 和那台 OPPO，多一套 abi 只是让包胖 30%
         ndk { abiFilters += "arm64-v8a" }
@@ -145,6 +182,15 @@ android {
 }
 
 dependencies {
+    // 小米 MiPush 官方 SDK，从 D:/gongzuoqu/andaxin-work/.local/Push-2.0.0.aar 的
+    // libs/MiPush_SDK_Client_6_0_1-C.jar 提取；不使用第三方 wrapper 的 classes.jar。
+    implementation(files("libs/MiPush_SDK_Client_6_0_1-C.jar"))
+    // 个推核心 + GTC + 华为/魅族厂商通道（官方仓库）。hwp 的 POM 还挂着一套 2.x 老 SDK，
+    // 会和 gtsdk 3.x 的 com.igexin 类打架，必须排掉；小米不走 xmp，继续用上面那只官方 jar。
+    implementation("com.getui:gtsdk:3.3.17.0")
+    implementation("com.getui:gtc:3.3.5.0")
+    implementation("com.getui:hwp:1.0.6") { exclude(group = "com.getui", module = "sdk") }
+    implementation("com.getui:mzp:1.1.4")
     if (file("src/beta/java").isDirectory) add("betaImplementation", "com.netease.nimlib:basesdk:9.14.2")
     if (file("src/beta/java").isDirectory) add("betaImplementation", "net.zetetic:android-database-sqlcipher:4.5.4")
     // 官方 IM 走环信；Beta 群聊页直连同一套群（groupId/imGroupId）

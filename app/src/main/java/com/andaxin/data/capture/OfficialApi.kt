@@ -12,6 +12,12 @@ import org.json.JSONObject
  * URL 和字段来自官方 2.0.5 反编译源码（RemoteDataSource / Constant / 各 Presenter），
  * 字段名一律照官方报文，不按我们的习惯改名。
  */
+/** 校方要求上报的客户端版本：始终伪装成官方安小信 2.0.5(79)，与 checkVersion 的 currentVersion 同源。 */
+object OfficialClientVersion {
+    const val NAME = "2.0.5"
+    const val CODE = "79"
+}
+
 class OfficialApi(private val school: School) {
 
     // ── 首页内容 ─────────────────────────────────────────────────────────────
@@ -413,8 +419,9 @@ data class Banner(val id: String, val title: String, val imageUrl: String, val t
         root.optBoolean("flag", true)
     }
 
-    suspend fun updateUserVersion(versionName: String, versionCode: String, systemType: String = "1", systemVersion: String = android.os.Build.VERSION.RELEASE, model: String = android.os.Build.MODEL): Result<Unit> = callUnit(
-        "$SC/userLogin/updateUserVersion.do", "version" to versionName, "versionCode" to versionCode, "systemType" to systemType, "systemVersion" to systemVersion, "model" to model,
+    /** 上报版本/设备信息。version 与 versionCode 固定用官方安小信 2.0.5(79)，不暴露本 App 的版本号。 */
+    suspend fun updateUserVersion(systemType: String = "1", systemVersion: String = android.os.Build.VERSION.RELEASE, model: String = android.os.Build.MODEL): Result<Unit> = callUnit(
+        "$SC/userLogin/updateUserVersion.do", "version" to OfficialClientVersion.NAME, "versionCode" to OfficialClientVersion.CODE, "systemType" to systemType, "systemVersion" to systemVersion, "model" to model,
     )
 
     /** 官方首页旧课表：data 是对象 {week,classWeek,timeTableVo:[...]}，不是数组。 */

@@ -463,11 +463,8 @@ class IosAppGraph(documentsPath: String) : com.andaxin.feature.brief.BriefGraph 
                             validatedOnce = true
                             val fresh = keepAlive.ensureFresh(validateRemote = true)
                             if (fresh) runCatching {
-                                val info = platform.Foundation.NSBundle.mainBundle.infoDictionary
-                                official.updateUserVersion(
-                                    versionName = (info?.get("CFBundleShortVersionString") as? String).orEmpty(),
-                                    versionCode = (info?.get("CFBundleVersion") as? String).orEmpty(),
-                                )
+                                // 版本号固定伪装成官方 2.0.5(79)，不暴露本 App 的版本号。
+                                official.updateUserVersion()
                                 official.arithmetic()
                             }
                         } else {

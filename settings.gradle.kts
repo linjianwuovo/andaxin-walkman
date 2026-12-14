@@ -19,6 +19,8 @@ dependencyResolutionManagement {
         mavenCentral()
         // music 模块的歌词库与几个拖拽/工具库只发在 JitPack
         maven("https://jitpack.io")
+        // 个推/华为/魅族厂商通道的 SDK 只发在个推自家 Nexus
+        maven("https://mvn.getui.com/nexus/content/repositories/releases/")
     }
     // music 那套依赖是它自己的一版目录：版本号跟主 app 的 compose/agp 不是一条线，
     // 掺进 libs.versions.toml 会把主目录搅成一团，所以单独开一版。
