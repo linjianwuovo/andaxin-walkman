@@ -434,13 +434,38 @@ private class TileCache(root: File) {
 
     suspend fun load(url: String, key: String): ImageBitmap? = withContext(Dispatchers.IO) {
         val file = File(dir, key)
-        val bytes = if (file.exists() && file.length() > 0L) {
-            runCatching { file.readBytes() }.getOrNull()
-        } else {
-            download(url)?.also { runCatching { file.writeBytes(it) } }
+        val cached = readCached(file)
+        if (cached != null) {
+            val cachedBmp = decode(cached)
+            if (cachedBmp != null) {
+                mem.put(key, cachedBmp)
+                return@withContext cachedBmp
+            }
+            runCatching { file.delete() }
         }
-        bytes?.let { raw ->
-            BitmapFactory.decodeByteArray(raw, 0, raw.size)?.asImageBitmap()?.also { mem.put(key, it) }
+        val fetched = download(url) ?: return@withContext null
+        val bmp = decode(fetched) ?: return@withContext null
+        writeSafe(file, fetched)
+        mem.put(key, bmp)
+        bmp
+    }
+
+    private fun readCached(file: File): ByteArray? = runCatching {
+        if (file.exists() && file.length() > 0L) file.readBytes() else null
+    }.getOrNull()
+
+    private fun decode(data: ByteArray): ImageBitmap? =
+        BitmapFactory.decodeByteArray(data, 0, data.size)?.asImageBitmap()
+
+    private fun writeSafe(file: File, bytes: ByteArray) {
+        runCatching {
+            val tmp = File(file.parentFile, file.name + ".tmp-" + System.nanoTime())
+            try {
+                tmp.writeBytes(bytes)
+                tmp.renameTo(file)
+            } finally {
+                if (tmp.exists()) runCatching { tmp.delete() }
+            }
         }
     }
 

@@ -106,15 +106,45 @@ fun AffairTabsScreen(
                 if (armedBulk) {
                     armedBulk = false
                     bulkBusy = true
+                    val targetTab = tab
+                    val source = sources[targetTab]
                     scope.launch {
-                        val r = runCatching { sources[tab].bulk() }.getOrNull()
-                            ?: Result.failure(Exception("这一发没打出去"))
-                        bulkWhy = r.getOrNull() ?: r.exceptionOrNull()?.message
-                        // 标成功了就重拉这一栏：剩下的才是真没阅的，不拿"学校说成功了"当数
-                        if (r.isSuccess) {
-                            rows = sources[tab].rows().getOrDefault(rows)
+                        var writeSucceeded = false
+                        var successMessage = ""
+                        try {
+                            val result = source.bulk()
+                            writeSucceeded = result.isSuccess
+                            successMessage = result.getOrNull().orEmpty()
+                            if (tab == targetTab) {
+                                bulkWhy = successMessage.ifBlank {
+                                    result.exceptionOrNull()?.message ?: "这一发没打出去"
+                                }
+                            }
+                            // 标成功了就重拉这一栏：剩下的才是真没阅的，不拿"学校说成功了"当数
+                            if (writeSucceeded) {
+                                val refresh = source.rows()
+                                refresh.onSuccess { refreshedRows ->
+                                    if (tab == targetTab) rows = refreshedRows
+                                }
+                                refresh.exceptionOrNull()?.let { error ->
+                                    if (tab == targetTab) {
+                                        bulkWhy = "$successMessage；但列表刷新失败：${error.message ?: error.javaClass.simpleName}"
+                                    }
+                                }
+                            }
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            if (tab == targetTab) {
+                                bulkWhy = if (writeSucceeded) {
+                                    "$successMessage；但列表刷新失败：${error.message ?: error.javaClass.simpleName}"
+                                } else {
+                                    error.message ?: "这一发没打出去"
+                                }
+                            }
+                        } finally {
+                            bulkBusy = false
                         }
-                        bulkBusy = false
                     }
                 } else {
                     armedBulk = true

@@ -44,6 +44,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** 点通知要落到第几格（`Shelf` 的序号）。见 core/notify/MessageNotify。 */
         const val EXTRA_TAB = "andaxin.extra.TAB"
+        const val EXTRA_LOCAL_SWEEP_DEMO = "andaxin.debug.LOCAL_SWEEP_DEMO"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -124,7 +125,10 @@ class MainActivity : ComponentActivity() {
                 ) {
                     CompositionLocalProvider(LocalAppGraph provides graph) {
                         Box(Modifier.fillMaxSize()) {
-                            RootShell(initialSession ?: Session())
+                         RootShell(
+                             initialSession ?: Session(),
+                             localSweepDemo = BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_LOCAL_SWEEP_DEMO, false),
+                         )
                         }
                     }
                 }

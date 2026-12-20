@@ -67,10 +67,12 @@ class CaptureSecondClass(private val school: School) {
         val ap = get("/app/credit/applications", "status" to "")
         // 顶上那个总学分官方读的是 student-credit（每块给 credit + requiredCredit），
         // 不是 overview 的 totalCredit —— 装机对出来两个数不一样（这边 0.05，官方 0.1/4.0）。
-        val sc = get("/app/credit/student-credit").getOrNull()?.optJSONObject("data")
+        val scRes = get("/app/credit/student-credit")
+        val sc = scRes.getOrNull()?.optJSONObject("data")
         val why = listOfNotNull(
             ov.exceptionOrNull()?.let { "总览没拉到：${it.message}" },
             ap.exceptionOrNull()?.let { "我的申报没拉到：${it.message}" },
+            scRes.exceptionOrNull()?.let { "总学分没拉到：${it.message}" },
         ).joinToString("；").takeIf { it.isNotBlank() }
         val o = ov.getOrNull()
         val data = o?.optJSONObject("data")
@@ -123,7 +125,7 @@ class CaptureSecondClass(private val school: School) {
                 client.newCall(request).execute().use { r ->
                     val body = r.body?.string().orEmpty()
                     if (body.isBlank()) error("学校回了个空 body（HTTP ${r.code}）")
-                    JSONObject(body)
+                    JSONObject(body).requireSuccessEnvelope()
                 }
             }
         }
@@ -137,4 +139,16 @@ class CaptureSecondClass(private val school: School) {
 
     /** `data` 里那个数组有时给成 null、有时整个键没有 —— 一律回一个空数组，调用方不判空。 */
     private fun JSONObject?.optArray(key: String): JSONArray = this?.optJSONArray(key) ?: JSONArray()
+}
+
+/**
+ * 判成没成看 `flag`（见文件头 ②）：只有布尔 `true` 算成；
+ * `false`、缺失、或其它形状一律当没成，`msg` 原样报出来，没有就给个能看懂的说法。
+ */
+internal fun JSONObject.requireSuccessEnvelope(): JSONObject {
+    when (opt("flag")) {
+        true -> return this
+        false -> error(optString("msg").ifBlank { "第二课堂没通过（服务端没给原因）" })
+        else -> error(optString("msg").ifBlank { "第二课堂回了个不认识的信封（服务端没给原因）" })
+    }
 }

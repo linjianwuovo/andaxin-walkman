@@ -78,6 +78,7 @@ import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
 
@@ -98,6 +99,7 @@ fun ScanScreen(onBack: () -> Unit, onSignUrl: (String) -> Unit = {}) {
     }
     var denied by remember { mutableStateOf(false) }
     var code by remember { mutableStateOf<String?>(null) }
+    val signOpened = remember { AtomicBoolean(false) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         granted = ok
         denied = !ok
@@ -137,7 +139,9 @@ fun ScanScreen(onBack: () -> Unit, onSignUrl: (String) -> Unit = {}) {
                 if (granted) {
                     CameraPreview(onCode = { raw ->
                         code = raw
-                        if (raw.startsWith("http", ignoreCase = true)) onSignUrl(raw)
+                        if (raw.startsWith("http", ignoreCase = true) && signOpened.compareAndSet(false, true)) {
+                            onSignUrl(raw)
+                        }
                     })
                 } else {
                     Column(

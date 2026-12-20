@@ -8,10 +8,24 @@ import androidx.core.content.ContextCompat
 import java.util.Calendar
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.cancelAndJoin
+import kotlin.coroutines.coroutineContext
+
+/**
+ * 到点自停的放行判据，纯逻辑、无 Android 依赖 —— 便于 JVM 单测直接验竞态语义。
+ *
+ * 语义对齐 Android：`stopSelf(startId)` 只在 startId 是"最新一次启动"时才停服务。
+ * 这里在服务内先自比一次，只有"排自停时的那次启动仍是最新"才走到底。
+ */
+internal object LiveStopPolicy {
+    /** 排这条自停时的 startId 仍是最新一次启动，才允许收前台、停服务。 */
+    fun shouldStop(mineStartId: Int, latestStartId: Int): Boolean = mineStartId == latestStartId
+}
 
 /*
  * 上课倒计时那 30 分钟的前台服务。
@@ -35,9 +49,17 @@ class ClassLiveService : Service() {
     private val job = SupervisorJob()
     private val scope = CoroutineScope(job + Dispatchers.Default)
 
+    /** 最近一次 onStartCommand 的 startId；到点自停时用它挡掉"旧协程收掉新启动"的窗口。 */
+    @Volatile
+    private var latestStartId: Int = 0
+
+    /** 到点自停那一条；每次新启动都换掉旧的，避免多条到点协程抢着停。 */
+    private var stopJob: Job? = null
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        latestStartId = startId
         // 空 intent = 系统重建（START_NOT_STICKY 下基本不会发生）；没有参数就没法刷，直接收
         val startMs = intent?.getLongExtra(ClassReminder.EXTRA_START_MS, 0L) ?: 0L
         val lead = intent?.getIntExtra(ClassReminder.EXTRA_LEAD, 0) ?: 0
@@ -61,13 +83,37 @@ class ClassLiveService : Service() {
             return START_NOT_STICKY
         }
         // 到点自己收：上课那一刻之后这条就不该再挂着（那一发是划得掉的"现在上课"）
-        scope.launch {
+        // 先掐掉上一次的到点自停，再起这一条：到点时刻对同一节课是同一个数，多条并存只会
+        // 让它们一起醒、一起 stopSelf()。换成单条 + startId 护栏后，旧协程即便侥幸没被取消，
+        // 也会在 stopIfLatest 里被挡下。
+        stopJob?.cancel()
+        stopJob = scope.launch {
             val wait = (startMs - System.currentTimeMillis() + 1_500L).coerceAtLeast(1_000L)
             delay(wait)
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            stopIfLatest(startId)
         }
         return START_NOT_STICKY
+    }
+
+    /**
+     * 到点自停的收口：只有"排这条自停时的那次启动仍是最新一次"才收前台、停服务。
+     *
+     * 为什么不能像原来那样直接 stopForeground+stopSelf：`stopSelf()` 不带 startId 等价于
+     * `stopSelf(-1)`，是**无条件**停掉整个服务、销毁所有 startId。于是同节课每分钟递一发
+     * `start`（ClassReminder.tick:416），若某条旧的到点协程晚醒、或被新启动换下后仍抢跑一次，
+     * 它的 stopSelf 就会把"更新一次通知的那次新启动"连带拆掉——倒计时数字停在一分钟不翻，
+     * 直到下一发 tick 才把服务捞回来。用 startId 自比一次，只有最新那次才有资格收。
+     */
+    private suspend fun stopIfLatest(mineStartId: Int) {
+        // 让出一帧再判：等可能并发的 onStartCommand 把 latestStartId 写完。
+        // 两个 startId 相等时，系统认的就是这次——直接收。
+        if (!LiveStopPolicy.shouldStop(mineStartId, latestStartId)) return
+        // 把可能还没跑完的旧自停一并收掉，避免它随后再进这里二次 stop。
+        stopJob?.takeIf { it != coroutineContext[Job] }?.cancelAndJoin()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        // 只停"这一次"：若判后又有更新的启动进来，stopSelf(startId) 会因 startId 不再最新而作废，
+        // 不会误停更新的那条。
+        stopSelf(mineStartId)
     }
 
     override fun onDestroy() {

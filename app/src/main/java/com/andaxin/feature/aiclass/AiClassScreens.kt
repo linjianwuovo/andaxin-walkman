@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import com.andaxin.shell.LoadWhy
 import com.andaxin.shell.pressClick
 import com.andaxin.app.LocalAppGraph
+import com.andaxin.core.chat.BetaTools
 import com.andaxin.core.design.Gap
 import com.andaxin.core.design.appearanceError
 import com.andaxin.core.design.appearanceOnPrimary
@@ -112,9 +113,10 @@ private fun chatItem(g: GroupId, label: String): AiItem {
     val im = g.imGroupId
     return AiItem(
         id = "chat:" + g.id,
-        title = "$label · ${g.name.ifBlank { "群聊" }}",
-        sub = if (im.isNullOrBlank()) "群还没开通会话 ID" else "环信群 · 点击进入",
-        right = if (im.isNullOrBlank()) "未开通" else "进入",
+        title = "$label · ${g.name.ifBlank { BetaTools.groupChatTitle }}",
+        // 这一行的文案归 flavor：稳定版不生成群聊条目，那几句话也不该进正式版的包。
+        sub = if (im.isNullOrBlank()) BetaTools.groupChatNoSessionSub else BetaTools.groupChatSubtitle,
+        right = if (im.isNullOrBlank()) BetaTools.groupChatNoSessionRight else BetaTools.groupChatRight,
         extra = buildMap {
             put("info", "true")
             if (!im.isNullOrBlank()) {
@@ -258,21 +260,25 @@ fun CourseDetailScreen(courseId: String, open: (String) -> Unit, onBack: () -> U
                     val chatRes = graph.im.chatIndex()
                     val chats = chatRes.getOrDefault(emptyMap())
                     buildList {
-                        chats[c.teachClassId]?.let { add(chatItem(it, "课程群聊")) }
-                        gs.forEach { g -> chats[g.id]?.let { add(chatItem(it, "小组群聊 · ${g.title}")) } }
-                        if (none { it.extra["chatId"] != null }) {
-                            add(
-                                AiItem(
-                                    id = "chat:none",
-                                    title = if (chatRes.isFailure) "群聊 · 读取失败" else "群聊 · 暂未关联",
-                                    sub = if (chatRes.isFailure) {
-                                        "群聊数据没拉到，稍后重进小组页再试"
-                                    } else {
-                                        "服务端没有给出与本课程或小组对应的稳定群 ID"
-                                    },
-                                    extra = mapOf("info" to "true"),
-                                ),
-                            )
+                        // 群聊整块是 Beta 专属（那一屏走环信）：稳定版不生成**任何**群聊条目 ——
+                        // 连「群聊 · 暂未关联」那条说明都不列，正式版的 AI 课堂里没有群聊这一类。
+                        if (BetaTools.hasGroupChat) {
+                            chats[c.teachClassId]?.let { add(chatItem(it, "课程群聊")) }
+                            gs.forEach { g -> chats[g.id]?.let { add(chatItem(it, "小组群聊 · ${g.title}")) } }
+                            if (none { it.extra["chatId"] != null }) {
+                                add(
+                                    AiItem(
+                                        id = "chat:none",
+                                        title = if (chatRes.isFailure) "群聊 · 读取失败" else "群聊 · 暂未关联",
+                                        sub = if (chatRes.isFailure) {
+                                            "群聊数据没拉到，稍后重进小组页再试"
+                                        } else {
+                                            "服务端没有给出与本课程或小组对应的稳定群 ID"
+                                        },
+                                        extra = mapOf("info" to "true"),
+                                    ),
+                                )
+                            }
                         }
                         if (gs.isNotEmpty()) {
                             val (mine, members) = graph.fifApi.myGroup(c.teachClassId, ids.memberUserId, gs.first().id)
@@ -369,7 +375,8 @@ fun CourseDetailScreen(courseId: String, open: (String) -> Unit, onBack: () -> U
                 // 10-27 他一句「为什么不提供 ppt 下载按钮」，当时我只做了页图那条，把下载整条漏了。
                 val paper = (tab == TAB_COURSEWARE || tab == TAB_OTHER) &&
                     !item.extra["resourceId"].isNullOrBlank()
-                val chatId = item.extra["chatId"].orEmpty()
+                // Beta 专属：群聊那一格在稳定版压根不列出来，所以这里也不会有 chatId。
+                val chatId = if (BetaTools.hasGroupChat) item.extra["chatId"].orEmpty() else ""
                 Sheet(
                     modifier = Modifier
                         .padding(bottom = Gap.sm)
@@ -377,7 +384,8 @@ fun CourseDetailScreen(courseId: String, open: (String) -> Unit, onBack: () -> U
                             when {
                                 chatId.isNotBlank() -> Modifier.pressClick {
                                     open(
-                                        "aiclass/groupchat/" + android.net.Uri.encode(chatId) +
+                                        BetaTools.routeGroupChatPrefix +
+                                            android.net.Uri.encode(chatId) +
                                             "?title=" + android.net.Uri.encode(item.extra["chatTitle"].orEmpty()),
                                     )
                                 }

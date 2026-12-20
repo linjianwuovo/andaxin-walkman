@@ -425,7 +425,9 @@ object ClassReminder {
         // 晚一步只是这一分钟多等一会儿，文字还是现算的，不会越走越偏。
         val nextAt = (startMs - (left - 1) * 60_000L + 1_500L).coerceAtLeast(now + 1_000L)
         if (armTick(context, nextAt, pi)) return true
-        return !armTick(context, startMs.coerceAtLeast(now + 1_000L), pi)
+        // 无论兜底闹钟是否排上，本节倒计时链都已结束；接收者必须继续排下一节。
+        armTick(context, startMs.coerceAtLeast(now + 1_000L), pi)
+        return false
     }
 
     /** 真把下一分钟那一颗排下去，成没成回个布尔。

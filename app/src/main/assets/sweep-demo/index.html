@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <title>宿舍签到 · 本地动画预览</title>
+  <style>
+    :root{color-scheme:light;-webkit-tap-highlight-color:transparent;font-family:Roboto,"Noto Sans CJK SC",sans-serif;background:#f4f5f7;color:#181a1f}*{box-sizing:border-box}html,body{margin:0;width:100%;min-height:100%;background:#f4f5f7}body{min-height:100vh;padding:calc(24px + env(safe-area-inset-top)) 24px calc(32px + env(safe-area-inset-bottom))}main{width:100%;max-width:560px;margin:0 auto}.top{display:flex;align-items:center;min-height:48px;margin-bottom:28px}.back{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;margin-left:-10px;color:#34383f;text-decoration:none;font-size:28px;line-height:1}.heading{margin:0;font-size:25px;font-weight:650;letter-spacing:-.3px}.card{padding:20px;margin-bottom:14px;border:1px solid #e8e9ed;border-radius:22px;background:#fff}.info-card{min-height:140px}.action-card{min-height:224px}.label-title{margin:0;color:#20232a;font-size:18px;font-weight:650}.muted{margin:8px 0 0;color:#747984;font-size:14px;line-height:1.5}.status{min-height:21px;margin:2px 0 0;color:#59606c;font-size:14px}.action-row{display:flex;justify-content:center}.action{position:relative;display:inline-flex;align-items:center;width:max-content;max-width:100%;height:48px;margin-top:22px;padding:0 42px 0 24px;border:0;border-radius:999px;background:#0a6cff;color:#fff;font-size:15px;font-weight:650;letter-spacing:.1px;white-space:nowrap;vertical-align:middle;transition:padding-right 300ms cubic-bezier(.2,.8,.2,1),scale 300ms cubic-bezier(.2,.8,.2,1);cursor:pointer}.action:focus-visible,.reset:focus-visible{outline:2px solid #3291ff;outline-offset:2px}.label{display:inline-flex;align-items:center;min-width:0;overflow:hidden;white-space:nowrap;transition:width 300ms cubic-bezier(.2,.8,.2,1)}.spacer{display:inline-block;flex:0 0 36px;width:36px;transition:width 300ms cubic-bezier(.2,.8,.2,1),flex-basis 300ms cubic-bezier(.2,.8,.2,1)}.action[data-state=pending] .spacer,.action[data-state=success] .spacer{flex-basis:0;width:0}.drop{position:absolute;top:0;right:0;display:flex;width:48px;height:48px;align-items:center;justify-content:center;transition:translate 300ms cubic-bezier(.2,.8,.2,1)}.action[data-state=pending] .drop,.action[data-state=success] .drop{translate:-3px 0}.drop svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.divider{position:absolute;top:8px;right:48px;bottom:8px;width:1px;background:currentColor;opacity:.2;transition:opacity 150ms ease}.action[data-state=pending] .divider,.action[data-state=success] .divider{opacity:0}.action [data-glass-letter]{animation:glass-letter 250ms cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--glass-c,0)*.01s)}@keyframes glass-letter{from{opacity:0;filter:blur(10px) brightness(0)}}@keyframes glass-spin{to{transform:rotate(360deg)}}.action [data-glass-spin]{animation:glass-spin .8s linear infinite}.action [data-glass-draw]{stroke-dasharray:28;stroke-dashoffset:28;animation:glass-check 540ms cubic-bezier(.2,.8,.2,1) 80ms forwards}@keyframes glass-check{to{stroke-dashoffset:0}}.action[data-state=success]{animation:action-pulse 250ms cubic-bezier(.2,.8,.2,1)}@keyframes action-pulse{45%{scale:1.055}}.reset{display:inline-flex;align-items:center;gap:6px;margin:4px 0 0;padding:8px 2px;border:0;background:transparent;color:#59606c;font:inherit;font-size:14px}.note{margin:12px 3px 0;color:#848994;font-size:12px;line-height:1.55}@media(prefers-reduced-motion:reduce){.action,.label,.spacer,.drop,.divider{transition:none}.action [data-glass-letter]{animation:glass-fade 150ms ease-out both}.action [data-glass-spin]{animation-duration:1.6s}@keyframes glass-fade{from{opacity:0}}}
+  </style>
+  <style>
+    :root,html,body{background:#f2f2f7;color:#191c22}body{padding:calc(60px + max(24px,env(safe-area-inset-top))) 18px calc(32px + env(safe-area-inset-bottom))}main{max-width:760px}.top{min-height:0;margin-bottom:16px}.back{position:fixed;z-index:2;top:calc(max(24px,env(safe-area-inset-top)) + 8px);left:18px;width:48px;height:48px;margin:0;border:1px solid rgba(25,28,34,.12);border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(25,28,34,.08)}.back svg{width:14px;height:23px;fill:none;stroke:currentColor;stroke-width:2.7;stroke-linecap:round;stroke-linejoin:round}.heading{font-size:30px;font-weight:600;line-height:1.2}.card{padding:14px;margin-bottom:12px;border-color:rgba(25,28,34,.09);border-radius:16px;background:#fff}.info-card{min-height:0}.action-card{min-height:0;margin-bottom:0}.label-title{color:#191c22;font-size:17px;font-weight:600;line-height:1.4}.muted{margin-top:4px;color:#535b69;font-size:16px;line-height:1.4}.info-card .muted{font-size:13px;line-height:1.5}.status{margin:8px 0 0;color:#535b69;font-size:16px;line-height:1.4}.action-row{margin-top:16px}.action-row .action{margin-top:0}.note{margin:8px 0 0;color:#747b86;font-size:12px;line-height:1.5}
+    @keyframes result-enter{from{opacity:0}to{opacity:1}}
+    main.result-enter{animation:result-enter 180ms ease-out both}
+    @media(prefers-reduced-motion:reduce){main.result-enter{animation:none}}[hidden]{display:none!important}
+  </style>
+  <link rel="stylesheet" href="glass-action.css">
+</head>
+<body>
+  <main>
+    <header class="top"><h1 class="heading" id="page-title">签到</h1><a class="back" href="andaxin-demo://back" aria-label="返回"><svg viewBox="0 0 14 23" aria-hidden="true"><path d="m12 1.5-10 10 10 10"></path></svg></a></header>
+    <section class="card info-card"><p class="label-title" id="info-title">宿舍签到 · 本地动画预览</p><p class="muted" id="date"></p><p class="status" id="info-status">本地预览 · 未签到</p></section>
+    <section class="card action-card"><p class="label-title" id="action-title">本地演示模式</p><p class="muted" id="action-desc">只播放界面动画；不定位、不上传照片、不请求签到接口。</p><div class="action-row"><div id="action-mount"></div></div><button class="reset" id="reset" type="button" hidden>重新开始</button></section>
+    <p class="note" id="note">演示完成也不会写入签到记录。</p>
+  </main>
+  <script src="sweep.js"></script>
+  <script src="glass-action.js"></script>
+  <script>
+    (()=>{
+      const byId=id=>document.getElementById(id);
+      const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+      let controller=null;
+      let running=false;
+      let done=false;
+      const setText=(id,text)=>{byId(id).textContent=text;};
+      const showPreview=()=>{
+        setText("page-title","签到");
+        setText("info-title","宿舍签到 · 本地动画预览");
+        setText("info-status","本地预览 · 未签到");
+        setText("action-title","本地演示模式");
+        setText("action-desc","只播放界面动画；不定位、不上传照片、不请求签到接口。");
+        setText("note","演示完成也不会写入签到记录。");
+        byId("reset").hidden=true;
+      };
+      const showResult=()=>{
+        done=true;
+        running=false;
+        setText("page-title","演示结果");
+        setText("info-title","本地动画已完成");
+        setText("info-status","签到状态：未签到");
+        setText("action-title","重新播放");
+        setText("action-desc","再次播放同一段本地演示，不会提交签到。");
+        setText("note","此预览不会写入或同步任何签到数据。");
+        byId("reset").hidden=false;
+      };
+      const onAction=async()=>{
+        if(done)return;
+        running=true;
+        await wait(1400);
+      };
+      const today=new Date();
+      byId("date").textContent=[today.getFullYear(),String(today.getMonth()+1).padStart(2,"0"),String(today.getDate()).padStart(2,"0")].join("-")+"  00:00 ~ 23:59";
+      controller=window.LiquidGlassAction.mount(byId("action-mount"),{
+        label:"开始本地演示",
+        pendingLabel:"演示中…",
+        successLabel:"演示完成",
+        onAction,
+        sweep:{change:showResult,from:"center",colors:["#0b3fb8","#0a6cff","#5aa9ff","#d6e9ff"]}
+      });
+      byId("reset").addEventListener("click",()=>{
+        if(running)return;
+        done=false;
+        controller.reset();
+        showPreview();
+      });
+      showPreview();
+    })();
+  </script>
+</body>
+</html>

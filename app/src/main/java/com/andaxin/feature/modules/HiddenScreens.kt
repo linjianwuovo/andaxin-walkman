@@ -226,7 +226,7 @@ fun PracticeScreen(open: (String) -> Unit, onBack: () -> Unit) {
         Note(callNote)
 
         SectionTitle("原版入口")
-        RowLine("实践管理 H5", sub = "ims.aiit.edu.cn · 学生首页", onClick = { openWeb(open, "http://ims.aiit.edu.cn/dist/index.html#/student/index?isFirst=") })
+        RowLine("实践管理 H5", sub = "ims.aiit.edu.cn · 学生首页", onClick = { openWeb(open, "https://ims.aiit.edu.cn/dist/index.html#/student/index?isFirst=") })
     }
 }
 
@@ -595,8 +595,8 @@ fun LegacyWebLinksScreen(open: (String) -> Unit, onBack: () -> Unit) {
         RowLine("应用门户", sub = "app-portal/#/service", onClick = { openWeb(open, "https://in.aiit.edu.cn/app-portal/#/service") })
 
         SectionTitle("实践与考勤")
-        RowLine("实践管理首页", sub = "ims.aiit.edu.cn/dist", onClick = { openWeb(open, "http://ims.aiit.edu.cn/dist/index.html#/student/index?isFirst=") })
-        RowLine("实践签到引导", sub = "ims.aiit.edu.cn/#/guide-page", onClick = { openWeb(open, "http://ims.aiit.edu.cn/dist/index.html#/guide-page") })
+        RowLine("实践管理首页", sub = "ims.aiit.edu.cn/dist", onClick = { openWeb(open, "https://ims.aiit.edu.cn/dist/index.html#/student/index?isFirst=") })
+        RowLine("实践签到引导", sub = "ims.aiit.edu.cn/#/guide-page", onClick = { openWeb(open, "https://ims.aiit.edu.cn/dist/index.html#/guide-page") })
         RowLine("考勤列表", sub = "kq.aiit.edu.cn/app/list.do", onClick = { openWeb(open, "https://kq.aiit.edu.cn/app/list.do") })
         RowLine("考勤详情", sub = "kq.aiit.edu.cn/app/detail.do", onClick = { openWeb(open, "https://kq.aiit.edu.cn/app/detail.do") })
 

@@ -139,9 +139,7 @@ import com.andaxin.feature.modules.LaborDetailScreen
 import com.andaxin.feature.modules.LaborListScreen
 import com.andaxin.feature.me.ProfileScreen
 import com.andaxin.feature.modules.LoginScreen
-import com.andaxin.core.chat.OfficialApiWorkbenchFactory
-import com.andaxin.core.chat.BetaRealtimeChatFactory
-import com.andaxin.core.chat.CourseGroupChatFactory
+import com.andaxin.core.chat.BetaTools
 import com.andaxin.feature.modules.MoreScreen
 import com.andaxin.feature.notify.NotifyScreen
 import com.andaxin.feature.modules.RepairDetailScreen
@@ -298,13 +296,15 @@ object Route {
     /** 课件预览：一页一张图。 */
     const val AICLASS_PAPER = "aiclass/paper/{r}/{c}/{t}?title={title}"
     const val AICLASS_PLAY = "aiclass/play/{id}"
-    /** 课程/小组的环信群聊。{id} 是服务端给的 imGroupId。 */
-    const val AICLASS_GROUP_CHAT = "aiclass/groupchat/{id}?title={title}"
+    /**
+     * 课程/小组的环信群聊。{id} 是服务端给的 imGroupId。
+     *
+     * 路由串本身归 flavor：稳定版没有环信群聊，这条路由压根不注册，
+     * 所以稳定版的包里连这个串都不该有（见 BetaTools.routeGroupChat）。
+     */
     const val OPEN_COURSE = "opencourse"
     const val OPEN_COURSE_DETAIL = "opencourse/detail/{id}"
     const val GROUP = "group"
-    const val BETA_API_WORKBENCH = "beta-api-workbench"
-    const val BETA_CHAT = "beta-chat"
     /** 公告详情：{id} 进来时已 Uri.encode 过（校方那批 id 里带斜杠）。 */
     const val NOTICE_DETAIL = "notice/detail/{id}"
     /** 消息详情：{id} 进来时已 Uri.encode 过（校方那批 id 里带斜杠）。 */
@@ -433,7 +433,14 @@ private class ShelfSelection {
 private val SidebarWidth = 240.dp
 
 @Composable
-fun RootShell(initialSession: com.andaxin.core.store.Session = com.andaxin.core.store.Session()) {
+fun RootShell(
+    initialSession: com.andaxin.core.store.Session = com.andaxin.core.store.Session(),
+    localSweepDemo: Boolean = false,
+) {
+    if (localSweepDemo && com.andaxin.BuildConfig.DEBUG) {
+        DormTaskScreen(dateId = "local-sweep-demo", onBack = {}, localDemo = true)
+        return
+    }
     val graph = LocalAppGraph.current
     val appearance by graph.appearance.state
         .collectAsStateWithLifecycle(initialValue = Appearance())
@@ -499,7 +506,14 @@ fun RootShell(initialSession: com.andaxin.core.store.Session = com.andaxin.core.
      */
     val jump by graph.tabJump.collectAsStateWithLifecycle()
     val openPage: (String) -> Unit = remember(nav) {
-        { route -> nav.navigate(route) }
+        { route ->
+            // Beta 专属的那几条路由在稳定版压根没注册（见 BetaTools），
+            // 而 AI 课堂那一页的群聊格子是数据驱动的（main 里那份 AiClassScreens），
+            // 正式版也会列出那一行。这里把它们挡在门外：导航到一个不存在的目的地
+            // 会直接抛 IllegalArgumentException，那比留一个点不动的格子更坏。
+            if (BetaTools.routeGroupChatPrefix.isNotEmpty() && route.startsWith(BetaTools.routeGroupChatPrefix)) return@remember
+            nav.navigate(route)
+        }
     }
     LaunchedEffect(jump) {
         if (jump < 0) return@LaunchedEffect
@@ -726,7 +740,7 @@ fun RootShell(initialSession: com.andaxin.core.store.Session = com.andaxin.core.
 
             page(Route.DORM) { DormBoardScreen(open = openPage, onBack = { nav.popBackStack() }) }
             page(Route.DORM_TASK, arguments = listOf(idPattern())) { e ->
-                DormTaskScreen(e.arguments?.getString(ID_ARG).orEmpty()) { nav.popBackStack() }
+                DormTaskScreen(e.arguments?.getString(ID_ARG).orEmpty(), onBack = { nav.popBackStack() })
             }
             page(Route.DORM_DETAIL, arguments = listOf(idPattern())) { e ->
                 DormDetailScreen(e.arguments?.getString(ID_ARG).orEmpty()) { nav.popBackStack() }
@@ -815,18 +829,22 @@ fun RootShell(initialSession: com.andaxin.core.store.Session = com.andaxin.core.
             page(Route.AICLASS_PLAY, arguments = listOf(idPattern())) { e ->
                 RecordPlayScreen(e.arguments?.getString(ID_ARG).orEmpty(), onBack = { nav.popBackStack() })
             }
-            page(
-                Route.AICLASS_GROUP_CHAT,
-                arguments = listOf(
-                    idPattern(),
-                    androidx.navigation.navArgument("title") { defaultValue = "" },
-                ),
-            ) { e ->
-                CourseGroupChatFactory.Screen(
-                    imGroupId = e.arguments?.getString(ID_ARG).orEmpty(),
-                    title = e.arguments?.getString("title").orEmpty(),
-                    onBack = { nav.popBackStack() },
-                )
+            // 课程群聊（环信）是 Beta 专属：稳定版没有环信依赖，这条路由压根不注册，
+            // 界面上也没有能点到它的格子（见 BetaTools）。
+            if (BetaTools.hasGroupChat) {
+                page(
+                    BetaTools.routeGroupChat,
+                    arguments = listOf(
+                        idPattern(),
+                        androidx.navigation.navArgument("title") { defaultValue = "" },
+                    ),
+                ) { e ->
+                    BetaTools.courseGroupChatScreen(
+                        imGroupId = e.arguments?.getString(ID_ARG).orEmpty(),
+                        title = e.arguments?.getString("title").orEmpty(),
+                        onBack = { nav.popBackStack() },
+                    )
+                }
             }
             page(Route.OPEN_COURSE) {
                 OpenCourseListScreen(open = openPage, onBack = { nav.popBackStack() })
@@ -835,11 +853,17 @@ fun RootShell(initialSession: com.andaxin.core.store.Session = com.andaxin.core.
                 OpenCourseDetailScreen(e.arguments?.getString(ID_ARG).orEmpty(), onBack = { nav.popBackStack() })
             }
             page(Route.GROUP) { GroupScreen(open = openPage, onBack = { nav.popBackStack() }) }
-            page(Route.BETA_CHAT) {
-                BetaRealtimeChatFactory.Screen(graph.session) { nav.popBackStack() }
+            // Beta 专属的那两屏（实时聊天、官方接口工作台）：稳定版没有实现，
+            // 这两条路由压根不注册 —— 不是点了跳空白页，是压根走不到。
+            if (BetaTools.hasRealtimeChat) {
+                page(BetaTools.routeRealtimeChat) {
+                    BetaTools.realtimeChatScreen(graph.session) { nav.popBackStack() }
+                }
             }
-            page(Route.BETA_API_WORKBENCH) {
-                OfficialApiWorkbenchFactory.Screen(graph.session) { nav.popBackStack() }
+            if (BetaTools.hasWorkbench) {
+                page(BetaTools.routeWorkbench) {
+                    BetaTools.workbenchScreen(graph.session) { nav.popBackStack() }
+                }
             }
             page(
                 Route.WEB,

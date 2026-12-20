@@ -65,8 +65,7 @@ import com.andaxin.shell.Chip
 import com.andaxin.shell.LoadWhy
 import com.andaxin.shell.pressClick
 import com.andaxin.app.LocalAppGraph
-import com.andaxin.core.chat.OfficialApiWorkbenchFactory
-import com.andaxin.core.chat.BetaRealtimeChatFactory
+import com.andaxin.core.chat.BetaTools
 import com.andaxin.core.design.Gap
 import com.andaxin.core.design.appearanceError
 import com.andaxin.core.design.appearanceOnPrimary
@@ -149,12 +148,11 @@ fun MoreScreen(open: (String) -> Unit, onBack: () -> Unit) {
                 }
             }
         }
-        val betaEntries = buildList {
-            if (OfficialApiWorkbenchFactory.available) add(MoreEntry("官方接口工作台（Beta）", "beta-api-workbench", R.drawable.ic_entry_theme, R.drawable.ic_entry_theme_accent))
-            if (BetaRealtimeChatFactory.available) add(MoreEntry("实时聊天（Beta）", "beta-chat", R.drawable.ic_entry_group, R.drawable.ic_entry_group_accent))
-        }
+        // Beta 专属入口由 flavor 自己给：stable 的清单是空的（那边连实现都没有），
+        // 所以正式版的这一页里一条 Beta 入口都不会出现。
+        val betaEntries = BetaTools.entries.map { MoreEntry(it.title, it.route, it.icon, it.accentIcon) }
         if (betaEntries.isNotEmpty()) {
-            SectionTitle("Beta 工具")
+            SectionTitle(BetaTools.sectionTitle)
             if (scale <= 1.3f) MoreCompactGrid(betaEntries, open)
             else ServiceGrid(betaEntries) { item, tileModifier, horizontal ->
                 ServiceTile(title = item.title, icon = item.icon, accentIcon = item.accentIcon, horizontal = horizontal, modifier = tileModifier, onClick = { open(item.route) })
@@ -391,14 +389,16 @@ fun CardFlowsScreen(onBack: () -> Unit) {
     }
 }
 
-/** 密码和短信验证码共用现有校园会话；短信入口只在 Beta 显示。 */
+/** 密码和短信验证码共用现有校园会话；两版都显示短信验证码入口。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LoginScreen(onDone: () -> Unit, onBack: () -> Unit) {
     val graph = LocalAppGraph.current
     val scope = rememberCoroutineScope()
     val ink = LocalInk.current
-    val smsAvailable = com.andaxin.BuildConfig.FLAVOR == "beta"
+    // 短信验证码登录两版都提供（stable 的 BetaTools.hasSmsLogin 也为 true），
+    // 登录页里那排「密码登录 / 验证码登录」的切换都会画出来。
+    val smsAvailable = BetaTools.hasSmsLogin
     var smsMode by rememberSaveable { mutableStateOf(false) }
     var account by remember { mutableStateOf("") }
     var secret by remember { mutableStateOf("") }
@@ -682,5 +682,4 @@ fun OnboardingScreen(onAgree: () -> Unit) {
         }
     }
 }
-
 

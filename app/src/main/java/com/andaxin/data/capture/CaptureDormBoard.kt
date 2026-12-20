@@ -91,6 +91,21 @@ data class DormTaskInfo(
     val replenish: String,
 )
 
+/** Supplement permission and state returned by the official detail endpoint. */
+data class DormSupplementInfo(
+    val signStatus: String,
+    val status: String,
+    val replenish: String,
+    val isEndTimeUpdated: String,
+    val supplementStatus: String,
+    val obtainPersonLocation: String,
+    val replenishDate: String,
+) {
+    val canApply: Boolean
+        get() = signStatus != "1" && status == "0" && replenish != "1" &&
+            isEndTimeUpdated == "1" && supplementStatus == "1"
+}
+
 /** fdygl 里缺值是 JSON 的 null，`optString` 会把它读成字符串 "null"，不能原样上屏。 */
 private fun JSONObject.clean(key: String): String {
     val v = opt(key)
@@ -266,6 +281,27 @@ class CaptureDormBoard(private val school: School, private val session: SessionS
         )
     }
 
+    /** Read the H5 supplement gate; this endpoint is separate from the normal sign-in detail. */
+    suspend fun supplementInfo(dateId: String): Result<DormSupplementInfo> {
+        if (dateId.isBlank()) return Result.failure(Exception("这一条没有 dateId，无法读取补签状态"))
+        val root = school.postJson(
+            "$FDY/app/dorm/getConciseInfoById",
+            JSONObject().put("dateId", dateId),
+        ).getOrElse { return Result.failure(it) }
+        val d = root.optJSONObject("data") ?: return Result.failure(Exception("补签状态没回数据"))
+        return Result.success(
+            DormSupplementInfo(
+                signStatus = d.clean("signStatus"),
+                status = d.clean("status"),
+                replenish = d.clean("replenish"),
+                isEndTimeUpdated = d.clean("isEndTimeUpdated"),
+                supplementStatus = d.clean("supplementStatus"),
+                obtainPersonLocation = d.clean("obtainPersonLocation"),
+                replenishDate = d.clean("replenishDate"),
+            ),
+        )
+    }
+
     /** 先传图，再把 `data.path` 填进签到表的 `signinPhoto`。 */
     suspend fun uploadPhoto(file: File): Result<String> {
         val root = school.postFile("$FDY/app/file/uploadFileToFastdfs", file).getOrElse {
@@ -274,13 +310,45 @@ class CaptureDormBoard(private val school: School, private val session: SessionS
         val data = root.opt("data")
         val path = when (data) {
             is JSONObject -> listOf("path", "url", "fileUrl", "fullPath", "filePath")
-                .firstNotNullOfOrNull { data.optString(it).takeIf { s -> s.isNotBlank() } }
+                .firstNotNullOfOrNull { key ->
+                    data.opt(key)?.takeIf { it != JSONObject.NULL }?.toString()?.trim()
+                        ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+                }
                 .orEmpty()
-            is String -> data
+            is String -> data.trim().takeUnless { it.isBlank() || it.equals("null", ignoreCase = true) }.orEmpty()
             else -> ""
         }
         if (path.isBlank()) return Result.failure(Exception("照片传上去了，但没拿到路径"))
         return Result.success(path)
+    }
+
+    /** Upload supplement attachments one at a time; the H5 joins returned paths with commas. */
+    suspend fun uploadSupplementPhoto(file: File): Result<String> {
+        if (!file.isFile || file.length() <= 0L) return Result.failure(Exception("补签照片为空"))
+        if (file.length() > 10_240_000L) return Result.failure(Exception("单张补签照片不能超过 10MB"))
+        return uploadPhoto(file)
+    }
+
+    /** Submit exactly the fields used by the official H5 supplement form. */
+    suspend fun submitSupplement(
+        dateId: String,
+        description: String,
+        fileUrls: List<String>,
+        place: String,
+        latLng: String,
+    ): Result<Unit> {
+        if (dateId.isBlank()) return Result.failure(Exception("缺少签到任务 ID"))
+        if (description.isBlank()) return Result.failure(Exception("补签原因不能为空"))
+        if (description.length > 500) return Result.failure(Exception("补签原因最多 500 字"))
+        if (fileUrls.size > 10) return Result.failure(Exception("补签照片最多 10 张"))
+        val body = JSONObject()
+            .put("replenishFile", fileUrls.joinToString(","))
+            .put("replenishDesc", description)
+            .put("replenishPlace", place)
+            .put("latLng", latLng)
+            .put("taskDateId", dateId)
+        school.postJson("$FDY/app/dorm/supplementSign", body).getOrElse { return Result.failure(it) }
+        return Result.success(Unit)
     }
 
     /**

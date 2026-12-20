@@ -10,7 +10,6 @@ import android.media.MediaRecorder
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -52,6 +51,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import com.andaxin.app.LocalAppGraph
 import com.andaxin.core.design.Gap
 import com.andaxin.core.design.GlassBackButton
@@ -67,6 +68,7 @@ import io.github.neoruaa.glasmio.glass.GlasmioBackdropHost
 import io.github.neoruaa.glasmio.scaffold.GlasmioScaffold
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.Locale
@@ -142,6 +144,10 @@ fun WebScreen(
     fun loadInWeb(target: String) {
         if (target.isBlank()) {
             notice = "这条跳转没有地址"
+            return
+        }
+        if (!isAllowedWebUrl(target)) {
+            notice = "这个地址不允许打开"
             return
         }
         webView?.loadUrl(target)
@@ -295,6 +301,10 @@ fun WebScreen(
                             Text("地址是空的，进不来。", fontSize = Type.body, color = ink.faint, modifier = Modifier.padding(Gap.lg))
                             return@Column
                         }
+                        if (!isAllowedWebUrl(url)) {
+                            Text("这个地址不允许打开。", fontSize = Type.body, color = ink.faint, modifier = Modifier.padding(Gap.lg))
+                            return@Column
+                        }
                         // 这一句只对**校内页面**说：它解释的是"为什么点进来是个登录页"。
                         // 关于页那颗「release 页」开的是我们自己的 GitHub 仓，挂这句就成了胡说（10-25 凌晨那张截图）。
                         if (Uri.parse(url).host.orEmpty().let { isSchoolHost(it) }) {
@@ -318,19 +328,39 @@ fun WebScreen(
                                         // 默认的 desktop UA 会被不少学校 H5 当成电脑端，路由直接走错分支
                                         settings.useWideViewPort = true
                                         settings.loadWithOverviewMode = true
-                                        addJavascriptInterface(bridge, "android")
-                                        addJavascriptInterface(bridge, "IFLYAPP")
+                                        val bridgeSupported =
+                                            WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) &&
+                                                WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+                                        if (bridgeSupported) {
+                                            WebViewCompat.addWebMessageListener(
+                                                this,
+                                                "__andaXinNativeBridge",
+                                                ALL_BRIDGE_ORIGIN_RULES,
+                                            ) { _, message, sourceOrigin, isMainFrame, _ ->
+                                                if (isMainFrame && isAllowedBridgeOrigin(sourceOrigin)) {
+                                                    message.data?.let { bridge.dispatch(it, sourceOrigin) }
+                                                }
+                                            }
+                                        WebViewCompat.addDocumentStartJavaScript(
+                                            this,
+                                            schoolBridgeFacade(cacheSizeText(ctx)),
+                                            SCHOOL_BRIDGE_ORIGIN_RULES,
+                                        )
+                                        WebViewCompat.addDocumentStartJavaScript(
+                                            this,
+                                            SPORTS_BRIDGE_FACADE,
+                                            SPORTS_BRIDGE_ORIGIN_RULES,
+                                        )
+                                        } else {
+                                            notice = "当前系统 WebView 不支持安全桥接，网页的应用内功能不可用"
+                                        }
                                         webViewClient = object : WebViewClient() {
                                             override fun shouldOverrideUrlLoading(
                                                 view: WebView?,
                                                 request: WebResourceRequest?,
                                             ): Boolean {
-                                                // 跳出容器的两条规矩：校内那几域放行（H5 里跳来跳去是正常路径），
-                                                // 我们自己那个 GitHub 仓也放行 —— 关于页那颗「release 页」开的就是它，
-                                                // 页面上"浏览全部 release / 看附件"那些链接再点下去不许变死路。
-                                                // 其余域名不放行：那条路尽头多半是"去装官方 App"。
-                                                val host = request?.url?.host.orEmpty()
-                                                return host.isNotEmpty() && !(isSchoolHost(host) || isOurReleaseHost(host))
+                                                val target = request?.url?.toString().orEmpty()
+                                                return !isAllowedWebUrl(target)
                                             }
 
                                             override fun onPageStarted(view: WebView?, url: String?, picture: Bitmap?) {
@@ -448,77 +478,112 @@ private class SchoolJsBridge(
         main.post(block)
     }
 
-    @JavascriptInterface
+    fun dispatch(payload: String, sourceOrigin: Uri) {
+        val message = runCatching { JSONObject(payload) }.getOrNull() ?: return
+        val name = message.optString("name", "")
+        val args = message.optJSONArray("args") ?: JSONArray()
+        fun arg(index: Int) = args.optString(index, "")
+        val sportsOrigin = isSportsBridgeOrigin(sourceOrigin)
+        if (sportsOrigin && name != "goAttendance") return
+        if ((name == "logout" || name == "reEnter") && !isAiitBridgeOrigin(sourceOrigin)) return
+
+        main.post {
+            when (name) {
+                "goAttendance" -> goAttendance(arg(0))
+                "goRunning" -> goRunning(arg(0))
+                "goSupplementRunning" -> goSupplementRunning(arg(0))
+                "getHistoryRecord" -> getHistoryRecord(arg(0))
+                "scanCode" -> if (args.length() == 0) scanCode() else scanCode(arg(0))
+                "serviceUrlJump" -> serviceUrlJump(arg(0).toIntOrNull() ?: 0, arg(1))
+                "serviceUrlJumpNew" -> serviceUrlJumpNew(arg(0))
+                "pushView" -> pushView(arg(0))
+                "refreshService" -> refreshService()
+                "uploadFile" -> uploadFile()
+                "reEnter" -> if (args.length() == 0) reEnter() else reEnter(arg(0))
+                "toSearch" -> toSearch()
+                "jumpBiologicalApp" -> jumpBiologicalApp()
+                "callPhone" -> callPhone(arg(0))
+                "photoModify" -> photoModify(arg(0))
+                "callAppRecord" -> callAppRecord()
+                "docPreView" -> docPreView(arg(0), arg(1), arg(2), arg(3))
+                "getBaiduMapLocation" -> if (args.length() == 0) getBaiduMapLocation() else getBaiduMapLocation(arg(0))
+                "clearCache" -> clearCache()
+                "logout" -> logout()
+                "jumpAboutApp" -> jumpAboutApp()
+                "jumpRefaceAudio" -> jumpRefaceAudio()
+                "pushServiceView" -> pushServiceView(arg(0))
+                "share2IMFriend" -> share2IMFriend(arg(0))
+                "returnFromIscToAppFunc" -> returnFromIscToAppFunc(arg(0))
+                "onPulldownLoading" -> onPulldownLoading()
+                "resume" -> resume(arg(0))
+                "postList" -> postList(arg(0))
+                "checkUpdate" -> checkUpdate()
+                "onReceivedEvent" -> onReceivedEvent(arg(0), arg(1), arg(2))
+            }
+        }
+    }
+
     fun goAttendance(payload: String) = run { hooks.sport(payload) }
 
-    @JavascriptInterface
     fun goRunning(payload: String) = run { hooks.sport(payload) }
 
-    @JavascriptInterface
     fun goSupplementRunning(payload: String) = run { hooks.sport(payload) }
 
-    @JavascriptInterface
     fun getHistoryRecord(payload: String) = run { hooks.sport(payload) }
 
-    @JavascriptInterface
     fun scanCode() = run { hooks.scan() }
 
-    @JavascriptInterface
     fun scanCode(payload: String) = run { hooks.scan() }
 
-    @JavascriptInterface
     fun serviceUrlJump(type: Int, url: String) = run { hooks.serviceJump(type, url) }
 
-    @JavascriptInterface
     fun serviceUrlJump(type: String, url: String) = run { hooks.serviceJump(type.toIntOrNull() ?: 0, url) }
 
-    @JavascriptInterface
     fun serviceUrlJumpNew(payload: String) = run { hooks.serviceJumpNew(payload) }
 
-    @JavascriptInterface
     fun pushView(payload: String) = run { hooks.load("https://in.aiit.edu.cn/zhxy-new-scps/index.do#" + payload) }
 
-    @JavascriptInterface
     fun refreshService() = run { hooks.reload() }
 
-    @JavascriptInterface
     fun uploadFile() = run { hooks.notice("网页要选文件，这一版还没接系统文件选择器") }
 
-    @JavascriptInterface
     fun reEnter() = run { hooks.logout() }
 
-    @JavascriptInterface
     fun reEnter(payload: String) = run { hooks.logout() }
 
-    @JavascriptInterface
     fun toSearch() = run { hooks.route("campus/search") }
 
-    @JavascriptInterface
     fun jumpBiologicalApp() = run { hooks.notice("这一版没有生物信息采集页") }
 
-    @JavascriptInterface
     fun callPhone(phone: String) {
+        val dialable = phone.filter { it in '0'..'9' || it in "+#*," }.take(64)
+        if (dialable.isBlank()) return
         try {
             val intent = Intent(Intent.ACTION_DIAL)
-            intent.data = Uri.parse("tel:" + phone)
+            intent.data = Uri.fromParts("tel", dialable, null)
             intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK
             context.startActivity(intent)
         } catch (_: Throwable) {
         }
     }
 
-    @JavascriptInterface
     fun photoModify(url: String) = run { hooks.notice("原版头像页还没移植到本机") }
 
-    @JavascriptInterface
     fun callAppRecord() = run { hooks.record() }
 
-    @JavascriptInterface
     fun docPreView(url: String, unused: String?, name: String?, extension: String?) {
         if (url.isBlank()) return
+        val parsed = parseStrictWebUri(url) ?: return
+        val scheme = parsed.scheme.lowercase(Locale.ROOT)
+        val host = parsed.host.lowercase(Locale.ROOT)
+        val port = parsed.port
+        val safeUrl = (scheme == "https" && (port == -1 || port == 443)) ||
+            (scheme == "http" && host == "sports.aiit.edu.cn" && port == 8082)
+        val trustedHttpsHost = scheme != "https" || isSchoolHost(host) || isOurReleaseHost(host)
+        if (!safeUrl || !trustedHttpsHost) return
         try {
             val intent = Intent(Intent.ACTION_VIEW)
-            intent.data = Uri.parse(url)
+            intent.data = Uri.parse(parsed.toASCIIString())
             intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK
             context.startActivity(intent)
         } catch (_: Throwable) {
@@ -526,32 +591,24 @@ private class SchoolJsBridge(
         }
     }
 
-    @JavascriptInterface
     fun getBaiduMapLocation() {
         main.post {
             hooks.js("getBaiduMapLocationBack(" + hooks.location() + ")")
         }
     }
 
-    @JavascriptInterface
     fun getBaiduMapLocation(type: String) = getBaiduMapLocation()
 
-    @JavascriptInterface
     fun getCacheSize(): String = runCatching { hooks.cacheSize() }.getOrDefault("0.0MB")
 
-    @JavascriptInterface
     fun clearCache() = run { hooks.clearCache() }
 
-    @JavascriptInterface
     fun logout() = run { hooks.logout() }
 
-    @JavascriptInterface
     fun jumpAboutApp() = run { hooks.route("about") }
 
-    @JavascriptInterface
     fun jumpRefaceAudio() = run { hooks.clearCache() }
 
-    @JavascriptInterface
     fun pushServiceView(payload: String) {
         run {
             val obj = runCatching { JSONObject(payload) }.getOrNull()
@@ -566,27 +623,121 @@ private class SchoolJsBridge(
         }
     }
 
-    @JavascriptInterface
     fun share2IMFriend(payload: String) = run { hooks.share(payload) }
 
-    @JavascriptInterface
     fun returnFromIscToAppFunc(action: String) = run { hooks.finish(action) }
 
-    @JavascriptInterface
     fun onPulldownLoading() = run { hooks.reload() }
 
-    @JavascriptInterface
-    fun resume(payload: String) = run { hooks.load("http://ims.aiit.edu.cn/dist/index.html#" + payload + "?" + hooks.h5Params()) }
+    fun resume(payload: String) = run { hooks.load("https://ims.aiit.edu.cn/dist/index.html#" + payload + "?" + hooks.h5Params()) }
 
-    @JavascriptInterface
-    fun postList(payload: String) = run { hooks.load("http://ims.aiit.edu.cn/dist/index.html#" + payload + "?" + hooks.h5Params()) }
+    fun postList(payload: String) = run { hooks.load("https://ims.aiit.edu.cn/dist/index.html#" + payload + "?" + hooks.h5Params()) }
 
-    @JavascriptInterface
     fun checkUpdate() = run { hooks.route("about") }
 
-    @JavascriptInterface
     fun onReceivedEvent(first: String?, second: String?, third: String?) = Unit
 }
+
+private const val SPORTS_BRIDGE_ORIGIN = "http://sports.aiit.edu.cn:8082"
+private val SCHOOL_BRIDGE_HOSTS = listOf("aiit.edu.cn", "fifedu.com", "17wanxiao.com")
+private val SCHOOL_BRIDGE_ORIGIN_RULES = SCHOOL_BRIDGE_HOSTS.flatMap {
+    listOf("https://$it", "https://*.$it")
+}.toSet()
+private val SPORTS_BRIDGE_ORIGIN_RULES = setOf(SPORTS_BRIDGE_ORIGIN)
+private val ALL_BRIDGE_ORIGIN_RULES = SCHOOL_BRIDGE_ORIGIN_RULES + SPORTS_BRIDGE_ORIGIN_RULES
+
+private fun isAllowedBridgeOrigin(origin: Uri): Boolean {
+    if (origin.userInfo != null) return false
+    val host = origin.host?.lowercase(Locale.ROOT) ?: return false
+    val scheme = origin.scheme?.lowercase(Locale.ROOT) ?: return false
+    val port = runCatching { origin.port }.getOrNull() ?: return false
+    return when (scheme) {
+        "https" -> (port == -1 || port == 443) && SCHOOL_BRIDGE_HOSTS.any { hostMatches(host, it) }
+        "http" -> host == "sports.aiit.edu.cn" && port == 8082
+        else -> false
+    }
+}
+
+private fun isSportsBridgeOrigin(origin: Uri): Boolean =
+    origin.scheme?.lowercase(Locale.ROOT) == "http" && origin.host?.lowercase(Locale.ROOT) == "sports.aiit.edu.cn" &&
+        origin.userInfo == null && runCatching { origin.port }.getOrNull() == 8082
+
+private fun isAiitBridgeOrigin(origin: Uri): Boolean =
+    origin.scheme?.lowercase(Locale.ROOT) == "https" && origin.userInfo == null &&
+        (runCatching { origin.port }.getOrNull() == -1 || runCatching { origin.port }.getOrNull() == 443) &&
+        origin.host?.lowercase(Locale.ROOT)?.let { hostMatches(it, "aiit.edu.cn") } == true
+
+private fun schoolBridgeFacade(cacheSize: String): String =
+    "window.__andaXinCacheSize = ${JSONObject.quote(cacheSize)};\n" + SCHOOL_BRIDGE_FACADE
+
+private const val SCHOOL_BRIDGE_FACADE = """
+(function() {
+  if (window.__andaXinBridgeInstalled) return;
+  window.__andaXinBridgeInstalled = true;
+  function s(v) { return v == null ? "" : String(v); }
+  function send(name, args) {
+    try {
+      var bridge = window.__andaXinNativeBridge;
+      if (bridge && typeof bridge.postMessage === "function") {
+        bridge.postMessage(JSON.stringify({name: name, args: args || []}));
+      }
+    } catch (e) {}
+  }
+  var api = {
+    goAttendance: function(p) { send("goAttendance", [s(p)]); },
+    goRunning: function(p) { send("goRunning", [s(p)]); },
+    goSupplementRunning: function(p) { send("goSupplementRunning", [s(p)]); },
+    getHistoryRecord: function(p) { send("getHistoryRecord", [s(p)]); },
+    scanCode: function(p) { send("scanCode", arguments.length ? [s(p)] : []); },
+    serviceUrlJump: function(t, u) { send("serviceUrlJump", [s(t), s(u)]); },
+    serviceUrlJumpNew: function(p) { send("serviceUrlJumpNew", [s(p)]); },
+    pushView: function(p) { send("pushView", [s(p)]); },
+    refreshService: function() { send("refreshService", []); },
+    uploadFile: function(p) { send("uploadFile", [s(p)]); },
+    reEnter: function(p) { send("reEnter", arguments.length ? [s(p)] : []); },
+    toSearch: function(p) { send("toSearch", [s(p)]); },
+    jumpBiologicalApp: function() { send("jumpBiologicalApp", []); },
+    returnFromIscToAppFunc: function(p) { send("returnFromIscToAppFunc", [s(p)]); },
+    resume: function(p) { send("resume", [s(p)]); },
+    postList: function(p) { send("postList", [s(p)]); },
+    onPulldownLoading: function() { send("onPulldownLoading", []); },
+    logout: function() { send("logout", []); },
+    getCacheSize: function() { return window.__andaXinCacheSize || "0.0MB"; },
+    clearCache: function() { send("clearCache", []); },
+    jumpAboutApp: function() { send("jumpAboutApp", []); },
+    jumpRefaceAudio: function() { send("jumpRefaceAudio", []); },
+    pushServiceView: function(p) { send("pushServiceView", [s(p)]); },
+    share2IMFriend: function(p) { send("share2IMFriend", [s(p)]); },
+    getBaiduMapLocation: function(p) { send("getBaiduMapLocation", arguments.length ? [s(p)] : []); },
+    callPhone: function(p) { send("callPhone", [s(p)]); },
+    photoModify: function(p) { send("photoModify", [s(p)]); },
+    callAppRecord: function() { send("callAppRecord", []); },
+    docPreView: function(a, b, c, d) { send("docPreView", [s(a), s(b), s(c), s(d)]); },
+    checkUpdate: function() { send("checkUpdate", []); },
+    onReceivedEvent: function(a, b, c) { send("onReceivedEvent", [s(a), s(b), s(c)]); }
+  };
+  window.android = api;
+  window.IFLYAPP = api;
+})();
+"""
+
+private const val SPORTS_BRIDGE_FACADE = """
+(function() {
+  if (window.__andaXinBridgeInstalled) return;
+  window.__andaXinBridgeInstalled = true;
+  function send(name, args) {
+    try {
+      var bridge = window.__andaXinNativeBridge;
+      if (bridge && typeof bridge.postMessage === "function") {
+        bridge.postMessage(JSON.stringify({name: name, args: args || []}));
+      }
+    } catch (e) {}
+  }
+  var api = { goAttendance: function(p) { send("goAttendance", [p == null ? "" : String(p)]); } };
+  window.android = api;
+  window.IFLYAPP = api;
+})();
+"""
 
 @Composable
 private fun ScanDialog(onDismiss: () -> Unit, onCode: (String) -> Unit) {
@@ -790,11 +941,35 @@ private fun shareText(context: Context, payload: String) {
     }
 }
 
+/** host 要么就是该域本身，要么是它的子域，防止 notgithub.com 这类后缀伪装。 */
+private fun hostMatches(host: String, suffix: String): Boolean =
+    host == suffix || host.endsWith("." + suffix)
+
 /** 只放行校内与校方那几个域；其余一律不给离开这个容器。 */
 private fun isSchoolHost(host: String): Boolean =
-    host.endsWith("aiit.edu.cn") || host.endsWith("fifedu.com") ||
-        host.endsWith("17wanxiao.com") || host.endsWith("weixin.qq.com")
+    hostMatches(host, "aiit.edu.cn") || hostMatches(host, "fifedu.com") ||
+        hostMatches(host, "17wanxiao.com") || hostMatches(host, "weixin.qq.com")
 
 /** 我们自己发版那两处：release 页在 github.com，附件真身重定向到 githubusercontent.com。 */
 private fun isOurReleaseHost(host: String): Boolean =
-    host.endsWith("github.com") || host.endsWith("githubusercontent.com")
+    hostMatches(host, "github.com") || hostMatches(host, "githubusercontent.com")
+
+/** WebView 能打开的完整地址：https 放行校内与 release 域，http 只放行 sports 的精确端口。 */
+private fun isAllowedWebUrl(raw: String): Boolean {
+    val uri = parseStrictWebUri(raw) ?: return false
+    val scheme = uri.scheme.lowercase(Locale.ROOT)
+    val host = uri.host.lowercase(Locale.ROOT)
+    val port = uri.port
+    if (!(isSchoolHost(host) || isOurReleaseHost(host))) return false
+    return when (scheme) {
+        "https" -> port == -1 || port == 443
+        "http" -> host == "sports.aiit.edu.cn" && port == 8082
+        else -> false
+    }
+}
+
+private fun parseStrictWebUri(raw: String): java.net.URI? {
+    val uri = runCatching { java.net.URI(raw) }.getOrNull() ?: return null
+    if (!uri.isAbsolute || uri.isOpaque || uri.rawUserInfo != null || uri.host.isNullOrBlank()) return null
+    return uri
+}

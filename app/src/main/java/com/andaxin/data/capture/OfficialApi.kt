@@ -115,13 +115,13 @@ data class Banner(val id: String, val title: String, val imageUrl: String, val t
     data class ClickGate(val passed: Boolean, val message: String, val followUpUrl: String)
 
     suspend fun search(keyword: String): Result<SearchResult> = call(
-        "$SC/appService/homeQuery.do", "name" to keyword,
+        "$SC/appService/homeQuery.do", "name" to keyword, "type" to "1",
     ) { root ->
         val d = root.optJSONObject("data") ?: JSONObject()
         SearchResult(
             contacts = arr(d, "contactsVo").map {
                 ContactHit(
-                    userCode = it.text("ZGH", "userCode"), userType = it.text("userType"),
+                    userCode = it.text("XH", "ZGH", "userCode"), userType = it.text("userType"),
                     name = it.text("XM", "name"), phone = it.text("LXFS", "phone"),
                     college = it.text("YX", "college"), className = it.text("BJMC", "className"),
                     title = it.text("DW", "title", "ZW"),
@@ -145,7 +145,7 @@ data class Banner(val id: String, val title: String, val imageUrl: String, val t
         val d = root.optJSONObject("data") ?: JSONObject()
         SearchResult(
             contacts = arr(d, "contactsVo").map {
-                ContactHit(it.text("ZGH", "userCode"), it.text("userType"), it.text("XM", "name"), it.text("LXFS"), it.text("YX"), it.text("BJMC"), it.text("DW"))
+                ContactHit(it.text("XH", "ZGH", "userCode"), it.text("userType"), it.text("XM", "name"), it.text("LXFS"), it.text("YX"), it.text("BJMC"), it.text("DW"))
             },
             news = arr(d, "newsVo").map { it.toNews() },
             services = arr(d, "serviceVo").map { ServiceHit(it.text("id"), it.text("mc"), it.text("sjdfwdz"), it.text("tpUrl"), it.optInt("sfysfw", 0), it.text("parentFlag")) },
@@ -246,22 +246,31 @@ data class Banner(val id: String, val title: String, val imageUrl: String, val t
 
     suspend fun friendProfile(userCode: String): Result<FriendProfile> = call(
         "$SC/im/querySetDetail.do", "userCode" to userCode,
-    ) { root ->
-        val d = root.optJSONObject("data") ?: JSONObject()
-        FriendProfile(d.text("userCode"), d.text("name", "xm"), d.text("nc"), d.text("groupId"), d.text("groupName"), d.text("tx"))
-    }
+    ) { root -> profileFrom(dataObject(root)) }
 
     /** 好友/成员资料卡：官方 UserDetailActivity 使用的详情接口，字段比设置页更全。 */
-    suspend fun friendDetail(userCode: String, userType: String): Result<FriendProfile> = call(
-        "$SC/im/queryFriendDetail.do", "userCode" to userCode, "userType" to userType,
-    ) { root ->
-        val d = root.optJSONObject("data") ?: JSONObject()
-        FriendProfile(
-            userCode = d.text("userCode"), name = d.text("xm"), nickname = d.text("nc"),
-            groupId = d.text("groupId"), groupName = d.text("groupName"), avatar = d.text("tx"),
-            phone = d.text("lxfs"), college = d.text("yx"), gender = d.text("xb"), title = d.text("bjzw"), email = d.text("email"),
-            code = d.text("code"), userType = d.text("userType"),
-        )
+    suspend fun friendDetail(userCode: String, userType: String = ""): Result<FriendProfile> {
+        // 官方有两条路径：UserDetailActivity 传当前登录者类型，GroupMemberDetailActivity 传目标成员类型。
+        // 服务端对两种类型并不总是同样处理，这里两种都试，拿到带编号/姓名的详情就返回。
+        val types = linkedSetOf<String>()
+        if (userType.isNotBlank()) types += userType
+        val mine = school.userType()
+        if (mine.isNotBlank()) types += mine
+        if (types.isEmpty()) types += ""
+        var last: Throwable? = null
+        var fallback: FriendProfile? = null
+        for (type in types) {
+            val result = call(
+                "$SC/im/queryFriendDetail.do", "userCode" to userCode, "userType" to type,
+            ) { root -> profileFrom(dataObject(root)) }
+            val profile = result.getOrNull()
+            if (profile != null && (profile.code.isNotBlank() || profile.userCode.isNotBlank() || profile.name.isNotBlank())) {
+                return Result.success(profile)
+            }
+            if (profile != null && fallback == null) fallback = profile
+            if (result.isFailure) last = result.exceptionOrNull()
+        }
+        return fallback?.let { Result.success(it) } ?: Result.failure(last ?: Exception("没有取到用户详情"))
     }
 
     suspend fun addFriendGroup(name: String): Result<Unit> = callUnit("$SC/im/addMyGroup.do", "groupName" to name)
@@ -272,13 +281,26 @@ data class Banner(val id: String, val title: String, val imageUrl: String, val t
      * 且自我介绍默认「我是+当前用户名」、不能为空。这里先取详情再发申请，避免把学号当 code 导致 fail。
      */
     suspend fun applyFriend(userCode: String, userType: String, remark: String = ""): Result<Unit> {
-        val detail = friendDetail(userCode, userType).getOrNull()
-        val target = detail?.code?.takeIf { it.isNotBlank() } ?: userCode
-        val type = detail?.userType?.takeIf { it.isNotBlank() } ?: userType
+        // 官方必须先拿 queryFriendDetail 的 code/userType 再发申请；详情失败时再用 querySetDetail 兜底。
+        val detail = friendDetail(userCode, userType).getOrElse {
+            friendProfile(userCode).getOrElse { return Result.failure(it) }
+        }
+        val targets = listOf(detail.code, detail.userCode, userCode).filter { it.isNotBlank() }.distinct()
+        if (targets.isEmpty()) return Result.failure(Exception("没有取到用户编号"))
+        // code/userType 在官方包里一个来自详情、一个来自列表，任一为空都会让服务端只回 fail；逐个可用组合重试。
+        val types = listOf(detail.userType, userType, school.userType()).filter { it.isNotBlank() }.distinct().ifEmpty { listOf("") }
         val intro = remark.ifBlank { "我是" + school.userName() }.take(20)
-        return callUnit(
-            "$SC/im/addFriend.do", "userCode" to target, "userType" to type, "addType" to "0", "beforeGroupId" to "", "remark" to intro,
-        )
+        var lastError: Throwable? = null
+        for (target in targets) {
+            for (type in types) {
+                val result = callUnit(
+                    "$SC/im/addFriend.do", "userCode" to target, "userType" to type, "addType" to "0", "beforeGroupId" to "", "remark" to intro,
+                )
+                if (result.isSuccess) return result
+                lastError = result.exceptionOrNull()
+            }
+        }
+        return Result.failure(lastError ?: Exception("加好友失败"))
     }
 
     suspend fun acceptFriend(userCode: String, userType: String, groupId: String): Result<Unit> = callUnit(
@@ -491,12 +513,42 @@ data class Banner(val id: String, val title: String, val imageUrl: String, val t
             is JSONArray -> (0 until d.length()).mapNotNull { d.optJSONObject(it) }
             is JSONObject -> {
                 val nested = d.optJSONArray(key) ?: d.optJSONArray("data")
-                if (nested != null) (0 until nested.length()).mapNotNull { nested.optJSONObject(it) }
-                else listOf(d)
+                if (nested != null) {
+                    (0 until nested.length()).mapNotNull { nested.optJSONObject(it) }
+                } else {
+                    // 官方 queryNewFriends 的 data 有时是 JSON 字符串，里面还套一层 {"data":"[...]"}
+                    val text = d.optString("data")
+                    if (text.isNotBlank()) objects(JSONObject().put("data", text), "data") else listOf(d)
+                }
+            }
+            is String -> {
+                val text = d.trim()
+                when {
+                    text.startsWith("[") -> runCatching { JSONArray(text) }.getOrNull()
+                        ?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
+                    text.startsWith("{") -> objects(JSONObject(text), "data")
+                    else -> emptyList()
+                }
             }
             else -> emptyList()
         }
     }
+
+    private fun dataObject(root: JSONObject): JSONObject {
+        val raw = root.opt("data")
+        return when (raw) {
+            is JSONObject -> raw
+            is String -> runCatching { JSONObject(raw) }.getOrNull() ?: JSONObject()
+            else -> JSONObject()
+        }
+    }
+
+    private fun profileFrom(d: JSONObject): FriendProfile = FriendProfile(
+        userCode = d.text("userCode", "code"), name = d.text("xm", "name"), nickname = d.text("nc"),
+        groupId = d.text("groupId"), groupName = d.text("groupName"), avatar = d.text("tx"),
+        phone = d.text("lxfs"), college = d.text("yx"), gender = d.text("xb"), title = d.text("bjzw"), email = d.text("email"),
+        code = d.text("code", "userCode"), userType = d.text("userType"),
+    )
 
     private fun arr(o: JSONObject, key: String): List<JSONObject> {
         val a = o.optJSONArray(key) ?: return emptyList()

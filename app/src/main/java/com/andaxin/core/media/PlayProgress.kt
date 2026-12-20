@@ -1,6 +1,7 @@
 package com.andaxin.core.media
 
 import java.io.File
+import android.util.AtomicFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -22,6 +23,7 @@ import org.json.JSONObject
 class PlayProgress(dir: File) {
 
     private val file = File(dir, "play_progress.json")
+    private val atomicFile = AtomicFile(file)
 
     /** 上次看到哪儿（毫秒）。没存过、或者已经看完的，回 0 = 从头放。 */
     suspend fun positionOf(id: String): Int = withContext(Dispatchers.IO) {
@@ -56,6 +58,7 @@ class PlayProgress(dir: File) {
      */
     fun saveNow(id: String, atMs: Int, lengthMs: Int) = write(id, atMs, lengthMs)
 
+    @Synchronized
     private fun write(id: String, atMs: Int, lengthMs: Int) {
         if (id.isBlank() || lengthMs <= 0 || atMs < 0) return
         runCatching {
@@ -82,16 +85,22 @@ class PlayProgress(dir: File) {
                 byAge.forEach { o.remove(it) }
             }
             file.parentFile?.mkdirs()
-            // 先写临时文件再改名：中途被杀就不会留下半份 json 把整张表废掉
-            val tmp = File(file.parentFile, file.name + ".tmp")
-            tmp.writeText(o.toString())
-            if (file.exists()) file.delete()
-            tmp.renameTo(file)
+            // AtomicFile 保留旧文件直到新内容成功落盘，避免先删旧文件后 rename 失败造成进度全失。
+            var stream: java.io.FileOutputStream? = null
+            try {
+                stream = atomicFile.startWrite()
+                stream.write(o.toString().toByteArray(Charsets.UTF_8))
+                atomicFile.finishWrite(stream)
+            } catch (t: Throwable) {
+                stream?.let(atomicFile::failWrite)
+                throw t
+            }
         }
     }
 
+    @Synchronized
     private fun read(): JSONObject = runCatching {
-        if (!file.exists()) JSONObject() else JSONObject(file.readText())
+        JSONObject(atomicFile.openRead().bufferedReader(Charsets.UTF_8).use { it.readText() })
     }.getOrElse { JSONObject() }
 
     companion object {

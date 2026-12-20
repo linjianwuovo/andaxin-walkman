@@ -1,0 +1,2 @@
+db06d9728cd3edf526a463afc98eda8fcaffc89f60c16ae75cf5d398013432d4  AndaXin-0.9.76.apk
+dc9eaa632317936dca2c061225b55d2c1bf04af328029d4b4f2e981c9d7df62e  AndaXin-0.9.76-beta-chat.apk

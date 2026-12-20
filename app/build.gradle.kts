@@ -62,8 +62,8 @@ android {
         // ios 分支外观底座=Glasmio：其 AAR 声明 minSdk 33，manifest 合并实测顶死 26
         minSdk = 33
         targetSdk = 35
-        versionCode = 212
-        versionName = "0.9.73"
+        versionCode = 215
+        versionName = "0.9.76"
 
         // 小米推送：BuildConfig 给 SDK 传 raw 值，manifest 的 meta-data 要 XM_ 前缀
         buildConfigField("String", "MIPUSH_APP_ID", "\"$mipushAppId\"")
@@ -80,7 +80,8 @@ android {
         manifestPlaceholders["MEIZU_APP_KEY"] = meizuAppKey
 
         // 只出 arm64：装机就是米11 和那台 OPPO，多一套 abi 只是让包胖 30%
-        ndk { abiFilters += "arm64-v8a" }
+        // UI demo needs to run on the x86_64 emulator as well as the attached arm64 phone.
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
 
     /*
@@ -105,7 +106,7 @@ android {
         if (file("src/beta/java").isDirectory) {
             create("beta") {
                 dimension = "channel"
-                versionCode = 214
+                versionCode = 217
                 versionNameSuffix = "-beta-chat"
                 buildConfigField("String", "YUNXIN_APP_KEY", "\"" + yunxinAppKey + "\"")
                 buildConfigField("String", "EASEMOB_APP_KEY", "\"" + easemobAppKey + "\"")
@@ -237,6 +238,7 @@ dependencies {
     implementation(libs.compose.material3)
 
     implementation(libs.core.ktx)
+    implementation(musiclibs.webkit)
     implementation(libs.activity.compose)
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.lifecycle.runtime.compose)

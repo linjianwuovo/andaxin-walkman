@@ -46,18 +46,48 @@ object Images {
         val key = ImageDecodeKey(url, target?.width ?: 0, target?.height ?: 0)
         mem.get(key)?.let { return@withContext it }
         val file = File(root.apply { mkdirs() }, "img_" + url.hashCode().toString(16))
-        val bytes = if (file.lengthOf() > 0L) file.readBytes() else fetch(url)?.also { file.writeBytes(it) }
-        bytes?.let { data ->
-            val options = target?.let { requested ->
-                BitmapFactory.Options().apply {
-                    inJustDecodeBounds = true
-                    BitmapFactory.decodeByteArray(data, 0, data.size, this)
-                    inSampleSize = imageDecodeSampleSize(outWidth, outHeight, requested.width, requested.height)
-                    inJustDecodeBounds = false
-                }
+        val cached = readCached(file)
+        if (cached != null) {
+            val cachedBmp = decode(cached, target)
+            if (cachedBmp != null) {
+                mem.put(key, cachedBmp)
+                return@withContext cachedBmp
             }
-            BitmapFactory.decodeByteArray(data, 0, data.size, options)
-        }?.asImageBitmap()?.also { mem.put(key, it) }
+            runCatching { file.delete() }
+        }
+        val fetched = fetch(url) ?: return@withContext null
+        val bmp = decode(fetched, target) ?: return@withContext null
+        writeSafe(file, fetched)
+        mem.put(key, bmp)
+        bmp
+    }
+
+    private fun readCached(file: File): ByteArray? = runCatching {
+        if (file.lengthOf() > 0L) file.readBytes() else null
+    }.getOrNull()
+
+    private fun decode(data: ByteArray, target: IntSize?): ImageBitmap? {
+        val options = target?.let { requested ->
+            BitmapFactory.Options().apply {
+                inJustDecodeBounds = true
+                BitmapFactory.decodeByteArray(data, 0, data.size, this)
+                inSampleSize = imageDecodeSampleSize(outWidth, outHeight, requested.width, requested.height)
+                inJustDecodeBounds = false
+            }
+        }
+        return BitmapFactory.decodeByteArray(data, 0, data.size, options)?.asImageBitmap()
+    }
+
+    private fun writeSafe(file: File, bytes: ByteArray) {
+        runCatching {
+            val tmp = File(file.parentFile, file.name + ".tmp-" + System.nanoTime())
+            try {
+                tmp.writeBytes(bytes)
+                tmp.renameTo(file)
+            } finally {
+                if (tmp.exists()) runCatching { tmp.delete() }
+            }
+        }
     }
 
     private fun fetch(url: String): ByteArray? = try {
