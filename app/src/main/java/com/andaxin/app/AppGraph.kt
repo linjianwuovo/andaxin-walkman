@@ -135,7 +135,7 @@ class AppGraph(val context: Context) {
      */
     val home by lazy { CaptureHome(school, session) }
 
-    /** 校园服务目录、服务版本检查与登录后的版本上报。 */
+    /** 服务版本检查与登录后的版本上报。 */
     val official by lazy { com.andaxin.data.capture.OfficialApi(school) }
 
     /**

@@ -26,19 +26,6 @@ import com.andaxin.core.json.JSONObject
  *    我们自己的 versionCode（1xx 那一套）跟它不是一个体系，绝不报上去 —— 报了 `news` 就永远是猜的。
  */
 
-/** 首页服务清单上的一格。`targetUrl` 空 = 校方这条没给跳转地址，界面上就不该点。 */
-data class SchoolService(
-    val id: String,
-    val name: String,
-    val iconUrl: String,
-    val targetUrl: String,
-    val online: Boolean,
-    /** 原版 ServiceEntity.sfysfw：跳转类型，7=实践状态 8=UAAC 换票，其余直接开链接。 */
-    val jumpType: Int = 0,
-    /** 原版 parentFlag=="1" 是父级入口，跳 H5 moreService 列表。 */
-    val parentFlag: String = "",
-)
-
 /** 「特殊服务」实测是四条联系方式：`description` 是人看的名字，`infoName` 装的却是电话号码。 */
 data class SpecialContact(
     val code: String,
@@ -61,33 +48,12 @@ data class OfficialVersion(
 
 /** 首页一次拉齐的那一坨。哪一路挂了都不该把整屏拖成错误态，所以各自带 why。 */
 data class HomeExtras(
-    val services: List<SchoolService> = emptyList(),
     val contacts: List<SpecialContact> = emptyList(),
     val calendar: String = "",
     val why: List<String> = emptyList(),
 )
 
 class CaptureHome(private val school: School, private val session: SessionStore) {
-
-    /**
-     * 首页服务清单。真值：`data[]` **7 条**，每条 39 键里只有
-     * `id`(11 位数字串) `mc` `sjdfwdz` `tpUrl` `onlineFlag` `sfysfw` `guideFlag` `version` 有值，
-     * 其余全 null。`onlineFlag=="1"` 是在线，`guideFlag=="0"`。
-     */
-    suspend fun services(): Result<List<SchoolService>> =
-        school.post("$SCPS/appService/getNewAppServiceHome.do").mapCatching { root ->
-            arrOf(root.opt("data")).map { o ->
-                SchoolService(
-                    id = o.optString("id"),
-                    name = o.optString("mc").ifBlank { o.optString("name") },
-                    iconUrl = o.optString("tpUrl"),
-                    targetUrl = o.optString("sjdfwdz"),
-                    online = o.optString("onlineFlag") == "1",
-                    jumpType = o.optInt("sfysfw", 0),
-                    parentFlag = o.optString("parentFlag"),
-                )
-            }.filter { it.name.isNotBlank() }
-        }
 
     /** 联系方式四条。`infoCode` 是分档号（真值 "1"），`infoName` 里装的是电话号码。 */
     suspend fun contacts(): Result<List<SpecialContact>> =
@@ -149,13 +115,12 @@ class CaptureHome(private val school: School, private val session: SessionStore)
         }
 
     /**
-     * 首页一次出齐：四路并发，谁挂了都不影响别人，挂的原因收进 `why`。
+     * 首页一次出齐：多路并发，谁挂了都不影响别人，挂的原因收进 `why`。
      * 没登录就整块不给（这些接口每条都要身份七件套）。
      */
     suspend fun load(): Result<HomeExtras> {
         if (!session.signedIn()) return Result.failure(Exception("还没登录，首页这些清单要校方数据"))
         return coroutineScope {
-            val svc = async { services() }
             val con = async { contacts() }
             val cal = async { calendar() }
             val why = mutableListOf<String>()
@@ -163,7 +128,6 @@ class CaptureHome(private val school: School, private val session: SessionStore)
                 r.getOrElse { why += "${what}没拉到：" + (it.message ?: "不知道"); fallback }
             Result.success(
                 HomeExtras(
-                    services = take(svc.await(), "服务清单", emptyList()),
                     contacts = take(con.await(), "联系方式", emptyList()),
                     calendar = take(cal.await(), "校历", ""),
                     why = why,

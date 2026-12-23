@@ -8,33 +8,8 @@ object OfficialClientVersion {
     const val CODE = "79"
 }
 
-/** 保留的校园服务目录 / 版本检查 / 登录后版本上报接口。 */
+/** 保留的版本检查 / 登录后版本上报接口。 */
 class OfficialApi(private val school: School) {
-    data class ServiceHit(
-        val id: String,
-        val name: String,
-        val target: String,
-        val icon: String,
-        val jumpType: Int,
-        val parentFlag: String,
-    )
-
-    /** 官方首页 getServiceList：服务目录，字段名与常用服务略有不同。 */
-    suspend fun officialServices(): Result<List<ServiceHit>> = call(
-        "$SC/homePage/getServiceList.do",
-    ) { root ->
-        School.objects(root).map { o ->
-            ServiceHit(
-                id = o.optString("serviceId"),
-                name = o.optString("infoName").ifBlank { o.optString("name") },
-                target = o.optString("sjdfwdz").ifBlank { o.optString("fwdz") },
-                icon = o.optString("tpUrl"),
-                jumpType = o.optInt("sfysfw", 0),
-                parentFlag = o.optString("parentFlag"),
-            )
-        }
-    }
-
     /** 官方启动计数：AXXFragment 每次刷新上报一次，结果只存本机。 */
     suspend fun arithmetic(): Result<Int> = call("${School.MAIN}/intell-service/tfidf/getArithmetic") { root ->
         root.optString("data", "1").toIntOrNull() ?: 1

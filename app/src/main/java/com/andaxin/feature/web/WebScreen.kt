@@ -78,14 +78,14 @@ import java.util.Locale
 /*
  * 应用内的一个网页容器。
  *
- * 为什么要它：首页服务清单上那七格（`getNewAppServiceHome.do` 给的）每一条都是一条
- * `https://xxx.aiit.edu.cn/…` 的 H5 直链，官方 App 自己就是开 WebView 装的。
+ * 为什么要它：校内有若干 H5 入口，链接是 `https://xxx.aiit.edu.cn/…` 的直链，
+ * 官方 App 自己就是开 WebView 装的。
  * 我们不做"跳到系统浏览器/跳到安小信"那一套 —— 那等于把这条功能又送回厂商 App 手里。
  *
  * 这一族链接的会话怎么带，我们没有证据。10-20 把现存抓包里所有 GET 扫了一遍
  * （`lxtmp/_shape5.md` §②），URL 上带 token 形态的只有校园卡那三跳（17wanxiao）、
  * `zhxy-information/mobile/valid.do`、FIF 的单点登录、sports 的 getServerTime ——
- * **服务清单里任何一条 H5 的 GET 都没在 URL 上拼过 access_token**。
+ * **没有发现 H5 的 GET 在 URL 上拼过 access_token**。
  * 所以官方是靠什么让这个页面认人的（Cookie？页面自己再走一次 SSO？），磁盘上没有答案。
  * 这一屏因此把"可能要你再登一次"写在页面上，而不是等用户自己去猜为什么是登录页。
  *

@@ -103,7 +103,6 @@ private val MORE_GROUPS = listOf(
     ),
     "校园生活" to listOf(
         MoreEntry("校园卡", "card", R.drawable.ic_entry_card, R.drawable.ic_entry_card_accent),
-        MoreEntry("校园服务", "services", R.drawable.ic_entry_more, R.drawable.ic_entry_more_accent),
         MoreEntry("查寝签到", "dorm", R.drawable.ic_entry_dorm, R.drawable.ic_entry_dorm_accent),
         MoreEntry("离返校", "holiday", R.drawable.ic_entry_holiday, R.drawable.ic_entry_holiday_accent),
     ),

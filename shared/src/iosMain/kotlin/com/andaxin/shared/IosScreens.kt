@@ -32,7 +32,6 @@ import com.andaxin.feature.aiclass.OpenCourseDetailScreen
 import com.andaxin.feature.aiclass.OpenCourseListScreen
 import com.andaxin.feature.about.AboutScreen
 import com.andaxin.feature.about.LicenseScreen
-import com.andaxin.feature.modules.CampusServicesScreen
 import com.andaxin.feature.aiclass.AiClassListScreen
 import com.andaxin.feature.aiclass.CourseDetailScreen
 import com.andaxin.feature.aiclass.HomeworkDetailScreen
@@ -445,8 +444,6 @@ internal fun IosAppGraph.routeOf(host: UIViewController?, key: String): IosRoute
         }
 
 
-        // 服务大厅（安卓 Route 同名 key）
-        key == "services" -> IosRoute("校园服务") { CampusServicesScreen(open = open, onBack = {}) }
         key == "home/settings" -> IosRoute("首页设置") { HomeSettingsScreen(onBack = {}) }
         else -> null
     }

@@ -27,7 +27,6 @@ private val MORE = listOf(
     // 凡是"要不要响、响在哪、系统让不让响"都收在那一屏里（上课提醒以前挂在「我的」最底下）
     "通知设置" to "notify",
     "首页设置" to "home/settings",
-    "校园服务" to "services",
 )
 
 @Composable

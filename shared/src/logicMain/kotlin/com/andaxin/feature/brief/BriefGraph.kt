@@ -63,7 +63,7 @@ interface BriefGraph {
     val timetable: com.andaxin.data.TimetableFeed
     val debug: com.andaxin.core.debug.DebugPanel?
 
-    /** 校园服务目录、服务版本检查与登录后的版本上报。 */
+    /** 服务版本检查与登录后的版本上报。 */
     val official: com.andaxin.data.capture.OfficialApi
 
 
@@ -71,7 +71,7 @@ interface BriefGraph {
     val homeSettings: com.andaxin.core.settings.HomeSettingsStore
     /** 登录四件（validToken/logout/getLoginStatus/getWelcomeUaacTicket）都在这张嘴上。 */
     val auth: com.andaxin.data.capture.AuthFeed
-    /** 首页服务清单那一发（「校园服务」页消费 services()）。 */
+    /** 首页联系方式与校历。 */
     val home: com.andaxin.data.capture.CaptureHome
     /** 明文口令的保险柜：换 UAAC ticket 等服务跳转要用它。 */
     val vault: com.andaxin.core.store.Vault

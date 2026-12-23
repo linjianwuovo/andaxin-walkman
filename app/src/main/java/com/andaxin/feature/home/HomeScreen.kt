@@ -73,7 +73,6 @@ import com.andaxin.core.settings.HomeSettings
 import com.andaxin.core.settings.HeroStyle
 import com.andaxin.core.schedule.shortRoom
 import com.andaxin.data.TimetableSlot
-import com.andaxin.data.capture.SchoolService
 import com.andaxin.shell.Chip
 import com.andaxin.shell.Hairline
 import com.andaxin.shell.LoadWhy

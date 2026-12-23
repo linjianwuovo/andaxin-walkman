@@ -116,7 +116,6 @@ import com.andaxin.feature.aiclass.AiClassListScreen
 import com.andaxin.feature.aiclass.OpenCourseDetailScreen
 import com.andaxin.feature.aiclass.OpenCourseListScreen
 import com.andaxin.feature.modules.CampusCardScreen
-import com.andaxin.feature.modules.CampusServicesScreen
 import com.andaxin.feature.modules.CardFlowsScreen
 import com.andaxin.feature.modules.CreditDetailScreen
 import com.andaxin.feature.modules.CreditListScreen
@@ -228,8 +227,6 @@ object Route {
 
     const val WELCOME = "gate"
     const val MORE = "more"
-    /** 校园服务：官方 getNewAppServiceHome.do 的服务清单，按 sfysfw 决定跳转方式。 */
-    const val SERVICES = "services"
     /** 音乐：MeiloX 源码并在这个 APK 里，「我的」那一格点它就把那屏拉起来。 */
     const val MUSIC = "music"
     /** 带上这个参数（任意非空值）= 从首页胶囊进来，直接展开播放器封面页。 */
@@ -636,9 +633,6 @@ fun RootShell(
                     open = openPage,
                     onBack = { nav.popBackStack() },
                 )
-            }
-            page(Route.SERVICES) {
-                CampusServicesScreen(open = openPage, onBack = { nav.popBackStack() })
             }
             page(Route.NOTIFY) { NotifyScreen(onBack = { nav.popBackStack() }) }
             page(Route.CARD) { CampusCardScreen(open = openPage, onBack = { nav.popBackStack() }) }
