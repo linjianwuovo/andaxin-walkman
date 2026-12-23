@@ -62,8 +62,8 @@ android {
         // ios 分支外观底座=Glasmio：其 AAR 声明 minSdk 33，manifest 合并实测顶死 26
         minSdk = 33
         targetSdk = 35
-        versionCode = 215
-        versionName = "0.9.76"
+        versionCode = 216
+        versionName = "0.9.77"
 
         // 小米推送：BuildConfig 给 SDK 传 raw 值，manifest 的 meta-data 要 XM_ 前缀
         buildConfigField("String", "MIPUSH_APP_ID", "\"$mipushAppId\"")
@@ -106,7 +106,7 @@ android {
         if (file("src/beta/java").isDirectory) {
             create("beta") {
                 dimension = "channel"
-                versionCode = 217
+                versionCode = 218
                 versionNameSuffix = "-beta-chat"
                 buildConfigField("String", "YUNXIN_APP_KEY", "\"" + yunxinAppKey + "\"")
                 buildConfigField("String", "EASEMOB_APP_KEY", "\"" + easemobAppKey + "\"")
