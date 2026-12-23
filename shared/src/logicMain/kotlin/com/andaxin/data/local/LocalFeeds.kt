@@ -8,6 +8,7 @@ import com.andaxin.data.MessageItem
 import com.andaxin.data.NoticeBody
 import com.andaxin.data.NoticeFeed
 import com.andaxin.data.NoticeItem
+import com.andaxin.data.NoticePage
 import com.andaxin.data.TimetableFeed
 import com.andaxin.data.TimetableSlot
 import kotlinx.coroutines.delay
@@ -59,6 +60,14 @@ class LocalNotices : NoticeFeed {
                 NoticeItem("n3", "校园卡系统维护公告", "10-16", "信息化中心", null, "服务"),
             )
         )
+    }
+
+    /** 本地演示数据也按 10 条一页切，方便未登录时看到“翻到底再加载”的整条路。 */
+    override suspend fun page(cursor: Int): Result<NoticePage> = list().mapCatching { all ->
+        val pageNo = cursor.coerceAtLeast(1)
+        val from = (pageNo - 1) * 10
+        val slice = if (from >= all.size) emptyList() else all.subList(from, minOf(from + 10, all.size))
+        NoticePage(slice, from + slice.size < all.size)
     }
 
     override suspend fun detail(id: String) = Result.success(

@@ -22,5 +22,4 @@ internal val HOME_SHORTCUTS: List<HomeShortcutItem> = listOf(
     HomeShortcutItem(HomeShortcutId.AiClass, "AI 课堂", "课件与签到", Route.AICLASS, R.drawable.ic_entry_aiclass, R.drawable.ic_entry_aiclass_accent),
     HomeShortcutItem(HomeShortcutId.Affair, "待办事务", "申请与已办", Route.AFFAIR, R.drawable.ic_entry_todo, R.drawable.ic_entry_todo_accent),
     HomeShortcutItem(HomeShortcutId.CampusFeed, "校园资讯", "头条与社区", Route.CAMPUS_FEED, R.drawable.ic_entry_theme, R.drawable.ic_entry_theme_accent),
-    HomeShortcutItem(HomeShortcutId.CampusSearch, "全局搜索", "人、服务、新闻", Route.CAMPUS_SEARCH, R.drawable.ic_entry_more, R.drawable.ic_entry_more_accent),
 )

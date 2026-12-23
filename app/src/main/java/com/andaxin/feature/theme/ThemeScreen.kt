@@ -443,18 +443,22 @@ private fun <T : Any> ChoiceRow(options: List<Pair<String, T>>, picked: T, onPic
         options.forEach { (label, value) ->
             val on = value == picked
             if (LocalAppearanceStyle.current == AppearanceStyle.Glass) {
-                Text(
-                    text = label,
-                    fontSize = Type.body,
-                    fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
-                    color = if (on) appearancePrimary() else ink.muted,
+                Box(
                     modifier = Modifier
                         .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                         .clip(Radius.pill)
                         .safeGlassSurface(Radius.pill, selected = on)
                         .pressClick { onPick(value) }
                         .padding(horizontal = Gap.lg, vertical = Gap.sm),
-                )
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        fontSize = Type.body,
+                        fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
+                        color = if (on) appearancePrimary() else ink.muted,
+                    )
+                }
             } else {
                 AppearanceButton(onClick = { onPick(value) }, selected = on, compact = true) {
                     Text(

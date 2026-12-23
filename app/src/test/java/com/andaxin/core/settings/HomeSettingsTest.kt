@@ -16,8 +16,8 @@ class HomeSettingsTest {
 
     @Test
     fun orderKeepsKnownValuesAndAppendsNewCatalogEntries() {
-        val settings = parseHomeSettings("CampusSearch,Unknown,Sport", null, null)
-        assertEquals(listOf(HomeShortcutId.CampusSearch, HomeShortcutId.Sport), settings.order.take(2))
+        val settings = parseHomeSettings("CampusFeed,Unknown,Sport", null, null)
+        assertEquals(listOf(HomeShortcutId.CampusFeed, HomeShortcutId.Sport), settings.order.take(2))
         assertEquals(HomeShortcutId.values().size, settings.order.size)
         assertTrue(settings.order.containsAll(HomeShortcutId.values().toList()))
     }

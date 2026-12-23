@@ -76,9 +76,10 @@ class AppearanceStylePolicyTest {
     }
 
     @Test
-    fun missingOrInvalidPersistedPreferenceTriggersFirstRunDetection() {
-        assertEquals(AppearanceStyle.Auto, AppearanceStyle.parse(null))
-        assertEquals(AppearanceStyle.Auto, AppearanceStyle.parse("not-a-style"))
+    fun missingInvalidOrLegacyAutomaticPreferenceFallsBackToLiquidGlass() {
+        assertEquals(AppearanceStyle.Glass, AppearanceStyle.parse(null))
+        assertEquals(AppearanceStyle.Glass, AppearanceStyle.parse("not-a-style"))
+        assertEquals(AppearanceStyle.Glass, AppearanceStyle.parse("Auto"))
         assertEquals(AppearanceStyle.COUI, AppearanceStyle.parse("COUI"))
     }
 }

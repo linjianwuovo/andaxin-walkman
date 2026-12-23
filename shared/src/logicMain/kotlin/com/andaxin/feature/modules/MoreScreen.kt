@@ -27,8 +27,8 @@ private val MORE = listOf(
     "公告" to "notice",
     // 凡是"要不要响、响在哪、系统让不让响"都收在那一屏里（上课提醒以前挂在「我的」最底下）
     "通知设置" to "notify",
+    "首页设置" to "home/settings",
     "校园资讯" to "campus/feed",
-    "全局搜索" to "campus/search",
     "站内消息" to "site-message",
     "好友与分组" to "friends",
     "校园服务" to "services",

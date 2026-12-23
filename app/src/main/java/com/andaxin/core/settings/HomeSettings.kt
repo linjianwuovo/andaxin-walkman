@@ -23,7 +23,6 @@ enum class HomeShortcutId {
     AiClass,
     Affair,
     CampusFeed,
-    CampusSearch,
 }
 
 /**

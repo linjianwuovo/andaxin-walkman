@@ -20,7 +20,7 @@
   <main>
     <header class="top"><h1 class="heading" id="page-title">签到</h1><a class="back" href="andaxin-demo://back" aria-label="返回"><svg viewBox="0 0 14 23" aria-hidden="true"><path d="m12 1.5-10 10 10 10"></path></svg></a></header>
     <section class="card info-card"><p class="label-title" id="info-title">宿舍签到 · 本地动画预览</p><p class="muted" id="date"></p><p class="status" id="info-status">本地预览 · 未签到</p></section>
-    <section class="card action-card"><p class="label-title" id="action-title">本地演示模式</p><p class="muted" id="action-desc">只播放界面动画；不定位、不上传照片、不请求签到接口。</p><div class="action-row"><div id="action-mount"></div></div><button class="reset" id="reset" type="button" hidden>重新开始</button></section>
+    <section class="card action-card"><p class="label-title" id="action-title">本地演示模式</p><p class="muted" id="action-desc">只播放界面动画；不定位、不上传照片、不请求签到接口。</p><div class="action-row"><div id="action-mount"></div></div></section>
     <p class="note" id="note">演示完成也不会写入签到记录。</p>
   </main>
   <script src="sweep.js"></script>
@@ -31,7 +31,6 @@
       const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
       let controller=null;
       let running=false;
-      let done=false;
       const setText=(id,text)=>{byId(id).textContent=text;};
       const showPreview=()=>{
         setText("page-title","签到");
@@ -40,38 +39,22 @@
         setText("action-title","本地演示模式");
         setText("action-desc","只播放界面动画；不定位、不上传照片、不请求签到接口。");
         setText("note","演示完成也不会写入签到记录。");
-        byId("reset").hidden=true;
-      };
-      const showResult=()=>{
-        done=true;
-        running=false;
-        setText("page-title","演示结果");
-        setText("info-title","本地动画已完成");
-        setText("info-status","签到状态：未签到");
-        setText("action-title","重新播放");
-        setText("action-desc","再次播放同一段本地演示，不会提交签到。");
-        setText("note","此预览不会写入或同步任何签到数据。");
-        byId("reset").hidden=false;
       };
       const onAction=async()=>{
-        if(done)return;
+        if(running)return;
         running=true;
         await wait(1400);
+        setText("info-status","签到状态：已签到");
+        setText("note","本地演示完成，未写入签到记录。");
+        running=false;
       };
       const today=new Date();
       byId("date").textContent=[today.getFullYear(),String(today.getMonth()+1).padStart(2,"0"),String(today.getDate()).padStart(2,"0")].join("-")+"  00:00 ~ 23:59";
       controller=window.LiquidGlassAction.mount(byId("action-mount"),{
-        label:"开始本地演示",
-        pendingLabel:"演示中…",
-        successLabel:"演示完成",
-        onAction,
-        sweep:{change:showResult,from:"center",colors:["#0b3fb8","#0a6cff","#5aa9ff","#d6e9ff"]}
-      });
-      byId("reset").addEventListener("click",()=>{
-        if(running)return;
-        done=false;
-        controller.reset();
-        showPreview();
+        label:"签到",
+        pendingLabel:"签到中…",
+        successLabel:"签到成功",
+        onAction
       });
       showPreview();
     })();

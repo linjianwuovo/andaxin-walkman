@@ -486,13 +486,19 @@ class FifSession(
         }
     }
 
-    suspend fun postForm(url: String, fields: List<Pair<String, String>>, auth: String?): String {
+    suspend fun postForm(
+        url: String,
+        fields: List<Pair<String, String>>,
+        auth: String?,
+        extraHeaders: Map<String, String> = emptyMap(),
+    ): String {
         val form = okhttp3.FormBody.Builder().apply { fields.forEach { (k, v) -> add(k, v) } }.build()
         val builder = Request.Builder().url(url).post(form)
             .header("User-Agent", WEB_UA)
             .header("Accept", "application/json, text/plain, */*")
         if (auth != null) builder.header("authorization", auth)
         builder.header("Visit-Type", "mobile")
+        extraHeaders.forEach { (k, v) -> builder.header(k, v) }
         val req = builder.build()
         return withIo {
             client.newCall(req).execute().use { resp ->

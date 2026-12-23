@@ -838,6 +838,217 @@ class FifApi(private val fif: FifSession) {
         sent.optString("message").ifBlank { "签到成功" }
     }
 
+    // ── 作业：列表走 sttp，详情/提交走 izuoye（jtzy 只放请求头，不带 FIF auth）──
+    private var hwPass: HomeworkPass? = null
+
+    private data class HomeworkPass(
+        val cwId: String,
+        val teachClassId: String,
+        val jtzy: String,
+        val schoolId: String,
+        val userId: String,
+        val teaCwId: String,
+        val uid: String,
+    )
+
+    private suspend fun <T> hwTry(block: suspend () -> T): Result<T> = try {
+        Result.success(block())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+    private fun hwStr(o: JSONObject, key: String): String = if (o.isNull(key)) "" else o.optString(key)
+
+    private fun hwOk(status: String): Boolean {
+        val s = status.trim().lowercase()
+        return s.isBlank() || s == "success" || s == "ok" || s == "1" || s == "200" || s == "0"
+    }
+
+    private fun hwMsg(root: JSONObject, fallback: String): String =
+        hwStr(root, "message").ifBlank { hwStr(root, "msg").ifBlank { hwStr(root, "error").ifBlank { fallback } } }
+
+    private suspend fun izuPost(path: String, p: HomeworkPass, fields: List<Pair<String, String>>): JSONObject {
+        val body = fif.postForm("https://izuoye.fifedu.com$path", fields, null, mapOf("jtzy" to p.jtzy))
+        return try {
+            JSONObject(body)
+        } catch (e: Exception) {
+            throw Exception("作业平台返回的不是 JSON：${body.take(60)}")
+        }
+    }
+
+    private fun izuOk(root: JSONObject, fallback: String) {
+        val code = hwStr(root, "code").ifBlank { hwStr(root, "status") }
+        if (hwOk(code)) return
+        throw Exception(hwMsg(root, fallback))
+    }
+
+    private suspend fun homeworkPass(cwId: String, teachClassId: String): HomeworkPass {
+        val cached = hwPass
+        if (cached != null && cached.cwId == cwId && cached.teachClassId == teachClassId) return cached
+        val ids = fif.ensure().getOrThrow()
+        val auth = fif.authHeader() ?: throw Exception("FIF 登录已失效，请重新登录。")
+        val url = "$STTP/coursecenter-interaction/ai/homework/getHomeworkDetaisIndexUrl" +
+            "?userName=${enc(ids.userName)}&appId=akt&classId=${enc(teachClassId)}&applyType=1&cwId=${enc(cwId)}"
+        val root = fif.getJson(url, auth)
+        val status = hwStr(root, "status")
+        if (!hwOk(status)) throw Exception(hwMsg(root, "没拿到作业详情入口"))
+        val entry = hwStr(root, "data")
+        if (entry.isBlank()) throw Exception(hwMsg(root, "作业入口是空的"))
+        val pass = HomeworkPass(
+            cwId = cwId,
+            teachClassId = teachClassId,
+            jtzy = hwParam(entry, "jtzy"),
+            schoolId = hwParam(entry, "schoolId"),
+            userId = hwParam(entry, "userId"),
+            teaCwId = hwParam(entry, "cwId"),
+            uid = hwParam(entry, "uid"),
+        )
+        if (pass.jtzy.isBlank() || pass.schoolId.isBlank() || pass.userId.isBlank() || pass.teaCwId.isBlank()) {
+            throw Exception("作业入口参数不全")
+        }
+        hwPass = pass
+        return pass
+    }
+
+    /** 某门课下的作业。status 是字符串，data.dataList 按天分组，每组再挂 fileList。 */
+    suspend fun homeworkList(courseId: String, teachClassId: String): Result<List<AiHomework>> = hwTry {
+        val ids = fif.ensure().getOrThrow()
+        val url = "$STTP/coursecenter-interaction/izuoye/homework/public/listStudent" +
+            "?courseId=${enc(courseId)}&teachClassId=${enc(teachClassId)}&isAll=0&page=1&size=1000&type=1&appKey=aikt" +
+            "&userName=${enc(ids.userName)}"
+        val root = fif.getJson(url)
+        if (!hwOk(hwStr(root, "status"))) throw Exception(hwMsg(root, "作业列表没拉到"))
+        val out = ArrayList<AiHomework>()
+        val groups = root.optJSONObject("data")?.optJSONArray("dataList") ?: JSONArray()
+        for (i in 0 until groups.length()) {
+            val g = groups.optJSONObject(i) ?: continue
+            val files = g.optJSONArray("fileList") ?: continue
+            for (j in 0 until files.length()) {
+                val f = files.optJSONObject(j) ?: continue
+                val id = hwStr(f, "id")
+                if (id.isBlank()) continue
+                out += AiHomework(
+                    id = id,
+                    title = hwStr(f, "jobTitle").ifBlank { hwStr(f, "title") },
+                    endTime = hwStr(f, "endTime"),
+                    jobState = hwStr(f, "jobState"),
+                    score = hwStr(f, "score"),
+                )
+            }
+        }
+        out
+    }
+
+    suspend fun homeworkDetail(cwId: String, teachClassId: String): Result<AiHomeworkDetail> = hwTry {
+        val p = homeworkPass(cwId, teachClassId)
+        val root = izuPost("/kyxl-homework/oral/cw/public/getTeaWorkDetail", p, listOf(
+            "schoolId" to p.schoolId,
+            "userId" to p.userId,
+            "teaCwId" to p.teaCwId,
+            "uid" to p.uid,
+            "classId" to p.teachClassId,
+            "studentId" to p.userId,
+        ))
+        izuOk(root, "作业详情没拉到")
+        val d = root.optJSONObject("data") ?: throw Exception("作业详情是空的")
+        AiHomeworkDetail(
+            teaCwId = hwStr(d, "teaCwId").ifBlank { p.teaCwId },
+            title = hwStr(d, "cwTitle"),
+            htmlContent = hwStr(d, "teaCwContent").ifBlank { hwStr(d, "showContent") },
+            startTime = hwStr(d, "cwStartTimeFormat"),
+            deadline = hwStr(d, "cwDeadlineFormat"),
+            teacherName = hwStr(d, "creatorUserName"),
+            cwDeadlineFormat = hwStr(d, "cwDeadlineFormat"),
+        )
+    }
+
+    /** 同学提交列表，按 10 条一页；响应里的 datalist 就是小写。 */
+    suspend fun studentWorks(
+        cwId: String,
+        teachClassId: String,
+        cwDeadline: String,
+        page: Int,
+    ): Result<List<AiStudentWork>> = hwTry {
+        val p = homeworkPass(cwId, teachClassId)
+        val root = izuPost("/kyxl-homework/oral/cw/public/getStuWorkList", p, listOf(
+            "schoolId" to p.schoolId,
+            "userId" to p.userId,
+            "teaCwId" to p.teaCwId,
+            "cwType" to "3",
+            "cwStatus" to "2",
+            "classId" to p.teachClassId,
+            "studentId" to p.userId,
+            "currentPage" to page.toString(),
+            "pageSize" to "10",
+            "viewPermit" to "1",
+            "cwDeadline" to cwDeadline,
+            "correctStatus" to "",
+        ))
+        izuOk(root, "同学提交没拉到")
+        val d = root.optJSONObject("data")
+        val list = d?.optJSONArray("datalist") ?: d?.optJSONArray("dataList") ?: JSONArray()
+        val out = ArrayList<AiStudentWork>()
+        for (i in 0 until list.length()) {
+            val o = list.optJSONObject(i) ?: continue
+            val stuCwId = hwStr(o, "stuCwId").ifBlank { hwStr(o, "uid") }
+            if (stuCwId.isBlank()) continue
+            out += AiStudentWork(
+                stuCwId = stuCwId,
+                studentName = hwStr(o, "studentName"),
+                showContent = hwStr(o, "showContent"),
+                cwStatus = o.optInt("cwStatus", 0),
+                correctStatus = o.optInt("correctStatus", 0),
+                score = hwStr(o, "score"),
+                submitTime = hwStr(o, "submitTimeFormat").ifBlank { hwStr(o, "submitTime") },
+            )
+        }
+        out
+    }
+
+    /** 先拿 stuCwId，再把文本转义成 HTML 段落提交；成功后清掉入口缓存，下次重新取。 */
+    suspend fun submitHomework(cwId: String, teachClassId: String, text: String): Result<String> = hwTry {
+        if (text.isBlank()) throw Exception("作业内容不能为空")
+        val p = homeworkPass(cwId, teachClassId)
+        val storage = izuPost("/kyxl-homework/oral/cw/public/getStorageId", p, listOf(
+            "schoolId" to p.schoolId,
+            "userId" to p.userId,
+            "teaCwId" to p.teaCwId,
+            "classId" to p.teachClassId,
+        ))
+        izuOk(storage, "没拿到作业提交 ID")
+        val stuCwId = hwStr(storage, "data")
+        if (stuCwId.isBlank()) throw Exception("作业提交 ID 是空的")
+        val encoded = hwHtmlEncode(text).replace("\n", "<br/>")
+        val root = izuPost("/kyxl-homework/oral/cw/stu/submitWork", p, listOf(
+            "schoolId" to p.schoolId,
+            "userId" to p.userId,
+            "teaCwId" to p.teaCwId,
+            "classId" to p.teachClassId,
+            "stuCwId" to stuCwId,
+            "showContent" to "<p>$encoded</p>",
+        ))
+        val code = hwStr(root, "code")
+        if (code != "200" && code != "0") throw Exception(hwMsg(root, "提交失败"))
+        hwPass = null
+        "提交成功"
+    }
+
+    private fun hwHtmlEncode(s: String): String = buildString(s.length) {
+        for (ch in s) when (ch) {
+            '&' -> append("&amp;")
+            '<' -> append("&lt;")
+            '>' -> append("&gt;")
+            '"' -> append("&quot;")
+            '\'' -> append("&#39;")
+            else -> append(ch)
+        }
+    }
+
+    private fun hwParam(url: String, key: String): String =
+        com.andaxin.core.net.queryParamOf(url, key).orEmpty()
+
     /** 表单 POST，回根节点。非 2xx 直接把 HTTP 码抛出去，不吞成"空数据"。 */
     private suspend fun postRaw(url: String, form: List<Pair<String, String>>, auth: String?): JSONObject {
         val body = fif.postForm(url, form, auth)
@@ -914,6 +1125,42 @@ class FifApi(private val fif: FifSession) {
 
     }
 }
+
+/** 一门课作业（列表项）。 */
+data class AiHomework(
+    val id: String,
+    val title: String,
+    val endTime: String,
+    val jobState: String,
+    val score: String,
+) {
+    val statusText: String
+        get() = when {
+            score.isNotBlank() && score != "null" -> "${score}分"
+            jobState == "2" -> "已截止"
+            else -> "进行中"
+        }
+}
+
+data class AiHomeworkDetail(
+    val teaCwId: String,
+    val title: String,
+    val htmlContent: String,
+    val startTime: String,
+    val deadline: String,
+    val teacherName: String,
+    val cwDeadlineFormat: String,
+)
+
+data class AiStudentWork(
+    val stuCwId: String,
+    val studentName: String,
+    val showContent: String,
+    val cwStatus: Int,
+    val correctStatus: Int,
+    val score: String,
+    val submitTime: String,
+)
 
 /** 一门课。`courseId`(32) 与 `teachClassId`(19) 是后面所有请求的入参，别拿同一个值填两个。 */
 data class AiCourse(

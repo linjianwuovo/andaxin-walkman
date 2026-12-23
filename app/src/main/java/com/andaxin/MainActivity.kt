@@ -2,10 +2,12 @@ package com.andaxin
 
 import android.content.Intent
 import android.os.Bundle
+import android.util.TypedValue
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,28 +17,25 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.andaxin.app.LocalAppGraph
 import com.andaxin.core.design.AndaXinTheme
+import com.andaxin.core.launcher.LauncherIcons
 import com.andaxin.core.settings.Appearance
-import com.andaxin.core.settings.AppearanceStyle
-import com.andaxin.core.settings.AndroidRomDetector
 import com.andaxin.core.settings.BarMaterial
-import com.andaxin.core.settings.RomSnapshot
-import com.andaxin.core.settings.resolveAppearanceStyle
 import com.andaxin.core.store.Session
 import com.andaxin.shell.RootShell
+import com.andaxin.shell.StartupCurtain
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.neoruaa.glasmio.glass.render.configureGlassDynamicRange
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -54,83 +53,76 @@ class MainActivity : ComponentActivity() {
         askTab(graph, intent)
         setContent {
             var initial by remember { mutableStateOf<Appearance?>(null) }
-            var initialRom by remember { mutableStateOf<RomSnapshot?>(null) }
             var initialSession by remember { mutableStateOf<Session?>(null) }
+            var curtainVisible by rememberSaveable { mutableStateOf(true) }
             LaunchedEffect(Unit) {
                 val preferences = graph.store.snapshot()
                 val loaded = runCatching { graph.appearance.fromPreferences(preferences) }.getOrDefault(Appearance())
-                val session = runCatching { graph.session.fromPreferences(preferences) }.getOrDefault(Session())
-                initialSession = session
-                if (loaded.style == AppearanceStyle.Auto) {
-                    val detector = AndroidRomDetector()
-                    val build = detector.buildIdentifiers()
-                    val buildStyle = resolveAppearanceStyle(AppearanceStyle.Auto, build)
-                    val firstFrameAppearance = loaded.copy(style = buildStyle)
-                    initialRom = build
-                    applyGlassDynamicRange(firstFrameAppearance)
-                    initial = firstFrameAppearance
-                    withFrameNanos { }
-                    val snapshot = if (buildStyle == AppearanceStyle.Xiaomi) build else {
-                        withContext(Dispatchers.IO) { detector.snapshot(build) }
-                    }
-                    val detectedAppearance = loaded.copy(
-                        style = resolveAppearanceStyle(AppearanceStyle.Auto, snapshot),
-                    )
-                    initialRom = snapshot
-                    applyGlassDynamicRange(detectedAppearance)
-                    initial = detectedAppearance
-                    graph.appearance.save(detectedAppearance)
-                } else {
-                    applyGlassDynamicRange(loaded)
-                    initial = loaded
-                }
+                initialSession = runCatching { graph.session.fromPreferences(preferences) }.getOrDefault(Session())
+                applyGlassDynamicRange(loaded)
+                initial = loaded
             }
-            val appearanceFlow = remember(initial) {
-                graph.appearance.state
-                    .map { stored -> if (stored.style == AppearanceStyle.Auto) initial ?: stored else stored }
-                    .catch { emit(initial ?: Appearance()) }
-            }
-            val appearance by appearanceFlow.collectAsStateWithLifecycle(
-                initialValue = initial ?: Appearance(),
-            )
-            val rom = remember(initial) { initialRom }
+            val appearance by graph.appearance.state
+                .catch { emit(initial ?: Appearance()) }
+                .collectAsStateWithLifecycle(
+                    initialValue = initial ?: Appearance(),
+                )
             val appDark = when (appearance.dayNight) {
                 com.andaxin.core.settings.DayNight.System -> isSystemInDarkTheme()
                 com.andaxin.core.settings.DayNight.Light -> false
                 com.andaxin.core.settings.DayNight.Dark -> true
             }
-            SideEffect {
-                WindowCompat.getInsetsController(window, window.decorView)
-                    .isAppearanceLightStatusBars = !appDark
-            }
             LaunchedEffect(initial, glassHdrOutput(appearance)) {
                 val startupAppearance = initial ?: return@LaunchedEffect
                 if (glassHdrOutput(appearance) != glassHdrOutput(startupAppearance)) recreate()
             }
-            if (initial == null) {
-                AndaXinTheme(
-                    dayNight = appearance.dayNight,
-                    accentHex = appearance.accent,
-                    style = AppearanceStyle.Glass,
-                ) {
-                    Box(
-                        modifier = Modifier.fillMaxSize().background(Color(0xFF2563EB)),
-                    )
+            LaunchedEffect(initial != null) {
+                if (initial != null) {
+                    // 系统启动页已经画了同一块底色；这里再多留一小拍，让遮罩收得完整。
+                    delay(420)
+                    curtainVisible = false
                 }
-            } else {
-                AndaXinTheme(
-                    dayNight = appearance.dayNight,
-                    accentHex = appearance.accent,
-                    style = resolveAppearanceStyle(appearance.style, rom),
-                ) {
-                    CompositionLocalProvider(LocalAppGraph provides graph) {
-                        Box(Modifier.fillMaxSize()) {
-                         RootShell(
-                             initialSession ?: Session(),
-                             localSweepDemo = BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_LOCAL_SWEEP_DEMO, false),
-                         )
+            }
+            val curtainAlpha by animateFloatAsState(
+                targetValue = if (curtainVisible) 1f else 0f,
+                animationSpec = tween(durationMillis = 320),
+                label = "startupCurtain",
+            )
+            val launcher = remember { LauncherIcons.current(this@MainActivity) }
+            val splashBackground = remember { Color(splashBackgroundColor()) }
+            SideEffect {
+                val onSplash = curtainVisible || curtainAlpha > 0f
+                WindowCompat.getInsetsController(window, window.decorView)
+                    .isAppearanceLightStatusBars = if (onSplash) {
+                        splashBackground.luminance() > 0.55f
+                    } else {
+                        !appDark
+                    }
+            }
+            Box(Modifier.fillMaxSize()) {
+                if (initial != null) {
+                    AndaXinTheme(
+                        dayNight = appearance.dayNight,
+                        accentHex = appearance.accent,
+                        style = appearance.style,
+                    ) {
+                        CompositionLocalProvider(LocalAppGraph provides graph) {
+                            Box(Modifier.fillMaxSize()) {
+                                RootShell(
+                                    initialSession ?: Session(),
+                                    localSweepDemo = BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_LOCAL_SWEEP_DEMO, false),
+                                )
+                            }
                         }
                     }
+                }
+                if (initial == null || curtainVisible || curtainAlpha > 0f) {
+                    StartupCurtain(
+                        alpha = if (initial == null) 1f else curtainAlpha,
+                        background = splashBackground,
+                        ink = Color(launcher.ink),
+                        bar = Color(launcher.bar),
+                    )
                 }
             }
         }
@@ -148,6 +140,16 @@ class MainActivity : ComponentActivity() {
 
     private fun glassHdrOutput(appearance: Appearance): Boolean =
         appearance.hdr && appearance.material != BarMaterial.Solid
+
+    /** 和当前桌面 alias 的系统启动页取同一块底色；解析不到才退回蓝底。 */
+    private fun splashBackgroundColor(): Int {
+        val value = TypedValue()
+        return if (theme.resolveAttribute(android.R.attr.windowSplashScreenBackground, value, true)) {
+            value.data
+        } else {
+            0xFF2563EB.toInt()
+        }
+    }
 
     /**
      * App 已经开着的时候点通知，系统走的是这一条（PendingIntent 带了 SINGLE_TOP），

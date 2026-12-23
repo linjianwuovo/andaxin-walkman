@@ -503,6 +503,7 @@ private fun Grid(
         mornings.groupBy { it.day }.mapValues { (_, v) -> v.sortedBy { it.course } }
     }
     val morningRows = morningByDay.values.maxOfOrNull { it.size } ?: 0
+    // 只摆有课的周末；周一到周五固定保留（与单日条不冲突）。
     val days = (1..5).toList() + (6..7).filter { it in byDay || it in morningByDay }
     val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     val headerHeight = HEADER_HEIGHT.dp * fontScale
@@ -593,11 +594,12 @@ private fun CourseCell(slot: TimetableSlot, span: Int, now: Boolean, rowH: Dp, c
             Text(
                 slot.course, fontSize = Type.tiny, lineHeight = Type.tinyLine,
                 fontWeight = FontWeight.SemiBold, color = ink.strong,
-                maxLines = if (span < 2) 1 else if (span < 3) 2 else 3, overflow = TextOverflow.Ellipsis,
+                // 两节以上的块里纵向有空间，课名和教室号多给一两行，别被截断。
+                maxLines = if (span < 2) 1 else if (span < 3) 3 else 4, overflow = TextOverflow.Ellipsis,
             )
             if (slot.room.isNotBlank()) Text(
                 shortRoom(slot.room), fontSize = Type.tinier, lineHeight = Type.tinierLine, color = ink.muted,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                maxLines = if (span < 2) 1 else if (span < 3) 2 else 3, overflow = TextOverflow.Ellipsis,
             )
         }
     }

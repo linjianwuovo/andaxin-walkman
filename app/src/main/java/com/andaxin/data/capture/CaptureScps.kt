@@ -7,6 +7,7 @@ import com.andaxin.data.MessageItem
 import com.andaxin.data.NoticeBody
 import com.andaxin.data.NoticeFeed
 import com.andaxin.data.NoticeItem
+import com.andaxin.data.NoticePage
 import com.andaxin.data.TimetableFeed
 import com.andaxin.data.TimetableSlot
 import com.andaxin.data.WeekTable
@@ -147,13 +148,14 @@ class CaptureMessages(private val school: School, private val session: SessionSt
  */
 class CaptureNotices(private val school: School) : NoticeFeed {
 
-    override suspend fun list(): Result<List<NoticeItem>> {
+    /** 校方分页，一页 10 条；cursor 从 1 起，每类都取同一页再合并。 */
+    override suspend fun page(cursor: Int): Result<NoticePage> {
+        val pageNo = cursor.coerceAtLeast(1)
         val typesR = school.post("${School.SCPS}/news/getNewsTypeList.do").mapCatching { School.array(it) }
         val types = typesR.getOrElse { return Result.failure(it) }
-        // 一次只拉一条分类不够看：抓包里"学校要闻"那一类就有 3430 条，
-        // 所以这里把每条分类各拉一页 10 条拼起来，界面上就是一次出的完整列表。
-        val out = ArrayList<NoticeItem>()
+        val out = LinkedHashMap<String, NoticeItem>()
         var firstError: Throwable? = null
+        var anyHasMore = false
         for (i in 0 until types.length()) {
             val t = types.getJSONObject(i)
             val num = t.optString("typeNum")
@@ -162,17 +164,19 @@ class CaptureNotices(private val school: School) : NoticeFeed {
                 "${School.SCPS}/news/getNewsList.do",
                 "isActivity" to "0",
                 "type" to num,
-                "currentPage" to "1",
-                "pageSize" to "10",
+                "currentPage" to pageNo.toString(),
+                "pageSize" to PAGE_SIZE.toString(),
             )
             if (r.isFailure) {
                 firstError = firstError ?: r.exceptionOrNull()
                 continue
             }
-            val arr = School.page(r.getOrThrow())
+            val root = r.getOrThrow()
+            val arr = School.page(root)
+            if (arr.length() >= PAGE_SIZE || totalHasMore(root, pageNo)) anyHasMore = true
             for (k in 0 until arr.length()) {
                 val o = arr.getJSONObject(k)
-                out += NoticeItem(
+                val item = NoticeItem(
                     id = o.optString("id"),
                     title = o.optString("bt"),
                     publishedAt = o.optString("publishTime").substringBeforeLast(':'),
@@ -180,20 +184,38 @@ class CaptureNotices(private val school: School) : NoticeFeed {
                     coverUrl = o.optString("image1").takeIf { it.startsWith("http") },
                     category = t.optString("type"),
                 )
+                out[item.id.ifBlank { item.title + "|" + item.publishedAt }] = item
             }
         }
-        /*
-         * 按发布时间从新到旧重排。以前是"一类十条，接下一类"就交出去 ——
-         * 四五个分类拼在一屏里，日期是来回跳的（学校要闻排完排学院动态，看着像坏了）。
-         * `publishTime` 是 "2026-10-19 10:57" 这种定长格式，字典序就是时间序，不用解析。
-         */
-        out.sortByDescending { it.publishedAt }
-        return if (out.isEmpty()) {
-            // 一条都没拿到时，把服务器/网络给的第一句原话带出去，别只说"没拉到"
-            Result.failure(Exception(firstError?.message ?: "分类是空的，校方没给任何一条公告"))
-        } else {
-            Result.success(out)
+        val list = out.values.sortedByDescending { it.publishedAt }
+        if (list.isEmpty() && pageNo == 1) {
+            return Result.failure(Exception(firstError?.message ?: "分类是空的，校方没给任何一条公告"))
         }
+        if (list.isEmpty() && firstError != null) {
+            return Result.failure(Exception(firstError.message ?: "这一页公告没拉到"))
+        }
+        return Result.success(NoticePage(list, anyHasMore))
+    }
+
+    /** 分页壳如果带 total / totalPage 就按它判；没带就退回“这一页满 10 条就算还有”。 */
+    private fun totalHasMore(root: JSONObject, pageNo: Int): Boolean {
+        val d = root.optJSONObject("data")
+        fun intOf(key: String): Int = when {
+            d != null && d.has(key) && !d.isNull(key) -> d.optInt(key, 0)
+            root.has(key) && !root.isNull(key) -> root.optInt(key, 0)
+            else -> 0
+        }
+        val totalPage = intOf("totalPage").let { if (it > 0) it else intOf("totalPages") }
+        if (totalPage > 0) return pageNo < totalPage
+        val total = intOf("total").let { if (it > 0) it else intOf("totalRecords") }
+        if (total > 0) return pageNo * PAGE_SIZE < total
+        return false
+    }
+
+    override suspend fun list(): Result<List<NoticeItem>> = page(1).mapCatching { it.items }
+
+    private companion object {
+        const val PAGE_SIZE = 10
     }
 
     /**

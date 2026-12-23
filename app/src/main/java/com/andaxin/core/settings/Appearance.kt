@@ -39,8 +39,8 @@ data class Appearance(
      * MainActivity 里交给 glasmio 的 configureGlassDynamicRange（见那里的注释）。
      */
     val hdr: Boolean = false,
-    /** Theme family selected by the user, or Auto to resolve from the system ROM. */
-    val style: AppearanceStyle = AppearanceStyle.Auto,
+    /** Theme family selected by the user; the app defaults to the liquid-glass family. */
+    val style: AppearanceStyle = AppearanceStyle.Glass,
 )
 
 /**

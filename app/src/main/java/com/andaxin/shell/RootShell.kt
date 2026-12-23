@@ -90,11 +90,13 @@ import com.andaxin.core.settings.spec
 import com.andaxin.feature.about.AboutScreen
 import com.andaxin.feature.about.LicenseScreen
 import com.andaxin.feature.aiclass.CourseDetailScreen
+import com.andaxin.feature.aiclass.HomeworkDetailScreen
 import com.andaxin.feature.aiclass.RecordPlayScreen
 import com.andaxin.feature.aiclass.ScanScreen
 import com.andaxin.feature.aiclass.CoursewareScreen
 import com.andaxin.feature.aiclass.QrSignScreen
 import com.andaxin.feature.home.HomeScreen
+import com.andaxin.feature.home.HomeSettingsScreen
 import com.andaxin.feature.me.MeScreen
 import com.andaxin.feature.modules.OnboardingScreen
 import com.andaxin.feature.message.MessageDetailScreen
@@ -220,6 +222,7 @@ object Route {
     const val SHELF = "shelf"
     const val THEME = "theme"
     /** 首页常用入口：显示开关、单双列、卡片顺序。 */
+    const val HOME_SETTINGS = "home/settings"
     const val ABOUT = "about"
     /** 开源许可：GPLv3 §5(d) 要求界面上能看到版权、无担保、许可全文（从「关于」进来）。 */
     const val LICENSES = "licenses"
@@ -289,6 +292,7 @@ object Route {
     const val DEKT = "dekt"
     const val AICLASS = "aiclass"
     const val AICLASS_DETAIL = "aiclass/detail/{id}"
+    const val AICLASS_HOMEWORK = "aiclass/homework/{cwId}/{teachClassId}"
     const val AICLASS_SCAN = "aiclass/scan"
 
     /** 扫码签到：把码里的链接交给带 FIF 会话的 WebView 打开。{u} 是整条 URL。 */
@@ -661,6 +665,7 @@ fun RootShell(
                 )
             }
             page(Route.THEME) { ThemeScreen(onBack = { nav.popBackStack() }) }
+            page(Route.HOME_SETTINGS) { HomeSettingsScreen(onBack = { nav.popBackStack() }) }
             page(Route.ABOUT) {
                 AboutScreen(onBack = { nav.popBackStack() }, open = openPage)
             }
@@ -825,6 +830,19 @@ fun RootShell(
             }
             page(Route.AICLASS_DETAIL, arguments = listOf(idPattern())) { e ->
                 CourseDetailScreen(e.arguments?.getString(ID_ARG).orEmpty(), open = openPage) { nav.popBackStack() }
+            }
+            page(
+                Route.AICLASS_HOMEWORK,
+                arguments = listOf(
+                    androidx.navigation.navArgument("cwId") { defaultValue = "" },
+                    androidx.navigation.navArgument("teachClassId") { defaultValue = "" },
+                ),
+            ) { e ->
+                HomeworkDetailScreen(
+                    cwId = e.arguments?.getString("cwId").orEmpty(),
+                    teachClassId = e.arguments?.getString("teachClassId").orEmpty(),
+                    onBack = { nav.popBackStack() },
+                )
             }
             page(Route.AICLASS_PLAY, arguments = listOf(idPattern())) { e ->
                 RecordPlayScreen(e.arguments?.getString(ID_ARG).orEmpty(), onBack = { nav.popBackStack() })

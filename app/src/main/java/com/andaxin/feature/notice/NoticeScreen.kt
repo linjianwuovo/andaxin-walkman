@@ -15,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import com.andaxin.core.design.appearancePageBackground
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,10 +63,12 @@ fun NoticeScreen(
 ) {
     val model = adxViewModel { NoticeModel(it.notices) }
     val state by model.state.collectAsStateWithLifecycle()
-    // 换分类不重新发请求：数据本来就是一次全拉的，这一层只是筛
-    var picked by remember { mutableStateOf<String?>(null) }
 
     val scroll = rememberScrollState()
+    // 离底 600px 内就续下一页；分类筛选和分页互不干扰，筛选状态存在 Model 里
+    val nearEnd by remember(scroll) {
+        derivedStateOf { scroll.maxValue > 0 && scroll.value >= scroll.maxValue - 600 }
+    }
     // 只有列表这一支需要下拉刷新，详情那一屏没什么可刷的
     Refreshable({ model.refresh() }, modifier.fillMaxSize().appearancePageBackground()) {
         // 把这一屏的滚动范围报给底栏，收起/展开才有判据（见 ShelfPageViewport.kt）。
@@ -86,17 +89,22 @@ fun NoticeScreen(
              * 丸子只摆"这一屏真拿到了的类别"，一条没有的类别不摆（摆一颗点出空列表的丸子是坑人）。
              */
             val cats = state.items.map { it.category }.filter { it.isNotBlank() }.distinct()
-            val activeCategory = picked?.takeIf { cats.size > 1 && it in cats }
+            val activeCategory = state.category?.takeIf { cats.size > 1 && it in cats }
             if (cats.size > 1) {
                 Row(
                     Modifier.horizontalScroll(rememberScrollState()).padding(bottom = Gap.md),
                     horizontalArrangement = Arrangement.spacedBy(Gap.sm),
                 ) {
-                    Chip("全部", activeCategory == null) { picked = null }
-                    cats.forEach { c -> Chip(c, activeCategory == c) { picked = c } }
+                    Chip("全部", activeCategory == null) { model.selectCategory(null) }
+                    cats.forEach { c -> Chip(c, activeCategory == c) { model.selectCategory(c) } }
                 }
             }
             val shown = state.items.filter { activeCategory == null || it.category == activeCategory }
+            LaunchedEffect(nearEnd, scroll.maxValue, shown.size, state.hasMore, state.loadingMore, activeCategory) {
+                if (state.hasMore && !state.loadingMore && shown.isNotEmpty() && (nearEnd || scroll.maxValue == 0)) {
+                    model.loadMore()
+                }
+            }
 
             if (state.firstLoad && state.items.isEmpty()) {
                 Sheet { com.andaxin.shell.EmptyState("正在加载公告…") }
@@ -131,6 +139,29 @@ fun NoticeScreen(
                         if (activeCategory == null) "暂无公告" else "这个分类暂无公告",
                     )
                 }
+            }
+
+            Spacer(Modifier.height(Gap.md))
+            when {
+                state.loadingMore -> Text(
+                    text = "正在加载更多公告…",
+                    fontSize = Type.meta,
+                    color = LocalInk.current.faint,
+                )
+                state.loadMoreError != null -> ErrorLine(
+                    state.loadMoreError.orEmpty(),
+                    retry = { model.loadMore() },
+                )
+                state.hasMore && shown.isNotEmpty() -> Text(
+                    text = "继续往下滑，加载更多",
+                    fontSize = Type.meta,
+                    color = LocalInk.current.faint,
+                )
+                shown.isNotEmpty() -> Text(
+                    text = "没有更多公告了",
+                    fontSize = Type.meta,
+                    color = LocalInk.current.faint,
+                )
             }
 
             Spacer(Modifier.height(Gap.lg))

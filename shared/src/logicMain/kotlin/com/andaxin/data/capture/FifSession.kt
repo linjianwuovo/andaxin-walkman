@@ -544,12 +544,18 @@ class FifSession(
         headers = listOf("User-Agent" to WEB_UA),
     )
 
-    suspend fun postForm(url: String, fields: List<Pair<String, String>>, auth: String?): String {
+    suspend fun postForm(
+        url: String,
+        fields: List<Pair<String, String>>,
+        auth: String?,
+        extraHeaders: Map<String, String> = emptyMap(),
+    ): String {
         val headers = buildList {
             add("User-Agent" to WEB_UA)
             add("Accept" to "application/json, text/plain, */*")
             if (auth != null) add("authorization" to auth)
             add("Visit-Type" to "mobile")
+            extraHeaders.forEach { (k, v) -> add(k to v) }
         }
         val reply = engine.execute(HttpCall(url = url, headers = headers, body = com.andaxin.core.net.HttpBody.Form(fields)))
         if (!reply.isSuccessful) throw IOException("FIF 回了 ${reply.status}")

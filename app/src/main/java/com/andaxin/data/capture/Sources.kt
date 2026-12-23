@@ -108,6 +108,8 @@ class NoticeSource(
 ) : NoticeFeed {
     override suspend fun list() = if (session.signedIn()) capture.list() else local.list()
 
+    override suspend fun page(cursor: Int) = if (session.signedIn()) capture.page(cursor) else local.page(cursor)
+
     override suspend fun detail(id: String) =
         if (session.signedIn()) capture.detail(id) else local.detail(id)
 }

@@ -129,6 +129,7 @@ private val ENTRIES = listOf(
     Entry("运动", "开始与记录", "sport"),
     Entry("运动记录", "明细/维护", "sport/records"),
     Entry("更多功能", "全部入口", "more"),
+    Entry("首页设置", "卡片·单双列·排序", "home/settings"),
     Entry("主题", "材质与玻璃", "theme"),
 )
 

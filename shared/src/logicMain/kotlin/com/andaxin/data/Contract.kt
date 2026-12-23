@@ -43,6 +43,12 @@ data class NoticeItem(
     val category: String = "",
 )
 
+/** 一页公告。cursor 从 1 开始；hasMore 为 false 就别再往下翻了。 */
+data class NoticePage(
+    val items: List<NoticeItem>,
+    val hasMore: Boolean,
+)
+
 data class NoticeBody(
     val title: String,
     val publishedAt: String,
@@ -98,6 +104,7 @@ interface MessageFeed {
 /** 公告。【取证】抓包 1 处 + .do 4 处；封面图 URL 的可达性未验。 */
 interface NoticeFeed {
     suspend fun list(): Result<List<NoticeItem>>
+    suspend fun page(cursor: Int): Result<NoticePage> = list().mapCatching { NoticePage(it, false) }
     suspend fun detail(id: String): Result<NoticeBody>
 }
 

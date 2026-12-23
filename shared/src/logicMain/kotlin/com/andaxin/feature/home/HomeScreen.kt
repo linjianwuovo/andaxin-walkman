@@ -140,7 +140,7 @@ class HomeDeps(
     val loadExtras: suspend () -> Result<HomeExtras>,
     /** 「待办事务」四个数各走各的列表口（app = affairList/toReadList/myAffairList/handledList）。 */
     val todoFeeds: List<ListSource>,
-    /** 常用入口那八格的显示/列数/顺序。null = 不画「首页设置」入口，八格全开按默认序。 */
+    /** 常用入口那八格的显示/列数/顺序。null = 八格全开按默认序。 */
     val homeSettings: com.andaxin.core.settings.HomeSettingsStore? = null,
 )
 
@@ -382,9 +382,8 @@ fun HomeScreen(deps: HomeDeps, open: (String) -> Unit = {}, modifier: Modifier =
             }
 
             /*
-             * 常用入口那八格：逐项显示、单双列、上移下移都收在「首页设置」那一屏，
-             * 口径和安卓 HomeScreen 那一版逐条对齐（HomeShortcutCatalog + HomeSettingsStore）。
-             * 不接 homeSettings 就按默认序全画 —— 那是没装设置仓的宿主，不该连入口一起没了。
+             * 常用入口那八格仍按设置页保存的显示、列数和顺序绘制。
+             * 设置入口位于「我的」页，不在首页额外重复展示。
              */
             val shortcutState by (deps.homeSettings?.state
                 ?: kotlinx.coroutines.flow.flowOf(HomeSettings())).collectAsState(HomeSettings())
@@ -395,7 +394,7 @@ fun HomeScreen(deps: HomeDeps, open: (String) -> Unit = {}, modifier: Modifier =
             if (visibleShortcuts.isEmpty()) {
                 RowLine(
                     title = "常用入口已全部隐藏",
-                    sub = "请重置应用数据后恢复",
+                    sub = "请在「我的」中调整首页入口",
                 )
             } else {
                 ServiceGrid(visibleShortcuts, columns = shortcutState.columns) { item, tileModifier, horizontal ->

@@ -304,12 +304,23 @@ class MessageModel(private val feed: MessageFeed) : SharedViewModel() {
 data class NoticeUiState(
     val firstLoad: Boolean = true,
     val items: List<NoticeItem> = emptyList(),
+    /** 当前选中的分类；存在 Model 里，进详情再返回不会被重置成“全部”。 */
+    val category: String? = null,
+    val hasMore: Boolean = false,
+    val loadingMore: Boolean = false,
+    val loadMoreError: String? = null,
     val error: String? = null,
 )
 
 class NoticeModel(private val feed: NoticeFeed) : SharedViewModel() {
     private val _state = MutableStateFlow(NoticeUiState())
     val state: StateFlow<NoticeUiState> = _state.asStateFlow()
+
+    /** 下一次要拉第几页（从 1 起）；刷新后回到 2。 */
+    private var cursor = 1
+
+    /** 刷新会让在途的“加载更多”结果作废，避免旧页拼到新列表上。 */
+    private var epoch = 0
 
     init {
         reload()
@@ -319,14 +330,83 @@ class NoticeModel(private val feed: NoticeFeed) : SharedViewModel() {
         scope.launch { refresh() }
     }
 
-    /** 挂起版给下拉刷新用：等这一发回来才收指示器。 */
+    /** 下拉刷新：重拉第 1 页，保留下来的分类由界面校验是否还存在。 */
     suspend fun refresh() {
-        val r = try { feed.list() } catch (e: Exception) { Result.failure(e) }
-        _state.value = _state.value.copy(
-            firstLoad = false,
-            items = r.getOrDefault(_state.value.items),
-            error = r.exceptionOrNull()?.message,
+        val my = ++epoch
+        val r = try { feed.page(1) } catch (e: Exception) { Result.failure(e) }
+        if (my != epoch) return
+        val cur = _state.value
+        r.fold(
+            onSuccess = { pg ->
+                cursor = 2
+                _state.value = cur.copy(
+                    firstLoad = false,
+                    items = pg.items,
+                    hasMore = pg.hasMore,
+                    loadingMore = false,
+                    loadMoreError = null,
+                    error = null,
+                )
+            },
+            onFailure = { e ->
+                _state.value = cur.copy(
+                    firstLoad = false,
+                    loadingMore = false,
+                    error = e.message,
+                )
+            },
         )
+    }
+
+    /** 只换筛选，不重新发请求。 */
+    fun selectCategory(category: String?) {
+        if (_state.value.category == category) return
+        _state.value = _state.value.copy(category = category)
+    }
+
+    /** 翻到底自动续页；同一时间只允许一发。 */
+    fun loadMore() {
+        val cur = _state.value
+        if (cur.firstLoad || cur.loadingMore || !cur.hasMore) return
+        val my = epoch
+        val page = cursor
+        _state.value = cur.copy(loadingMore = true, loadMoreError = null)
+        scope.launch {
+            val r = try { feed.page(page) } catch (e: Exception) { Result.failure(e) }
+            if (my != epoch) return@launch
+            val now = _state.value
+            r.fold(
+                onSuccess = { pg ->
+                    if (pg.items.isEmpty()) {
+                        _state.value = now.copy(loadingMore = false, hasMore = false)
+                    } else {
+                        cursor = page + 1
+                        _state.value = now.copy(
+                            items = mergeNotices(now.items, pg.items),
+                            loadingMore = false,
+                            hasMore = pg.hasMore,
+                            loadMoreError = null,
+                        )
+                    }
+                },
+                onFailure = { e ->
+                    _state.value = now.copy(
+                        loadingMore = false,
+                        loadMoreError = e.message ?: "这一页没拉到",
+                    )
+                },
+            )
+        }
+    }
+
+    private fun mergeNotices(old: List<NoticeItem>, new: List<NoticeItem>): List<NoticeItem> {
+        val seen = HashSet<String>()
+        val out = ArrayList<NoticeItem>(old.size + new.size)
+        for (item in old + new) {
+            val key = item.id.ifBlank { item.title + "|" + item.publishedAt }
+            if (seen.add(key)) out += item
+        }
+        return out.sortedByDescending { it.publishedAt }
     }
 
     // 详情不再挂在这份状态上：10-22 深夜那条「公告点进去、系统返回手势把整个应用退了」

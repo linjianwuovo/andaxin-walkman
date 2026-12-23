@@ -108,6 +108,7 @@ private val ENTRIES = listOf(
     Entry("运动", "开始与记录", "sport", R.drawable.ic_entry_sport, R.drawable.ic_entry_sport_accent),
     Entry("运动记录", "明细/维护", "sport/records", R.drawable.ic_entry_sportlog, R.drawable.ic_entry_sportlog_accent),
     Entry("更多功能", "全部入口", "more", R.drawable.ic_entry_more, R.drawable.ic_entry_more_accent),
+    Entry("首页设置", "卡片·单双列·排序", "home/settings", R.drawable.ic_entry_card, R.drawable.ic_entry_card_accent),
     Entry("主题", "材质与玻璃", "theme", R.drawable.ic_entry_theme, R.drawable.ic_entry_theme_accent),
     Entry("关于", BuildConfig.VERSION_NAME, "about", R.drawable.ic_entry_about, R.drawable.ic_entry_about_accent),
 )
@@ -234,7 +235,7 @@ private fun EntryGrid(entries: List<Entry>, open: (String) -> Unit) {
     val groups = listOf(
         "常用服务" to setOf("affair", "dorm", "card", "repair", "sport", "sport/records", "music"),
         "学习与学分" to setOf("aiclass", "opencourse", "group", "exam", "dekt", "credit", "labor", "holiday"),
-        "设置与信息" to setOf("more", "theme", "about"),
+        "设置与信息" to setOf("more", "home/settings", "theme", "about"),
     )
     groups.forEach { (label, routes) ->
         val grouped = entries.filter { it.route in routes }

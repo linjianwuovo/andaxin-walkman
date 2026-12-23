@@ -59,7 +59,9 @@ import com.andaxin.core.design.Radius
 import com.andaxin.core.net.RemoteImage
 import com.andaxin.data.capture.AiAttendance
 import com.andaxin.data.capture.AiCourse
+import com.andaxin.data.capture.AiHomeworkDetail
 import com.andaxin.data.capture.AiItem
+import com.andaxin.data.capture.AiStudentWork
 import com.andaxin.data.capture.GroupId
 import com.andaxin.feature.brief.ScaffoldPage
 import com.andaxin.shell.Hairline
@@ -95,6 +97,7 @@ private const val TAB_OTHER = 5
 private const val TAB_MEMBER = 6
 private const val TAB_NOTE = 7
 private const val TAB_CHAPTER = 8
+private const val TAB_HOMEWORK = 9
 
 /**
  * 拉不到的原因写成一句人话。
@@ -104,6 +107,15 @@ private const val TAB_CHAPTER = 8
  */
 private fun whyOf(t: Throwable): String =
     t.message?.takeIf { it.isNotBlank() } ?: "没连上 AI 课堂平台（${t.javaClass.simpleName}）"
+
+/** 服务端作业正文是 HTML；没有富文本渲染器，先把它还原成干净的纯文本再摆出来。 */
+private fun hwPlain(html: String): String =
+    html.replace("<br>", "\n").replace("<br/>", "\n").replace("<br />", "\n")
+        .replace(Regex("</p>", RegexOption.IGNORE_CASE), "\n")
+        .replace(Regex("<[^>]*>"), "")
+        .replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">")
+        .replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&")
+        .trim()
 
 /**
  * 一个群聊入口。只从服务端真给的 [GroupId.imGroupId] 开聊；
@@ -185,10 +197,23 @@ fun CourseDetailScreen(courseId: String, open: (String) -> Unit, onBack: () -> U
             TAB_MEMBER -> "没有成员信息。"
             TAB_NOTE -> "还没有笔记。"
             TAB_CHAPTER -> "这一门没有章节。"
+            TAB_HOMEWORK -> "这一门没有作业。"
             else -> "这门课还没建小组。"
         }
         loads[tab] = loadPastFirstBlip {
             when (tab) {
+                TAB_HOMEWORK -> graph.fifApi.homeworkList(c.courseId, c.teachClassId).map { list ->
+                    list.map { hw ->
+                        AiItem(
+                            id = hw.id,
+                            title = hw.title.ifBlank { "未命名作业" },
+                            sub = hw.endTime,
+                            right = hw.statusText,
+                            extra = mapOf("teachClassId" to c.teachClassId),
+                        )
+                    }
+                }
+
                 TAB_COURSEWARE -> graph.fif.ensure().mapCatching { ids ->
                     graph.fifApi.courseware(c.courseId, c.teachClassId, ids.memberUserId)
                 }
@@ -334,7 +359,7 @@ fun CourseDetailScreen(courseId: String, open: (String) -> Unit, onBack: () -> U
             horizontalArrangement = Arrangement.spacedBy(Gap.sm),
             modifier = Modifier.horizontalScroll(rememberScrollState()),
         ) {
-            listOf("课件", "直录播", "考勤", "上课", "小组", "其他资源", "成员", "笔记", "章节").forEachIndexed { i, name ->
+            listOf("课件", "直录播", "考勤", "上课", "小组", "其他资源", "成员", "笔记", "章节", "作业").forEachIndexed { i, name ->
                 Chip(name, i == tab) { tab = i }
             }
         }
@@ -369,6 +394,7 @@ fun CourseDetailScreen(courseId: String, open: (String) -> Unit, onBack: () -> U
                 // 能点进去的只有两栏：直录播进播放器、章节里的"节"展开它挂的内容。
                 // 其余栏的条目没有下一步，给它们挂个不会响的 clickable 比不挂更坏（点了没反应看着像坏了）
                 val live = tab == TAB_LIVE
+                val homework = tab == TAB_HOMEWORK
                 val section = tab == TAB_CHAPTER && item.extra["leaf"] == "true"
                 // 课件/其他资源：点进去看页 —— 一条 PPT 在官方那边是"一页一图"（`viewCoursewareTeacher`）。
                 // 原文件那条直链（列表这一发就带着）顺手递一手，进去才有"下载原文件"那颗按钮 ——
@@ -382,6 +408,12 @@ fun CourseDetailScreen(courseId: String, open: (String) -> Unit, onBack: () -> U
                         .padding(bottom = Gap.sm)
                         .then(
                             when {
+                                homework -> Modifier.pressClick {
+                                    open(
+                                        "aiclass/homework/" + android.net.Uri.encode(item.id) +
+                                            "/" + android.net.Uri.encode(item.extra["teachClassId"].orEmpty())
+                                    )
+                                }
                                 chatId.isNotBlank() -> Modifier.pressClick {
                                     open(
                                         BetaTools.routeGroupChatPrefix +
@@ -513,6 +545,257 @@ private fun SignCounts(a: AiAttendance) {
     }
 }
 
+@Composable
+fun HomeworkDetailScreen(cwId: String, teachClassId: String, onBack: () -> Unit) {
+    val graph = LocalAppGraph.current
+    val ink = LocalInk.current
+    val accent = appearancePrimary()
+    val controlHeight = maxOf(48.dp, 24.dp * LocalDensity.current.fontScale + 24.dp)
+    var detail by remember { mutableStateOf<AiHomeworkDetail?>(null) }
+    var detailWhy by remember { mutableStateOf<String?>(null) }
+    var detailBusy by remember { mutableStateOf(true) }
+    var reload by remember { mutableIntStateOf(0) }
+    var works by remember { mutableStateOf<List<AiStudentWork>>(emptyList()) }
+    var worksPage by remember { mutableIntStateOf(1) }
+    var worksHasMore by remember { mutableStateOf(false) }
+    var worksWhy by remember { mutableStateOf<String?>(null) }
+    var worksBusy by remember { mutableStateOf(false) }
+    var worksReload by remember { mutableIntStateOf(0) }
+    var text by remember { mutableStateOf("") }
+    var submitBusy by remember { mutableStateOf(false) }
+    var submitMsg by remember { mutableStateOf<String?>(null) }
+    var submitOk by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(cwId, teachClassId, reload) {
+        detailBusy = true
+        detailWhy = null
+        detail = null
+        graph.fifApi.homeworkDetail(cwId, teachClassId).fold(
+            onSuccess = { detail = it },
+            onFailure = { detailWhy = whyOf(it) },
+        )
+        detailBusy = false
+    }
+
+    LaunchedEffect(detail?.teaCwId, worksReload) {
+        val d = detail ?: return@LaunchedEffect
+        worksBusy = true
+        worksWhy = null
+        graph.fifApi.studentWorks(cwId, teachClassId, d.cwDeadlineFormat, 1).fold(
+            onSuccess = { list ->
+                works = list
+                worksPage = 2
+                worksHasMore = list.size >= 10
+            },
+            onFailure = {
+                works = emptyList()
+                worksHasMore = false
+                worksWhy = whyOf(it)
+            },
+        )
+        worksBusy = false
+    }
+
+    fun loadMoreWorks() {
+        if (worksBusy || !worksHasMore) return
+        val d = detail ?: return
+        worksBusy = true
+        worksWhy = null
+        val page = worksPage
+        scope.launch {
+            graph.fifApi.studentWorks(cwId, teachClassId, d.cwDeadlineFormat, page).fold(
+                onSuccess = { list ->
+                    works = (works + list).distinctBy { it.stuCwId }
+                    worksPage = page + 1
+                    worksHasMore = list.size >= 10
+                },
+                onFailure = { worksWhy = whyOf(it) },
+            )
+            worksBusy = false
+        }
+    }
+
+    fun submit() {
+        val content = text.trim()
+        if (content.isEmpty()) {
+            submitOk = false
+            submitMsg = "作业内容不能为空"
+            return
+        }
+        if (submitBusy) return
+        submitBusy = true
+        submitMsg = null
+        scope.launch {
+            graph.fifApi.submitHomework(cwId, teachClassId, content).fold(
+                onSuccess = {
+                    submitOk = true
+                    submitMsg = it
+                    text = ""
+                    worksReload++
+                },
+                onFailure = {
+                    submitOk = false
+                    submitMsg = it.message ?: "提交失败"
+                },
+            )
+            submitBusy = false
+        }
+    }
+
+    ScaffoldPage(title = detail?.title?.takeIf { it.isNotBlank() } ?: "作业详情", onBack = onBack) {
+        when {
+            detailBusy && detail == null -> Sheet {
+                Text("正在加载作业…", fontSize = Type.body, color = ink.muted)
+            }
+            detailWhy != null -> Sheet {
+                Text("作业暂不可用", fontSize = Type.body, fontWeight = FontWeight.Medium, color = ink.strong)
+                Spacer(Modifier.height(Gap.xs))
+                Text(detailWhy.orEmpty(), fontSize = Type.meta, lineHeight = Type.metaLine, color = ink.muted)
+                Spacer(Modifier.height(Gap.sm))
+                SecondaryActionButton(
+                    onClick = { reload++ },
+                    sampleBackdrop = false,
+                    modifier = Modifier.heightIn(min = controlHeight),
+                ) { Text("重新加载", fontSize = Type.body, color = ink.strong) }
+            }
+            detail != null -> {
+                val d = detail!!
+                Sheet {
+                    Text(
+                        d.title.ifBlank { "未命名作业" },
+                        fontSize = Type.title,
+                        lineHeight = Type.bodyLine,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ink.strong,
+                    )
+                    val meta = listOf(
+                        if (d.teacherName.isNotBlank()) "老师：${d.teacherName}" else "",
+                        if (d.startTime.isNotBlank()) "开始：${d.startTime}" else "",
+                        if (d.deadline.isNotBlank()) "截止：${d.deadline}" else "",
+                    ).filter { it.isNotBlank() }
+                    if (meta.isNotEmpty()) {
+                        Spacer(Modifier.height(Gap.xs))
+                        meta.forEach { line ->
+                            Text(line, fontSize = Type.meta, lineHeight = Type.metaLine, color = ink.muted)
+                        }
+                    }
+                    val body = hwPlain(d.htmlContent)
+                    if (body.isNotBlank()) {
+                        Spacer(Modifier.height(Gap.md))
+                        Text(body, fontSize = Type.body, lineHeight = Type.bodyLine, color = ink.body)
+                    }
+                }
+                Spacer(Modifier.height(Gap.md))
+                Sheet {
+                    Text("提交作业", fontSize = Type.title, fontWeight = FontWeight.SemiBold, color = ink.strong)
+                    Spacer(Modifier.height(Gap.sm))
+                    SecondaryTextField(
+                        value = text,
+                        onValueChange = { text = it; submitMsg = null },
+                        placeholder = "写下你的作业内容",
+                        singleLine = false,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
+                    )
+                    Spacer(Modifier.height(Gap.md))
+                    val canSubmit = !submitBusy && text.isNotBlank()
+                    SecondaryActionButton(
+                        onClick = { submit() },
+                        enabled = canSubmit,
+                        sampleBackdrop = false,
+                        navigationSurfaceColor = accent,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = controlHeight),
+                    ) {
+                        Text(
+                            if (submitBusy) "正在提交…" else "提交作业",
+                            fontSize = Type.body,
+                            fontWeight = FontWeight.Medium,
+                            textAlign = TextAlign.Center,
+                            color = if (canSubmit) appearanceOnPrimary() else ink.faint,
+                        )
+                    }
+                    submitMsg?.let {
+                        Spacer(Modifier.height(Gap.md))
+                        Text(
+                            it,
+                            fontSize = Type.meta,
+                            lineHeight = Type.metaLine,
+                            color = if (submitOk) (if (ink.dark) Palette.NightTeal else Palette.TealInk)
+                            else appearanceError(),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(Gap.xl))
+                Text("同学提交", fontSize = Type.title, fontWeight = FontWeight.SemiBold, color = ink.strong)
+                Spacer(Modifier.height(Gap.md))
+                when {
+                    worksBusy && works.isEmpty() -> Sheet {
+                        Text("正在加载同学提交…", fontSize = Type.body, color = ink.muted)
+                    }
+                    worksWhy != null && works.isEmpty() -> Sheet {
+                        Text("同学提交没拉到", fontSize = Type.body, fontWeight = FontWeight.Medium, color = ink.strong)
+                        Spacer(Modifier.height(Gap.xs))
+                        Text(worksWhy.orEmpty(), fontSize = Type.meta, lineHeight = Type.metaLine, color = ink.muted)
+                        Spacer(Modifier.height(Gap.sm))
+                        SecondaryActionButton(
+                            onClick = { worksReload++ },
+                            sampleBackdrop = false,
+                            modifier = Modifier.heightIn(min = controlHeight),
+                        ) { Text("重新加载", fontSize = Type.body, color = ink.strong) }
+                    }
+                    works.isEmpty() -> Sheet {
+                        Text("还没有同学提交。", fontSize = Type.body, color = ink.faint)
+                    }
+                    else -> {
+                        works.forEach { w ->
+                            Sheet(modifier = Modifier.padding(bottom = Gap.sm)) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        w.studentName.ifBlank { "同学" },
+                                        fontSize = Type.body,
+                                        fontWeight = FontWeight.Medium,
+                                        color = ink.strong,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    if (w.score.isNotBlank() && w.score != "null") {
+                                        Text(w.score + "分", fontSize = Type.meta, color = if (ink.dark) Palette.NightTeal else Palette.TealInk)
+                                    }
+                                }
+                                if (w.submitTime.isNotBlank()) {
+                                    Spacer(Modifier.height(Gap.xxs))
+                                    Text(w.submitTime, fontSize = Type.meta, color = ink.muted)
+                                }
+                                val c = hwPlain(w.showContent)
+                                if (c.isNotBlank()) {
+                                    Spacer(Modifier.height(Gap.xs))
+                                    Text(c, fontSize = Type.body, lineHeight = Type.bodyLine, color = ink.body)
+                                }
+                            }
+                        }
+                        if (worksWhy != null) {
+                            Spacer(Modifier.height(Gap.xs))
+                            Text(worksWhy.orEmpty(), fontSize = Type.meta, lineHeight = Type.metaLine, color = appearanceError())
+                        }
+                        if (worksHasMore) {
+                            Spacer(Modifier.height(Gap.xs))
+                            SecondaryActionButton(
+                                onClick = { loadMoreWorks() },
+                                enabled = !worksBusy,
+                                sampleBackdrop = false,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = controlHeight),
+                            ) { Text(if (worksBusy) "正在加载…" else "加载更多", fontSize = Type.body, color = ink.strong) }
+                        } else if (worksWhy == null) {
+                            Spacer(Modifier.height(Gap.xs))
+                            Text("没有更多了", fontSize = Type.meta, color = ink.faint)
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(Gap.md))
+    }
+}
+
 /** 列表那一屏：扫码入口 + FIF 那侧我上的课。 */
 @Composable
 fun AiClassListScreen(open: (String) -> Unit, onBack: () -> Unit) {
@@ -522,6 +805,10 @@ fun AiClassListScreen(open: (String) -> Unit, onBack: () -> Unit) {
     var why by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
     var retry by remember { mutableIntStateOf(0) }
+    var unread by remember { mutableIntStateOf(0) }
+    var unreadChecked by remember { mutableStateOf(false) }
+    var unreadBusy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(retry) {
         loading = true
         why = null
@@ -529,6 +816,8 @@ fun AiClassListScreen(open: (String) -> Unit, onBack: () -> Unit) {
             onSuccess = { courses = it },
             onFailure = { why = whyOf(it) },
         )
+        unread = graph.fifApi.unread()
+        unreadChecked = true
         loading = false
     }
 
@@ -540,7 +829,6 @@ fun AiClassListScreen(open: (String) -> Unit, onBack: () -> Unit) {
     var codeBusy by remember { mutableStateOf(false) }
     var codeMsg by remember { mutableStateOf<String?>(null) }
     var codeOk by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
 
     val accent = appearancePrimary()
     val controlHeight = maxOf(48.dp, 24.dp * LocalDensity.current.fontScale + 24.dp)
@@ -606,6 +894,39 @@ fun AiClassListScreen(open: (String) -> Unit, onBack: () -> Unit) {
                     color = if (codeOk) (if (ink.dark) Palette.NightTeal else Palette.TealInk)
                     else appearanceError(),
                 )
+            }
+        }
+        Spacer(Modifier.height(Gap.md))
+        val unreadText = when {
+            unreadBusy || !unreadChecked -> "正在检查未读消息…"
+            unread > 0 -> "有 $unread 条未读消息"
+            else -> "暂无未读消息"
+        }
+        Sheet(
+            modifier = Modifier.fillMaxWidth().pressClick {
+                if (!unreadBusy) {
+                    unreadBusy = true
+                    scope.launch {
+                        unread = graph.fifApi.unread()
+                        unreadChecked = true
+                        unreadBusy = false
+                    }
+                }
+            },
+            contentPadding = Gap.lg,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap.md)) {
+                Box(
+                    Modifier.size(40.dp).clip(Radius.field).background(accent.copy(alpha = 0.10f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    GlasmioIcon("bell", contentDescription = null, tint = accent, size = 22.dp)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("课堂通知", fontSize = Type.title, fontWeight = FontWeight.SemiBold, color = ink.strong)
+                    Text(unreadText, fontSize = Type.meta, lineHeight = Type.metaLine, color = ink.muted)
+                }
+                Text("刷新", fontSize = Type.meta, color = accent)
             }
         }
         Spacer(Modifier.height(Gap.md))

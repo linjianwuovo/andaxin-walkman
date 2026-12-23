@@ -316,11 +316,11 @@ fun HomeScreen(open: (String) -> Unit = {}, modifier: Modifier = Modifier) {
                             )
                         }
                     }
-                    // 校历那一行跟着问候语走：它就是"今天算第几周"这句话，不该单独占一个区块。
-                    if (!extras?.calendar.isNullOrBlank()) {
+                    val calendar = extras?.calendar.orEmpty()
+                    if (calendar.isNotBlank()) {
                         Spacer(Modifier.height(Gap.xxs))
                         Text(
-                            extras?.calendar.orEmpty(),
+                            calendar,
                             fontSize = Type.meta,
                             color = ink.faint,
                         )
@@ -359,7 +359,13 @@ fun HomeScreen(open: (String) -> Unit = {}, modifier: Modifier = Modifier) {
             when {
                 upcoming != null -> {
                     Spacer(Modifier.height(Gap.md))
-                    NextClassCard(upcoming, nowMin, ink.dark, Modifier.enterFade(session.generation))
+                    NextClassCard(
+                        upcoming,
+                        nowMin,
+                        ink.dark,
+                        Modifier.enterFade(session.generation),
+                        onOpenAiClass = { open(com.andaxin.shell.Route.AICLASS) },
+                    )
                 }
                 else -> {
                     // 这一格以前要等课表回来（todayKnown）才摆 —— 每次进应用，第一张卡片
@@ -393,13 +399,23 @@ fun HomeScreen(open: (String) -> Unit = {}, modifier: Modifier = Modifier) {
                      */
                     val dormRaw = d?.dormCheckState?.trimStart('—')?.trim().orEmpty()
                     val todayPrefix = java.text.SimpleDateFormat("MM-dd", java.util.Locale.US).format(java.util.Date())
-                    val dormToday = dormRaw.startsWith(todayPrefix)
+                    // 正式数据带 "12-21 22:30"；本地示例和不带日期的口径写 "今晚 22:30"，都算今天。
+                    val dormToday = dormRaw.startsWith(todayPrefix) || dormRaw.startsWith("今晚")
+                    val dormText = dormRaw.removePrefix(todayPrefix).removePrefix("今晚").trim()
+                    val dormMinute = clockMinute(dormText)
+                    val canOpenDorm = dormToday && dormMinute != null && nowMin >= dormMinute
                     MetricCell(
                         label = if (dormToday) "今晚查寝" else "查寝",
-                        value = dormRaw.removePrefix(todayPrefix).trim().ifBlank { "—" },
+                        value = dormText.ifBlank { "—" },
                         unit = "",
                         size = if (dormToday) Type.num else Type.title,
-                        modifier = Modifier.weight(1.4f),
+                        modifier = Modifier.weight(1.4f).then(
+                            if (canOpenDorm) {
+                                Modifier.pressClick(shrink = false) { open(com.andaxin.shell.Route.DORM) }
+                            } else {
+                                Modifier
+                            },
+                        ),
                     )
                 }
                 Spacer(Modifier.height(Gap.md))
@@ -468,7 +484,7 @@ fun HomeScreen(open: (String) -> Unit = {}, modifier: Modifier = Modifier) {
                 Sheet(modifier = Modifier.enterFade()) {
                     RowLine(
                         title = "常用入口已全部隐藏",
-                        sub = "请重置应用数据后恢复",
+                        sub = "请在「我的」中调整首页入口",
                     )
                 }
             } else {
@@ -537,7 +553,13 @@ fun HomeScreen(open: (String) -> Unit = {}, modifier: Modifier = Modifier) {
  * 不再把 10:25–12:00 的课写成 10:25–11:10。
  */
 @Composable
-private fun NextClassCard(slot: TimetableSlot, nowMinute: Int, dark: Boolean, modifier: Modifier = Modifier) {
+private fun NextClassCard(
+    slot: TimetableSlot,
+    nowMinute: Int,
+    dark: Boolean,
+    modifier: Modifier = Modifier,
+    onOpenAiClass: (() -> Unit)? = null,
+) {
     val lastPeriod = slot.startPeriod + slot.periodCount - 1
     val startMin = Periods.startMinute(slot.startPeriod)
     val endMin = Periods.endMinute(lastPeriod)
@@ -545,6 +567,8 @@ private fun NextClassCard(slot: TimetableSlot, nowMinute: Int, dark: Boolean, mo
         ?: 0
     val inClass = startMin != null && nowMinute in startMin until endMin
     val toStart = (startMin ?: 0) - nowMinute
+    // 上课前 20 分钟起，这张蓝卡就是 AI 课堂的入口；上课中继续可点，免得正上课时又点不动。
+    val openAiClass = onOpenAiClass.takeIf { startMin != null && nowMinute >= startMin - 20 }
 
     val pill = when {
         inClass -> "还有 ${(endMin - nowMinute).coerceAtLeast(1)} 分钟下课"
@@ -571,6 +595,7 @@ private fun NextClassCard(slot: TimetableSlot, nowMinute: Int, dark: Boolean, mo
             .clip(shape)
             .background(bg, shape)
             .then(if (glass) Modifier.glassEdge(shape) else Modifier)
+            .then(if (openAiClass != null) Modifier.pressClick(shrink = false, onClick = openAiClass) else Modifier)
             .padding(Gap.lg),
     ) {
         Text(
@@ -700,6 +725,17 @@ private fun SectionBlock(text: String) {
         color = LocalInk.current.muted,
         modifier = Modifier.padding(top = Rhythm.sectionGap, bottom = Gap.xs, start = Gap.xxs),
     )
+}
+
+private val clockMinutePattern = Regex("(\\d{1,2}):(\\d{2})")
+
+/** 把首页查寝串里的 "22:30" 换成当天分钟数；不是钟点（"已签到"、"—"）就不算。 */
+private fun clockMinute(text: String): Int? {
+    val match = clockMinutePattern.find(text) ?: return null
+    val hour = match.groupValues[1].toIntOrNull() ?: return null
+    val minute = match.groupValues[2].toIntOrNull() ?: return null
+    if (hour !in 0..23 || minute !in 0..59) return null
+    return hour * 60 + minute
 }
 
 /** 只在需要时把 host 拿出来用（服务清单的副标题已经不显示了，留着给详情用）。 */

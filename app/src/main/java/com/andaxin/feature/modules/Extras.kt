@@ -110,8 +110,8 @@ private val MORE_GROUPS = listOf(
     "校园生活" to listOf(
         MoreEntry("校园卡", "card", R.drawable.ic_entry_card, R.drawable.ic_entry_card_accent),
         MoreEntry("校园服务", "services", R.drawable.ic_entry_more, R.drawable.ic_entry_more_accent),
+        MoreEntry("首页设置", "home/settings", R.drawable.ic_entry_more, R.drawable.ic_entry_more_accent),
         MoreEntry("校园资讯", "campus/feed", R.drawable.ic_entry_theme, R.drawable.ic_entry_theme_accent),
-        MoreEntry("全局搜索", "campus/search", R.drawable.ic_entry_more, R.drawable.ic_entry_more_accent),
         MoreEntry("好友与分组", "friends", R.drawable.ic_entry_group, R.drawable.ic_entry_group_accent),
         MoreEntry("查寝签到", "dorm", R.drawable.ic_entry_dorm, R.drawable.ic_entry_dorm_accent),
         MoreEntry("体育扫码", "sport/scan", R.drawable.ic_entry_dorm, R.drawable.ic_entry_dorm_accent),
@@ -682,4 +682,3 @@ fun OnboardingScreen(onAgree: () -> Unit) {
         }
     }
 }
-

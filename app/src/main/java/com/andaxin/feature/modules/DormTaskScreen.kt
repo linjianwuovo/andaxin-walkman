@@ -59,8 +59,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewClientCompat
@@ -940,116 +938,74 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
 
 @Composable
 private fun LocalSweepDemoScreen(onBack: () -> Unit) {
-    val ink = LocalInk.current
-    var showingWebDemo by remember { mutableStateOf(false) }
-
-    ScaffoldPage(title = "签到", onBack = onBack, onRefresh = {}) {
-        Box(Modifier.fillMaxWidth()) {
-            Sheet {
-                Text("宿舍签到 · 本地动画预览", fontSize = Type.title, fontWeight = FontWeight.SemiBold, color = ink.strong)
-                Spacer(Modifier.height(Gap.xs))
-                Text("${LocalDate.now()}  00:00 ~ 23:59", fontSize = Type.meta, color = ink.faint)
-                Spacer(Modifier.height(Gap.sm))
-                Text("本地动画预览（未签到）", fontSize = Type.body, fontWeight = FontWeight.Medium, color = ink.muted)
+    var webView by remember { mutableStateOf<WebView?>(null) }
+    DisposableEffect(Unit) {
+        onDispose {
+            webView?.let {
+                it.stopLoading()
+                it.webViewClient = WebViewClientCompat()
+                it.destroy()
             }
+            webView = null
         }
-        Spacer(Modifier.height(Gap.md))
-        Sheet {
-            Text("本地演示模式", fontSize = Type.title, fontWeight = FontWeight.Medium, color = ink.strong)
-            Spacer(Modifier.height(Gap.xs))
-            Text("只播放界面动画；不定位、不上传照片、不请求签到接口。", fontSize = Type.body, color = ink.muted)
-        }
-        Spacer(Modifier.height(Gap.lg))
-        AppearanceButton(onClick = { showingWebDemo = true }, modifier = Modifier.fillMaxWidth()) {
-            Text("播放成功动画（本地演示，不提交）", fontSize = Type.meta, color = appearancePrimary())
-        }
-        Spacer(Modifier.height(Gap.sm))
-        Text("演示完成也不会写入签到记录。", fontSize = Type.micro, color = ink.faint)
-        Spacer(Modifier.height(Gap.xxl))
     }
-    if (showingWebDemo) {
-        val context = LocalContext.current
-        Dialog(
-            onDismissRequest = { showingWebDemo = false },
-            properties = DialogProperties(
-                dismissOnBackPress = true,
-                dismissOnClickOutside = false,
-                usePlatformDefaultWidth = false,
-                decorFitsSystemWindows = false,
-            ),
-        ) {
-            var webView by remember { mutableStateOf<WebView?>(null) }
-            DisposableEffect(Unit) {
-                onDispose {
-                    webView?.let {
-                        it.stopLoading()
-                        it.webViewClient = WebViewClientCompat()
-                        it.destroy()
-                    }
-                    webView = null
+    AndroidView(
+        modifier = Modifier.fillMaxSize(),
+        factory = { viewContext ->
+            val assetLoader = WebViewAssetLoader.Builder()
+                .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(viewContext))
+                .build()
+            WebView(viewContext).apply {
+                webView = this
+                setBackgroundColor(android.graphics.Color.rgb(244, 245, 247))
+                overScrollMode = View.OVER_SCROLL_NEVER
+                settings.apply {
+                    javaScriptEnabled = true
+                    allowFileAccess = false
+                    allowContentAccess = false
+                    domStorageEnabled = false
+                    mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                    javaScriptCanOpenWindowsAutomatically = false
+                    setSupportMultipleWindows(false)
                 }
-            }
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { viewContext ->
-                    val assetLoader = WebViewAssetLoader.Builder()
-                        .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(viewContext))
-                        .build()
-                    WebView(viewContext).apply {
-                        webView = this
-                        setBackgroundColor(android.graphics.Color.rgb(244, 245, 247))
-                        overScrollMode = View.OVER_SCROLL_NEVER
-                        settings.apply {
-                            javaScriptEnabled = true
-                            allowFileAccess = false
-                            allowContentAccess = false
-                            domStorageEnabled = false
-                            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                            javaScriptCanOpenWindowsAutomatically = false
-                            setSupportMultipleWindows(false)
-                        }
-                        webViewClient = object : WebViewClientCompat() {
-                            override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
-                                Log.i("LocalSweepWebView", "pageStarted=$url")
-                            }
-
-                            override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
-                                Log.e("LocalSweepWebView", "rendererGone crashed=${detail.didCrash()} priority=${detail.rendererPriorityAtExit()}")
-                                return true
-                            }
-
-                            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
-                                val uri = request.url
-                                if (uri.scheme == "https" && uri.host == WebViewAssetLoader.DEFAULT_DOMAIN) {
-                                    Log.d("LocalSweepWebView", "asset=${uri.path}")
-                                    return assetLoader.shouldInterceptRequest(uri)
-                                        ?: WebResourceResponse("text/plain", "UTF-8", ByteArrayInputStream(ByteArray(0)))
-                                }
-                                Log.w("LocalSweepWebView", "blocked=${uri.scheme}://${uri.host}${uri.path}")
-                                return WebResourceResponse("text/plain", "UTF-8", ByteArrayInputStream(ByteArray(0)))
-                            }
-
-                            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                                val uri = request.url
-                                Log.i("LocalSweepWebView", "navigation=${uri.scheme}://${uri.host}${uri.path}")
-                                if (uri.scheme == "andaxin-demo" && uri.host == "back") {
-                                    showingWebDemo = false
-                                }
-                                return true
-                            }
-                        }
-                        webChromeClient = object : WebChromeClient() {
-                            override fun onConsoleMessage(message: ConsoleMessage): Boolean {
-                                Log.i("LocalSweepWebView", "console ${message.messageLevel()}: ${message.message()} @ ${message.sourceId()}:${message.lineNumber()}")
-                                return true
-                            }
-                        }
-                        loadUrl("https://${WebViewAssetLoader.DEFAULT_DOMAIN}/assets/sweep-demo/index.html")
+                webViewClient = object : WebViewClientCompat() {
+                    override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                        Log.i("LocalSweepWebView", "pageStarted=$url")
                     }
-                },
-            )
-        }
-    }
+
+                    override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                        Log.e("LocalSweepWebView", "rendererGone crashed=${detail.didCrash()} priority=${detail.rendererPriorityAtExit()}")
+                        return true
+                    }
+
+                    override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
+                        val uri = request.url
+                        if (uri.scheme == "https" && uri.host == WebViewAssetLoader.DEFAULT_DOMAIN) {
+                            Log.d("LocalSweepWebView", "asset=${uri.path}")
+                            return assetLoader.shouldInterceptRequest(uri)
+                                ?: WebResourceResponse("text/plain", "UTF-8", ByteArrayInputStream(ByteArray(0)))
+                        }
+                        Log.w("LocalSweepWebView", "blocked=${uri.scheme}://${uri.host}${uri.path}")
+                        return WebResourceResponse("text/plain", "UTF-8", ByteArrayInputStream(ByteArray(0)))
+                    }
+
+                    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                        val uri = request.url
+                        Log.i("LocalSweepWebView", "navigation=${uri.scheme}://${uri.host}${uri.path}")
+                        if (uri.scheme == "andaxin-demo" && uri.host == "back") onBack()
+                        return true
+                    }
+                }
+                webChromeClient = object : WebChromeClient() {
+                    override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                        Log.i("LocalSweepWebView", "console ${message.messageLevel()}: ${message.message()} @ ${message.sourceId()}:${message.lineNumber()}")
+                        return true
+                    }
+                }
+                loadUrl("https://${WebViewAssetLoader.DEFAULT_DOMAIN}/assets/sweep-demo/index.html")
+            }
+        },
+    )
 }
 
 private fun parseAt(date: String, time: String): LocalDateTime? {

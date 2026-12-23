@@ -13,6 +13,7 @@ import com.andaxin.core.store.WhoIs
 import com.andaxin.feature.home.HeroLook
 import com.andaxin.feature.home.HomeDeps
 import com.andaxin.feature.home.HomeScreen
+import com.andaxin.feature.home.HomeSettingsScreen
 import com.andaxin.feature.me.MeDeps
 import com.andaxin.feature.music.MusicScreen
 import com.andaxin.feature.me.MeScreen
@@ -46,6 +47,7 @@ import com.andaxin.feature.modules.SportsScanScreen
 import com.andaxin.feature.modules.LegacyWebLinksScreen
 import com.andaxin.feature.aiclass.AiClassListScreen
 import com.andaxin.feature.aiclass.CourseDetailScreen
+import com.andaxin.feature.aiclass.HomeworkDetailScreen
 import com.andaxin.feature.modules.CampusCardScreen
 import com.andaxin.feature.modules.CardFlowsScreen
 import com.andaxin.feature.modules.DormBoardScreen
@@ -378,6 +380,12 @@ internal fun IosAppGraph.routeOf(host: UIViewController?, key: String): IosRoute
         key.startsWith("aiclass/detail/") -> IosRoute("课程详情") {
             CourseDetailScreen(courseId = detailId, open = open, onBack = {})
         }
+        key.startsWith("aiclass/homework/") -> {
+            val rest = key.removePrefix("aiclass/homework/").split("/")
+            val cwId = decodeUrl(rest.getOrNull(0).orEmpty())
+            val teachClassId = decodeUrl(rest.getOrNull(1).orEmpty())
+            IosRoute("作业详情") { HomeworkDetailScreen(cwId = cwId, teachClassId = teachClassId, onBack = {}) }
+        }
 
         // 公开课、班级群、课件预览（那一串 id 的形状照安卓那条 Route 常量，不自创）
         key == "opencourse" -> IosRoute("公开课") { OpenCourseListScreen(open = open, onBack = {}) }
@@ -461,6 +469,7 @@ internal fun IosAppGraph.routeOf(host: UIViewController?, key: String): IosRoute
         key == "friends" -> IosRoute("好友与分组") { FriendsScreen(onBack = {}) }
         key == "services" -> IosRoute("校园服务") { CampusServicesScreen(open = open, onBack = {}) }
         key == "official/timetable" -> IosRoute("官方课表") { OfficialTimetableScreen(onBack = {}) }
+        key == "home/settings" -> IosRoute("首页设置") { HomeSettingsScreen(onBack = {}) }
 
         // 群管理：group/detail/<enc>?name=<enc>&type=<enc>&im=<enc>（encodeUrl 后不含 ?&=，可按 ? 切）
         key.startsWith("group/detail/") -> {

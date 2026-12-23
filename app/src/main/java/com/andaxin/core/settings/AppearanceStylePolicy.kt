@@ -11,7 +11,7 @@ enum class AppearanceStyle {
 
     companion object {
         fun parse(value: String?): AppearanceStyle =
-            values().firstOrNull { it.name == value } ?: Auto
+            values().firstOrNull { it.name == value && it != Auto } ?: Glass
     }
 }
 

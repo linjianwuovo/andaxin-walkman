@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,15 +79,17 @@ class NoticeDetailDeps(
 @Composable
 fun NoticeScreen(deps: NoticeDeps, open: (String) -> Unit = {}, modifier: Modifier = Modifier) {
     val state by deps.model.state.collectAsState()
-    // 换分类不重新发请求：数据本来就是一次全拉的，这一层只是筛
-    var picked by remember { mutableStateOf<String?>(null) }
+    val scroll = rememberScrollState()
+    val nearEnd by remember(scroll) {
+        derivedStateOf { scroll.maxValue > 0 && scroll.value >= scroll.maxValue - 600 }
+    }
 
     // 只有列表这一支需要下拉刷新，详情那一屏没什么可刷的
     Refreshable({ deps.model.refresh() }, modifier.fillMaxSize()) {
         Column(
             modifier = modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(horizontal = Gap.screen),
         ) {
             Spacer(Modifier.height(Gap.md))
@@ -99,20 +102,33 @@ fun NoticeScreen(deps: NoticeDeps, open: (String) -> Unit = {}, modifier: Modifi
              * 丸子只摆"这一屏真拿到了的类别"，一条没有的类别不摆（摆一颗点出空列表的丸子是坑人）。
              */
             val cats = state.items.map { it.category }.filter { it.isNotBlank() }.distinct()
+            val activeCategory = state.category?.takeIf { cats.size > 1 && it in cats }
             if (cats.size > 1) {
                 Row(
                     Modifier.horizontalScroll(rememberScrollState()).padding(bottom = Gap.md),
                     horizontalArrangement = Arrangement.spacedBy(Gap.sm),
                 ) {
-                    Chip("全部", picked == null) { picked = null }
-                    cats.forEach { c -> Chip(c, picked == c) { picked = c } }
+                    Chip("全部", activeCategory == null) { deps.model.selectCategory(null) }
+                    cats.forEach { c -> Chip(c, activeCategory == c) { deps.model.selectCategory(c) } }
                 }
             }
-            val shown = state.items.filter { picked == null || it.category == picked }
+            val shown = state.items.filter { activeCategory == null || it.category == activeCategory }
+            LaunchedEffect(nearEnd, scroll.maxValue, shown.size, state.hasMore, state.loadingMore, activeCategory) {
+                if (state.hasMore && !state.loadingMore && shown.isNotEmpty() && (nearEnd || scroll.maxValue == 0)) {
+                    deps.model.loadMore()
+                }
+            }
 
             // 原来一条一行、一行自己画一条分隔线，三十条就是三十块卡片。
             // 现在一张卡里分行，行间细线，时间和来源在右
-            if (shown.isNotEmpty()) {
+            if (state.firstLoad && state.items.isEmpty()) {
+                Text(
+                    text = "正在加载公告…",
+                    fontSize = Type.body,
+                    color = LocalInk.current.faint,
+                    modifier = Modifier.padding(vertical = Gap.md),
+                )
+            } else if (shown.isNotEmpty()) {
                 Sheet {
                     shown.forEachIndexed { i, item ->
                         RowLine(
@@ -130,10 +146,40 @@ fun NoticeScreen(deps: NoticeDeps, open: (String) -> Unit = {}, modifier: Modifi
                         }
                     }
                 }
+            } else if (state.error == null) {
+                Text(
+                    text = if (activeCategory == null) "暂无公告" else "这个分类暂无公告",
+                    fontSize = Type.body,
+                    color = LocalInk.current.faint,
+                    modifier = Modifier.padding(vertical = Gap.md),
+                )
+            }
+
+            Spacer(Modifier.height(Gap.md))
+            when {
+                state.loadingMore -> Text(
+                    text = "正在加载更多公告…",
+                    fontSize = Type.meta,
+                    color = LocalInk.current.faint,
+                )
+                state.loadMoreError != null -> ErrorLine(
+                    state.loadMoreError.orEmpty(),
+                    retry = { deps.model.loadMore() },
+                )
+                state.hasMore && shown.isNotEmpty() -> Text(
+                    text = "继续往下滑，加载更多",
+                    fontSize = Type.meta,
+                    color = LocalInk.current.faint,
+                )
+                shown.isNotEmpty() -> Text(
+                    text = "没有更多公告了",
+                    fontSize = Type.meta,
+                    color = LocalInk.current.faint,
+                )
             }
 
             Spacer(Modifier.height(Gap.lg))
-            state.error?.let { ErrorLine(it) }
+            state.error?.let { ErrorLine(it, retry = { deps.model.reload() }) }
             ShelfTail()
         }
     }

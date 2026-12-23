@@ -7,6 +7,7 @@
         <item name="android:windowBackground">#FF2563EB</item>
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
+        <item name="android:windowLightStatusBar">false</item>
     </style>
     <style name="Theme.AndaXin.Splash.Paper" parent="@android:style/Theme.DeviceDefault.DayNight">
         <item name="android:windowSplashScreenBackground">#FFF4F6F9</item>
@@ -14,6 +15,7 @@
         <item name="android:windowBackground">#FFF4F6F9</item>
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
+        <item name="android:windowLightStatusBar">true</item>
     </style>
     <style name="Theme.AndaXin.Splash.Ink" parent="@android:style/Theme.DeviceDefault.DayNight">
         <item name="android:windowSplashScreenBackground">#FF191C22</item>
@@ -21,6 +23,7 @@
         <item name="android:windowBackground">#FF191C22</item>
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
+        <item name="android:windowLightStatusBar">false</item>
     </style>
     <style name="Theme.AndaXin.Splash.Teal" parent="@android:style/Theme.DeviceDefault.DayNight">
         <item name="android:windowSplashScreenBackground">#FF0D9488</item>
@@ -28,6 +31,7 @@
         <item name="android:windowBackground">#FF0D9488</item>
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
+        <item name="android:windowLightStatusBar">false</item>
     </style>
     <style name="Theme.AndaXin.Splash.Indigo" parent="@android:style/Theme.DeviceDefault.DayNight">
         <item name="android:windowSplashScreenBackground">#FF4338CA</item>
@@ -35,6 +39,7 @@
         <item name="android:windowBackground">#FF4338CA</item>
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
+        <item name="android:windowLightStatusBar">false</item>
     </style>
 
     <!-- Compose owns appearance after the native launch handoff. -->
