@@ -46,4 +46,30 @@ class LastUpdateTest {
         assertTrue(versionNewer("0.9.74", "0.9.73-beta-chat"))
         assertFalse(versionNewer("0.9.73", "0.9.73-beta-chat"))
     }
+
+    @Test
+    fun releaseTagsWithDateSuffixKeepNumericVersion() {
+        assertEquals("0.9.79", versionFromTag("v0.9.79-20261224-stable"))
+        assertEquals("0.9.78", versionFromTag("v0.9.78-beta-chat-20261224-r1"))
+        assertEquals("0.9.80", versionFromTag("v0.9.80"))
+        assertEquals("", versionFromTag("not-a-version"))
+        assertTrue(versionNewer(versionFromTag("v0.9.79-20261224-stable"), "0.9.52"))
+        assertFalse(versionNewer(versionFromTag("v0.9.79-20261224-stable"), "0.9.79"))
+    }
+
+    @Test
+    fun apkUrlComesFromReleaseAssetsInsteadOfLegacyName() {
+        val html = "<a href=\"/linjianwuovo/andaxin-walkman/releases/download/v0.9.79-20261224-stable/AndaXin-0.9.79.apk\">"
+        assertEquals(
+            "https://github.com/linjianwuovo/andaxin-walkman/releases/download/v0.9.79-20261224-stable/AndaXin-0.9.79.apk",
+            apkUrlFromExpandedAssets(html),
+        )
+        assertNull(apkUrlFromExpandedAssets("<a href=\"/x/README.md\">"))
+    }
+
+    @Test
+    fun probeSuffixDoesNotBreakVersionComparison() {
+        assertEquals("0.9.79", plainOf("0.9.79-t1-ui-probe"))
+        assertFalse(versionNewer("0.9.79", "0.9.79-t1-ui-probe"))
+    }
 }

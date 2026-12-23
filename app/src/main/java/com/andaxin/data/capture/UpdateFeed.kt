@@ -88,7 +88,9 @@ class UpdateFeed {
             if (tag.isBlank()) continue
             val isBeta = isBetaTag(tag)
             if (isBeta != beta) continue
-            val version = plainOf(tag.removePrefix("v"))
+            // tag 可能带发布日期/渠道后缀（v0.9.79-20261224-stable），版本号只取最前面的数字段。
+            val version = versionFromTag(tag)
+            if (version.isBlank()) continue
             val r = Release(
                 version = version,
                 tag = tag,
@@ -100,7 +102,26 @@ class UpdateFeed {
         }
         val found = best
             ?: return@withContext Result.failure(Exception("订阅里没找到这条线的 release（beta 线还没发过版？）"))
-        Result.success(UpdateCheck(found, versionNewer(found.version, current), now()))
+        // atom 不提供附件名；读 release 的附件列表，拿到真正的 APK 直链（老版本命名规则会变）。
+        val release = resolveApk(found)
+        Result.success(UpdateCheck(release, versionNewer(release.version, current), now()))
+    }
+
+    private fun resolveApk(release: Release): Release {
+        val html = try {
+            val req = Request.Builder()
+                .url("$BASE/releases/expanded_assets/${release.tag}")
+                .header("User-Agent", UA)
+                .get()
+                .build()
+            Http.client.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) resp.body?.string().orEmpty() else ""
+            }
+        } catch (_: Exception) {
+            ""
+        }
+        val url = apkUrlFromExpandedAssets(html) ?: return release
+        return release.copy(apkUrl = url)
     }
 
     /** `0.8.9` 要比 `0.8.27` 小 —— 按段比数字，不是比字符串。 */
@@ -160,8 +181,27 @@ fun versionNewer(latest: String, current: String): Boolean {
     return false
 }
 
-/** 版本名去掉 `-beta` 及后面的渠道尾巴（`0.9.73-beta-chat` → `0.9.73`）；界面上比"是不是同一版"用这个。 */
-fun plainOf(v: String): String = v.substringBefore("-beta").trim()
+private val LEADING_VERSION = Regex("""^\d+(?:\.\d+)*""")
+private val TAG_VERSION = Regex("""\d+(?:\.\d+)+""")
+private val APK_HREF = Regex("""href="([^"]+\.apk)""", RegexOption.IGNORE_CASE)
+
+/** 版本名去掉渠道/构建尾巴（`0.9.73-beta-chat`、`0.9.79-t1-ui-probe` → `0.9.73` / `0.9.79`）。 */
+fun plainOf(v: String): String =
+    LEADING_VERSION.find(v.trim().removePrefix("v"))?.value ?: v.substringBefore("-beta").trim()
+
+/** 从 release tag 取版本：`v0.9.79-20261224-stable` → `0.9.79`，`v0.9.78-beta-chat-20261224-r1` → `0.9.78`。 */
+fun versionFromTag(tag: String): String = TAG_VERSION.find(tag)?.value.orEmpty()
+
+/** 从 release 附件列表 HTML 里取第一个 APK 链接，并补成绝对地址。 */
+fun apkUrlFromExpandedAssets(html: String): String? {
+    val href = APK_HREF.find(html)?.groupValues?.get(1)?.replace("&amp;", "&")?.trim().orEmpty()
+    if (href.isBlank()) return null
+    return when {
+        href.startsWith("https://") || href.startsWith("http://") -> href
+        href.startsWith("/") -> "https://github.com$href"
+        else -> "https://github.com/$href"
+    }
+}
 
 /** 上次查到的那条存本机（只存版本、tag、时间、两条链接 —— 不存任何凭据）。 */
 data class CachedCheck(val release: Release, val newer: Boolean, val at: String, val channel: String)
