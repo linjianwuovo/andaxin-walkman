@@ -338,57 +338,6 @@ fun OfficialTimetableScreen(onBack: () -> Unit) {
     }
 }
 
-/** 站内消息旧口：msgList / read / notReadCount。 */
-@Composable
-fun SiteMessageScreen(open: (String) -> Unit, onBack: () -> Unit) {
-    val graph = BriefEnv.graph
-    val scope = rememberCoroutineScope()
-    var items by remember { mutableStateOf<List<OfficialApi.SiteMessage>>(emptyList()) }
-    var pageInfo by remember { mutableStateOf<OfficialApi.MessagePage?>(null) }
-    var why by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var serverCounts by remember { mutableStateOf<Pair<Int?, Int?>?>(null) }
-    suspend fun load(reset: Boolean) {
-        busy = true
-        val next = if (reset) 1 else (pageInfo?.currentPage ?: 0) + 1
-        serverCounts = graph.official.messageCount().getOrNull()?.count to graph.official.pushCount().getOrNull()
-        val r = graph.official.siteMessages(next)
-        if (r.isSuccess) {
-            val p = r.getOrThrow(); pageInfo = p
-            items = if (reset) p.items else items + p.items
-            why = ""
-        } else why = r.exceptionOrNull()?.message ?: "消息没拉到"
-        busy = false
-    }
-    LaunchedEffect(Unit) { load(true) }
-    ScaffoldPage("站内消息", onBack, onRefresh = { load(true) }) {
-        Hint(if (busy) "加载中…" else why, bad = why.isNotBlank())
-        serverCounts?.let { (oldCount, push) ->
-            val bits = buildList {
-                oldCount?.let { add("旧消息中心未读 $it 条") }
-                push?.let { add("推送未读 $it 条") }
-            }
-            if (bits.isNotEmpty()) Text(bits.joinToString(" · "), fontSize = Type.meta, color = LocalInk.current.muted)
-        }
-        if (items.isEmpty() && !busy) Hint("暂时没有站内消息")
-        items.forEach { m ->
-            Sheet(modifier = Modifier.fillMaxWidth().padding(bottom = Gap.xs), onClick = {
-                scope.launch {
-                    if (!m.read) graph.official.readSiteMessage(m.id)
-                    if (m.extend.startsWith("http")) {
-                        val gate = graph.official.groupMsgAuthority(m.extend)
-                        if (gate.getOrNull() == true) openWeb(open, m.extend) else why = gate.exceptionOrNull()?.message ?: "这条消息没有打开权限"
-                    }
-                }
-            }) {
-                RowLine(title = m.title, sub = m.content, right = if (m.read) "" else "未读")
-            }
-        }
-        if (pageInfo?.hasNextPage == true) {
-            ActionRow(if (busy) "加载中…" else "加载更多", { scope.launch { load(false) } }, enabled = !busy)
-        }
-    }
-}
 
 /** 好友与好友分组：newFriendList / friendsList / myGroupList / queryNewFriends / addFriend / deleteFriend / newMyGroup / removeMyGroup。 */
 @Composable

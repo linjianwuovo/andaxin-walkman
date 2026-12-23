@@ -1,11 +1,13 @@
 package com.andaxin.feature.modules
 
 import com.andaxin.core.design.AppearanceButton
+import com.andaxin.core.design.LiquidSweepOverlay
+import com.andaxin.core.design.LiquidSweepPill
+import com.andaxin.core.design.areSweepAnimationsEnabled
+import com.andaxin.core.design.captureWindowSnapshot
 import com.andaxin.core.design.SecondaryActionButton
-import com.andaxin.core.design.SecondaryTextField
 import android.Manifest
-import android.content.Context
-import android.location.Geocoder
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.view.View
@@ -16,10 +18,8 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebSettings
-import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
@@ -42,7 +42,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.Alignment
@@ -74,7 +78,6 @@ import com.andaxin.core.design.Type
 import com.andaxin.core.location.GpsFeed
 import com.andaxin.core.map.Geo
 import com.andaxin.data.capture.DormTaskInfo
-import com.andaxin.data.capture.DormSupplementInfo
 import com.andaxin.feature.brief.ScaffoldPage
 import com.andaxin.shell.Hairline
 import com.andaxin.shell.RowLine
@@ -83,8 +86,6 @@ import com.andaxin.shell.adxViewModel
 import com.andaxin.shell.enterFade
 import java.io.File
 import java.io.ByteArrayInputStream
-import java.io.FileOutputStream
-import java.io.IOException
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -113,10 +114,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 private class DormTaskDraft {
     val pending = mutableStateOf<File?>(null)
     val photo = mutableStateOf<File?>(null)
-    val supplementPhotos = mutableStateOf<List<Pair<Uri, File>>>(emptyList())
-    val supplementDescription = mutableStateOf("")
-    val supplementPlace = mutableStateOf("")
-    val supplementSubmitted = mutableStateOf(false)
 }
 
 private class DormTaskDraftViewModel : ViewModel() {
@@ -128,7 +125,6 @@ private class DormTaskDraftViewModel : ViewModel() {
         tasks.values.forEach { draft ->
             draft.pending.value?.delete()
             draft.photo.value?.delete()
-            draft.supplementPhotos.value.forEach { it.second.delete() }
         }
         super.onCleared()
     }
@@ -156,8 +152,6 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
     ) else null) }
     var loading by remember(dateId) { mutableStateOf(true) }
     var why by remember(dateId) { mutableStateOf<String?>(null) }
-    var supplementInfo by remember(dateId) { mutableStateOf<DormSupplementInfo?>(null) }
-    var supplementWhy by remember(dateId) { mutableStateOf<String?>(null) }
 
     var fix by remember(dateId) { mutableStateOf<GpsFeed.Fix?>(null) }
     var locating by remember(dateId) { mutableStateOf(false) }
@@ -167,19 +161,15 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
     var pending by draft.pending
     var photo by draft.photo
     var preview by remember(dateId) { mutableStateOf<ImageBitmap?>(null) }
-    var supplementPhotoPreviews by remember(dateId) { mutableStateOf<Map<String, ImageBitmap>>(emptyMap()) }
 
     var submitting by remember(dateId) { mutableStateOf(false) }
     var submitted by remember(dateId) { mutableStateOf(false) }
-    val successSweep = remember(dateId) { Animatable(0f) }
+    var successMorph by remember(dateId) { mutableStateOf(false) }
+    // 签到成功后的全屏液蓝波浪：先抓提交前的页面，结果页落稳后再抓一帧，交由 Dialog 做球形折射揭示。
+    var sweepBefore by remember(dateId) { mutableStateOf<Bitmap?>(null) }
+    var sweepAfter by remember(dateId) { mutableStateOf<Bitmap?>(null) }
     var note by remember(dateId) { mutableStateOf<String?>(null) }
     var noteBad by remember(dateId) { mutableStateOf(false) }
-    var supplementDescription by draft.supplementDescription
-    var supplementPlace by draft.supplementPlace
-    var supplementPhotos by draft.supplementPhotos
-    var preparingSupplementPhotos by remember(dateId) { mutableStateOf(false) }
-    var supplementSubmitting by remember(dateId) { mutableStateOf(false) }
-    var supplementSubmitted by draft.supplementSubmitted
     var now by remember(dateId) { mutableStateOf(LocalDateTime.now()) }
 
     suspend fun load() {
@@ -188,14 +178,6 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
         graph.dormBoard.taskInfo(dateId).fold(
             onSuccess = { info = it; loading = false },
             onFailure = { why = it.message ?: "签到详情没拉到"; loading = false },
-        )
-    }
-
-    suspend fun loadSupplement() {
-        supplementWhy = null
-        graph.dormBoard.supplementInfo(dateId).fold(
-            onSuccess = { supplementInfo = it },
-            onFailure = { supplementWhy = it.message ?: "补签状态没拉到" },
         )
     }
 
@@ -215,13 +197,6 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
                 runCatching { graph.gps.fixes().first() }.getOrNull()
             }
             if (fresh != null) fix = fresh
-            val resolvedFix = fresh ?: fix
-            if (resolvedFix != null && supplementPlace.isBlank()) {
-                val address = withContext(Dispatchers.IO) {
-                    runCatching { reverseGeocode(context, resolvedFix.where.latitude, resolvedFix.where.longitude) }.getOrNull()
-                }
-                if (!address.isNullOrBlank() && supplementPlace.isBlank()) supplementPlace = address
-            }
             if (fix == null) locWhy = "没拿到定位。到窗边或楼下再试一次。"
             locating = false
         }
@@ -252,43 +227,6 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
             pending?.delete()
         }
         pending = null
-    }
-
-    val pickSupplementPhotos = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickMultipleVisualMedia(10),
-    ) { picked ->
-        if (picked.isEmpty()) return@rememberLauncherForActivityResult
-        if (supplementSubmitted) {
-            note = "补签申请已提交，不能再次修改附件"
-            noteBad = true
-            return@rememberLauncherForActivityResult
-        }
-        scope.launch {
-            preparingSupplementPhotos = true
-            note = null
-            val existing = supplementPhotos.toMutableList()
-            val seen = existing.map { it.first }.toMutableSet()
-            for (uri in picked.distinct()) {
-                if (!seen.add(uri)) continue
-                if (existing.size >= 10) {
-                    note = "补签附件最多 10 张，超出的没有添加"
-                    noteBad = true
-                    break
-                }
-                val file = withContext(Dispatchers.IO) { copySupplementPhoto(context, uri) }
-                    file.fold(
-                    onSuccess = { copied ->
-                        if (supplementSubmitted) copied.delete() else existing += uri to copied
-                    },
-                    onFailure = {
-                        note = it.message ?: "有图片无法读取"
-                        noteBad = true
-                    },
-                )
-            }
-            supplementPhotos = existing
-            preparingSupplementPhotos = false
-        }
     }
 
     fun snap() {
@@ -342,11 +280,19 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
                     bdLat = bd.latitude,
                 ).fold(
                     onSuccess = {
-                        submitted = true
-                        scope.launch {
-                            successSweep.snapTo(0f)
-                            successSweep.animateTo(1f, animationSpec = tween(durationMillis = 900))
+                        // 1) 胶囊先停在成功勾上，让用户看清提交已受理。
+                        successMorph = true
+                        delay(260)
+                        // 2) 抓提交前的页面作 before；抓不到（或无动画）就直接切结果，绝不卡住签到成功。
+                        val before = if (areSweepAnimationsEnabled()) captureWindowSnapshot(context) else null
+                        if (before != null) {
+                            sweepBefore = before
+                            sweepAfter = null
+                            withFrameNanos { }
+                            withFrameNanos { }
                         }
+                        // 3) 结果态在遮罩下渲染：清照片与输入，重拉详情拿服务端签到时间。
+                        submitted = true
                         photo?.delete()
                         photo = null
                         preview = null
@@ -358,7 +304,20 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
                          * load() 失败也不回退成功态 —— 签到本身已经过了。
                          */
                         load()
-                        loadSupplement()
+                        if (before != null) {
+                            // 等结果页真正落一帧后再抓 after，波浪里揭示的才是完整结果态。
+                            withFrameNanos { }
+                            withFrameNanos { }
+                            val after = captureWindowSnapshot(context)
+                            sweepAfter = after
+                            if (after != null) {
+                                // onFinished 会清空 sweepBefore；超时兜底，避免异常情况下 Dialog 常驻。
+                                withTimeoutOrNull(1_800) { snapshotFlow { sweepBefore == null }.first { it } }
+                            }
+                            sweepBefore = null
+                            sweepAfter = null
+                        }
+                        successMorph = false
                     },
                     onFailure = {
                         note = it.message ?: "签到没通过"
@@ -371,6 +330,9 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
                 note = error.message ?: "签到没通过"
                 noteBad = true
             } finally {
+                sweepBefore = null
+                sweepAfter = null
+                successMorph = false
                 submitting = false
             }
         }
@@ -385,80 +347,7 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
         }
     }
 
-    fun submitSupplement() {
-        if (supplementSubmitting || supplementSubmitted) return
-        val d = info ?: return
-        val gate = supplementInfo ?: return
-        val description = supplementDescription.trim()
-        if (!gate.canApply) {
-            note = "这条任务当前不允许申请补签"
-            noteBad = true
-            return
-        }
-        if (description.isBlank()) {
-            note = "请填写补签原因"
-            noteBad = true
-            return
-        }
-        if (description.length > 500) {
-            note = "补签原因最多 500 字"
-            noteBad = true
-            return
-        }
-        if (gate.obtainPersonLocation == "1" && (fix == null || supplementPlace.isBlank())) {
-            note = if (fix == null) "这条补签要求定位，请先获取当前位置" else "请补充定位地点名称"
-            noteBad = true
-            return
-        }
-        supplementSubmitting = true
-        scope.launch {
-            note = null
-            try {
-                val uploaded = mutableListOf<String>()
-                for ((_, file) in supplementPhotos) {
-                    val result = graph.dormBoard.uploadSupplementPhoto(file)
-                    val url = result.getOrElse {
-                        note = it.message ?: "补签照片没传上去"
-                        noteBad = true
-                        return@launch
-                    }
-                    uploaded += url
-                }
-                val bd = fix?.let { Geo.wgsToBd(it.where.latitude, it.where.longitude) }
-                val latLng = bd?.let { String.format(Locale.US, "%.6f,%.6f", it.longitude, it.latitude) }.orEmpty()
-                graph.dormBoard.submitSupplement(
-                    dateId = d.dateId,
-                    description = description,
-                    fileUrls = uploaded,
-                    place = if (gate.obtainPersonLocation == "1") supplementPlace.trim() else "",
-                    latLng = if (gate.obtainPersonLocation == "1") latLng else "",
-                ).fold(
-                    onSuccess = {
-                        supplementSubmitted = true
-                        supplementPhotos.forEach { it.second.delete() }
-                        supplementPhotos = emptyList()
-                        supplementPhotoPreviews = emptyMap()
-                        note = "补签申请已提交"
-                        noteBad = false
-                        loadSupplement()
-                    },
-                    onFailure = {
-                        note = it.message ?: "补签申请没通过"
-                        noteBad = true
-                    },
-                )
-            } catch (error: kotlinx.coroutines.CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                note = error.message ?: "补签申请没通过"
-                noteBad = true
-            } finally {
-                supplementSubmitting = false
-            }
-        }
-    }
-
-    LaunchedEffect(dateId, localDemo) { if (!localDemo) { load(); loadSupplement() } else loading = false }
+    LaunchedEffect(dateId, localDemo) { if (!localDemo) load() else loading = false }
     LaunchedEffect(dateId) {
         while (!localDemo) {
             delay(15_000)
@@ -466,7 +355,7 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
         }
     }
 
-    ScaffoldPage(title = "签到", onBack = onBack, onRefresh = { if (!localDemo) { load(); loadSupplement() } }) {
+    ScaffoldPage(title = "签到", onBack = onBack, onRefresh = { if (!localDemo) load() }) {
         val d = info
         Box(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth()) {
@@ -506,14 +395,13 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
         val sameDay = d.date == now.toLocalDate().toString()
         val before = start != null && now.isBefore(start)
         val after = end != null && now.isAfter(end)
-        val supplement = supplementInfo
+
         val canNormalSign = !d.signed && !submitted && d.signinMode == "1" && sameDay &&
             (if (start != null && end != null) !before && !after else d.status == "0")
         val open = canNormalSign
         val phase = when {
             d.signed || submitted -> "已签到"
-            supplement?.replenish == "1" || supplementSubmitted -> "补签申请已提交"
-            supplement?.canApply == true -> "可申请补签"
+
             d.signinMode == "2" -> "扫码签到"
             !sameDay -> "这不是今天的签到任务"
             before -> "还没到签到时间"
@@ -553,29 +441,9 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
                 }
             }
         }
-        if (successSweep.isRunning) {
-            Canvas(Modifier.matchParentSize()) {
-                val band = size.width * 0.22f
-                val center = -band + (size.width + 2f * band) * successSweep.value
-                drawRect(
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            Color(0xFF34C759).copy(alpha = 0.2f),
-                            Color(0xFF8FFFA8).copy(alpha = 0.82f),
-                            Color(0xFF34C759).copy(alpha = 0.2f),
-                            Color.Transparent,
-                        ),
-                        start = Offset(center - band, 0f),
-                        end = Offset(center + band, size.height),
-                    ),
-                    size = Size(size.width, size.height),
-                )
-            }
-        }
         }
 
-        if (d.signinMode == "1" || d.signinMode == "2" || supplement != null || supplementWhy != null) {
+        if (d.signinMode == "1" || d.signinMode == "2") {
         Spacer(Modifier.height(Gap.md))
         Sheet {
             RowLine("签到方式", sub = if (d.signinMode == "2") "扫码签到" else "定位签到")
@@ -610,163 +478,16 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
             }
         }
 
-        when {
-            supplement?.replenish == "1" -> {
-                Spacer(Modifier.height(Gap.md))
-                Sheet {
-                    Text("补签申请已提交", fontSize = Type.title, fontWeight = FontWeight.Medium, color = ink.strong)
-                    if (supplement.replenishDate.isNotBlank()) {
-                        Spacer(Modifier.height(Gap.xs))
-                        Text(supplement.replenishDate, fontSize = Type.meta, color = ink.muted)
-                    }
-                }
-            }
-            supplementSubmitted -> {
-                Spacer(Modifier.height(Gap.md))
-                Sheet {
-                    Text("补签申请已提交", fontSize = Type.title, fontWeight = FontWeight.Medium, color = ink.strong)
-                    Spacer(Modifier.height(Gap.xs))
-                    Text("申请结果以学校系统记录为准。", fontSize = Type.meta, color = ink.muted)
-                }
-            }
-            supplement?.canApply == true && !d.signed && !submitted -> {
-                Spacer(Modifier.height(Gap.md))
-                Sheet {
-                    Text("申请补签", fontSize = Type.title, fontWeight = FontWeight.SemiBold, color = ink.strong)
-                    Spacer(Modifier.height(Gap.xs))
-                    Text("说明未签到原因。照片最多 10 张，单张不超过 10 MB；选图不会上传，只有按下提交后才会发送。", fontSize = Type.meta, color = ink.muted, lineHeight = Type.metaLine)
-                    Spacer(Modifier.height(Gap.sm))
-                    SecondaryTextField(
-                        value = supplementDescription,
-                        onValueChange = { supplementDescription = it.take(500); note = null },
-                        placeholder = "补签原因（必填，最多 500 字）",
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = false,
-                        enabled = !supplementSubmitting,
-                    )
-                    Spacer(Modifier.height(Gap.xs))
-                    Text("${supplementDescription.length}/500", fontSize = Type.micro, color = ink.faint)
-                    Spacer(Modifier.height(Gap.sm))
-                    supplementPhotos.forEachIndexed { index, (uri, file) ->
-                        LaunchedEffect(file) {
-                            val image = withContext(Dispatchers.IO) { decodePreview(file) }
-                            if (image != null) supplementPhotoPreviews = supplementPhotoPreviews + (file.absolutePath to image)
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            val image = supplementPhotoPreviews[file.absolutePath]
-                            if (image != null) {
-                                Image(
-                                    bitmap = image,
-                                    contentDescription = "补签附件 ${index + 1}",
-                                    modifier = Modifier
-                                        .height(56.dp)
-                                        .clip(RoundedCornerShape(8.dp)),
-                                    contentScale = ContentScale.Crop,
-                                )
-                            }
-                            Spacer(Modifier.weight(1f))
-                            Text("附件 ${index + 1}", fontSize = Type.meta, color = ink.body)
-                            Spacer(Modifier.weight(1f))
-                            AppearanceButton(
-                                onClick = {
-                                    supplementPhotos = supplementPhotos.filterNot { it.first == uri }
-                                    supplementPhotoPreviews = supplementPhotoPreviews - file.absolutePath
-                                    file.delete()
-                                },
-                            ) { Text("移除", fontSize = Type.micro, color = appearancePrimary()) }
-                        }
-                        Spacer(Modifier.height(Gap.xs))
-                    }
-                    if (supplementPhotos.size < 10) {
-                        SecondaryActionButton(
-                            onClick = {
-                                pickSupplementPhotos.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                )
-                            },
-                            enabled = !preparingSupplementPhotos && !supplementSubmitting,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(
-                                if (preparingSupplementPhotos) "正在读取图片…" else "选择补签照片（${supplementPhotos.size}/10）",
-                                fontSize = Type.body,
-                                color = appearancePrimary(),
-                            )
-                        }
-                    }
-                    if (supplement.obtainPersonLocation == "1") {
-                        Spacer(Modifier.height(Gap.md))
-                        Hairline()
-                        Spacer(Modifier.height(Gap.sm))
-                        Text("补签位置", fontSize = Type.title, fontWeight = FontWeight.Medium, color = ink.strong)
-                        Text("需要定位并填写地点名称；坐标按 BD-09 经度、纬度提交。", fontSize = Type.micro, color = ink.faint)
-                        Spacer(Modifier.height(Gap.xs))
-                        SecondaryTextField(
-                            value = supplementPlace,
-                            onValueChange = { supplementPlace = it },
-                            placeholder = "地点名称（可修改自动识别结果）",
-                            modifier = Modifier.fillMaxWidth(),
-                            enabled = !supplementSubmitting,
-                        )
-                        Text(
-                            text = fix?.let { f ->
-                                val bd = Geo.wgsToBd(f.where.latitude, f.where.longitude)
-                                String.format(Locale.US, "坐标 %.6f,%.6f", bd.longitude, bd.latitude)
-                            } ?: (locWhy ?: "尚未获取位置"),
-                            fontSize = Type.micro,
-                            color = if (fix == null) appearanceError() else ink.faint,
-                        )
-                        AppearanceButton(
-                            onClick = {
-                                if (graph.gps.available) locate() else askLocation.launch(
-                                    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
-                                )
-                            },
-                        ) { Text(if (fix == null) "获取补签位置" else "重新定位", fontSize = Type.body, color = appearancePrimary()) }
-                    }
-                    Spacer(Modifier.height(Gap.md))
-                    val canSubmitSupplement = !supplementSubmitting && !supplementSubmitted && !preparingSupplementPhotos &&
-                        supplementDescription.isNotBlank() &&
-                        (supplement.obtainPersonLocation != "1" || (fix != null && supplementPlace.isNotBlank()))
-                    SecondaryActionButton(
-                        onClick = { submitSupplement() },
-                        enabled = canSubmitSupplement,
-                        modifier = Modifier.fillMaxWidth(),
-                        navigationSurfaceColor = appearancePrimary(),
-                    ) {
-                        Text(
-                            if (supplementSubmitting) "正在提交补签…" else "提交补签申请",
-                            fontSize = Type.title,
-                            fontWeight = FontWeight.Medium,
-                            color = if (canSubmitSupplement) appearanceOnPrimary() else ink.faint,
-                        )
-                    }
-                    note?.let {
-                        Spacer(Modifier.height(Gap.sm))
-                        Text(it, fontSize = Type.meta, color = if (noteBad) appearanceError() else good)
-                    }
-                }
-            }
-            supplement == null && supplementWhy != null -> {
-                Spacer(Modifier.height(Gap.md))
-                Sheet {
-                    Text("补签状态暂时没拿到", fontSize = Type.title, color = ink.strong)
-                    Spacer(Modifier.height(Gap.xs))
-                    Text(supplementWhy.orEmpty(), fontSize = Type.meta, color = appearanceError())
-                    AppearanceButton(onClick = { scope.launch { loadSupplement() } }) {
-                        Text("重试读取补签状态", fontSize = Type.body, color = appearancePrimary())
-                    }
-                }
-            }
-        }
+
 
         if (d.signed || submitted) {
             Spacer(Modifier.height(Gap.lg))
+            LiquidSweepPill(label = "签到完成 ✓", pending = false, success = true, enabled = false, modifier = Modifier.fillMaxWidth(), onClick = {})
             Spacer(Modifier.height(Gap.xxl))
             return@ScaffoldPage
         }
 
-        if (!open && (supplement?.canApply != true || d.signed || submitted) && supplement?.replenish != "1" && !supplementSubmitted) {
+        if (!open) {
             Spacer(Modifier.height(Gap.md))
             Sheet {
                 Text(
@@ -885,29 +606,42 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
         }
         Spacer(Modifier.height(Gap.lg))
         val canSubmit = !localDemo && !submitting && fix != null && (!d.needPhoto || photo != null)
-        if (!localDemo) SecondaryActionButton(
-            onClick = { submit() },
-            enabled = canSubmit,
-            modifier = Modifier.fillMaxWidth(),
-            navigationSurfaceColor = appearancePrimary(),
-        ) {
-            Text(
-                text = if (submitting) "正在提交…" else "提交签到",
-                color = if (canSubmit) appearanceOnPrimary() else ink.faint,
-                fontSize = Type.title,
-                fontWeight = FontWeight.Medium,
-            )
-        }
+        if (!localDemo) LiquidSweepPill(label = "提交签到", pendingLabel = "提交中", successLabel = "签到成功", pending = submitting, success = successMorph, enabled = canSubmit, modifier = Modifier.fillMaxWidth(), onClick = { submit() })
         if (com.andaxin.BuildConfig.DEBUG) {
             Spacer(Modifier.height(Gap.sm))
             AppearanceButton(
                 onClick = {
                     scope.launch {
-                        successSweep.snapTo(0f)
-                        successSweep.animateTo(1f, animationSpec = tween(durationMillis = 1_200))
+                        successMorph = true
+                        try {
+                            delay(240)
+                            val before = if (areSweepAnimationsEnabled()) captureWindowSnapshot(context) else null
+                            if (before == null) {
+                                note = "演示成功（本地模拟，未提交签到；当前无法播放全屏动画）"
+                                noteBad = false
+                                return@launch
+                            }
+                            note = "演示成功（本地模拟，未提交签到）"
+                            noteBad = false
+                            sweepBefore = before
+                            sweepAfter = null
+                            withFrameNanos { }
+                            withFrameNanos { }
+                            submitted = true
+                            withFrameNanos { }
+                            withFrameNanos { }
+                            val after = captureWindowSnapshot(context)
+                            sweepAfter = after
+                            if (after != null) {
+                                withTimeoutOrNull(1_800) { snapshotFlow { sweepBefore == null }.first { it } }
+                            }
+                        } finally {
+                            sweepBefore = null
+                            sweepAfter = null
+                            submitted = false
+                            successMorph = false
+                        }
                     }
-                    note = "演示成功（本地模拟，未提交签到）"
-                    noteBad = false
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -931,6 +665,17 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
         }
         Spacer(Modifier.height(Gap.xxl))
         }
+        }
+        // 液蓝玻璃波覆盖全页：波外保留提交前画面，波内折射揭示签到完成后的结果页。
+        sweepBefore?.let { before ->
+            LiquidSweepOverlay(
+                before = before,
+                after = sweepAfter,
+                onFinished = {
+                    sweepBefore = null
+                    sweepAfter = null
+                },
+            )
         }
         }
     }
@@ -1023,59 +768,7 @@ private fun withMeter(raw: String): String {
 private fun locReasonBad(reason: String?, locating: Boolean): Boolean =
     !locating && !reason.isNullOrBlank() && (reason.contains("没给") || reason.contains("没拿到"))
 
-@Suppress("DEPRECATION")
-private fun reverseGeocode(context: Context, latitude: Double, longitude: Double): String? =
-    Geocoder(context, Locale.getDefault())
-        .getFromLocation(latitude, longitude, 1)
-        ?.firstOrNull()
-        ?.featureName
-        ?.takeIf(String::isNotBlank)
-        ?: Geocoder(context, Locale.getDefault())
-            .getFromLocation(latitude, longitude, 1)
-            ?.firstOrNull()
-            ?.getAddressLine(0)
-            ?.takeIf(String::isNotBlank)
-
-private fun copySupplementPhoto(context: Context, uri: Uri): Result<File> = runCatching {
-    val mime = context.contentResolver.getType(uri).orEmpty().lowercase(Locale.ROOT)
-    if (mime !in setOf("image/jpeg", "image/png", "image/webp")) {
-        throw IOException("只支持 JPG、PNG 或 WebP 图片")
-    }
-    val extension = when (mime) {
-        "image/png" -> "png"
-        "image/webp" -> "webp"
-        else -> "jpg"
-    }
-    val dir = File(context.cacheDir, "dorm-supplement").apply { mkdirs() }
-    val file = File(dir, "supplement_${System.currentTimeMillis()}_${System.nanoTime()}.$extension")
-    try {
-        val input = context.contentResolver.openInputStream(uri) ?: throw IOException("图片无法读取")
-        input.use { source ->
-            FileOutputStream(file).use { target ->
-                val buffer = ByteArray(16 * 1024)
-                var total = 0L
-                while (true) {
-                    val count = source.read(buffer)
-                    if (count < 0) break
-                    total += count
-                    if (total > 10_240_000L) throw IOException("单张补签照片不能超过 10 MB")
-                    target.write(buffer, 0, count)
-                }
-            }
-        }
-        if (file.length() == 0L) throw IOException("图片为空")
-        file
-    } catch (error: Exception) {
-        file.delete()
-        throw error
-    }
-}.fold(
-    onSuccess = { Result.success(it) },
-    onFailure = { Result.failure(it) },
-)
-
-/** 只用来预览，真正上传的仍是相机写下的原图。 */
-private fun decodePreview(file: File): ImageBitmap? = runCatching {
+internal fun decodePreview(file: File): ImageBitmap? = runCatching {
     if (Build.VERSION.SDK_INT >= 28) {
         val source = ImageDecoder.createSource(file)
         ImageDecoder.decodeBitmap(source) { decoder, info, _ ->

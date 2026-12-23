@@ -89,14 +89,38 @@ fun MessageScreen(deps: MessageDeps, modifier: Modifier = Modifier) {
                 .padding(horizontal = Gap.screen),
         ) {
             Spacer(Modifier.height(Gap.md))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("消息", fontSize = Type.display, fontWeight = FontWeight.SemiBold, color = LocalInk.current.strong)
-                Text(
-                    text = "${state.items.count { it.unread }} 未读",
-                    fontSize = Type.meta,
-                    color = LocalInk.current.faint,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "${state.items.count { it.unread }} 未读",
+                        fontSize = Type.meta,
+                        color = LocalInk.current.faint,
+                    )
+                    if (state.items.any { it.unread }) {
+                        Spacer(Modifier.width(Gap.sm))
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .widthIn(min = 48.dp)
+                                .pressClick(enabled = !state.readAllBusy) { armedRead = null; deps.model.markAllRead() }
+                                .padding(horizontal = Gap.xs),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = if (state.readAllBusy) "正在标已读…" else "一键已读",
+                                fontSize = Type.meta,
+                                color = if (state.readAllBusy) LocalInk.current.muted else MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                }
             }
+            state.readError?.let {
+                Spacer(Modifier.height(Gap.md))
+                Text(it, fontSize = Type.meta, lineHeight = Type.metaLine, color = MaterialTheme.colorScheme.error)
+            }
+
             Spacer(Modifier.height(Gap.md))
 
             // 一条一张卡 → 一张卡里一行一条。三十条消息原来就是三十张卡，
@@ -108,8 +132,8 @@ fun MessageScreen(deps: MessageDeps, modifier: Modifier = Modifier) {
                     state.items.forEachIndexed { i, item ->
                         // 「标已读」也是一发写操作（`msgCenter/readPushMessage.do`），以前点一下行就替学校发了，
                         // 而这条口的成功响应我们一次都没验过 —— 现在要连按两下，第一下只把这行变成"再按一次"
-                        MessageRow(item, armed = armedRead == item.id) {
-                            if (!item.unread) return@MessageRow
+                        MessageRow(item, armed = item.unread && armedRead == item.id) {
+                            if (state.readAllBusy || !item.unread) return@MessageRow
                             if (armedRead == item.id) {
                                 armedRead = null
                                 deps.model.markRead(item.id)
@@ -124,12 +148,6 @@ fun MessageScreen(deps: MessageDeps, modifier: Modifier = Modifier) {
                         }
                     }
                 }
-            }
-
-            // 标已读没成，红点就还在那儿 —— 这时候必须说一句为什么，不然看着像点了没反应
-            state.readError?.let {
-                Spacer(Modifier.height(Gap.md))
-                Text(it, fontSize = Type.meta, lineHeight = Type.metaLine, color = MaterialTheme.colorScheme.error)
             }
 
             Spacer(Modifier.height(Gap.lg))

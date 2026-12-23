@@ -176,6 +176,38 @@ class School(private val session: SessionStore) {
         }
     }
 
+    /** fdygl GET with the same authenticated headers as [postJson]. */
+    suspend fun getJson(url: String, vararg fields: Pair<String, String>): Result<JSONObject> {
+        val id = session.identity()
+            ?: return Result.failure(Exception("还没登录，这一屏要校方数据"))
+        val query = fields.joinToString("&") {
+            java.net.URLEncoder.encode(it.first, "UTF-8") + "=" + java.net.URLEncoder.encode(it.second, "UTF-8")
+        }
+        return withContext(Dispatchers.IO) {
+            val request = Request.Builder().url(if (query.isBlank()) url else "$url?$query")
+                .get().header("Accept", "application/json").header("User-Agent", AGENT)
+                .header("X-Requested-With", "XMLHttpRequest")
+                .header("accessToken", id.accessToken).header("userCode", id.userCode)
+                .header("userType", id.userType).header("xh", id.userCode)
+                .header("role", "").header("roleId", "").build()
+            try {
+                client.newCall(request).execute().use { resp ->
+                    val text = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful) return@use Result.failure(Exception("服务器回了 ${resp.code}"))
+                    val root = runCatching { JSONObject(text) }.getOrNull()
+                        ?: return@use Result.failure(Exception("回来的不是 JSON（多半是被踢到登录页了）"))
+                    if (root.optInt("code") == 203) { _kicked.value = true; return@use Result.failure(Exception(KICKED)) }
+                    if (!root.optBoolean("flag", false)) {
+                        val msg = root.optString("msg").ifBlank { "校方说没通过" }
+                        if (msg.contains("没有访问权限")) _kicked.value = true
+                        return@use Result.failure(Exception(if (msg.contains("没有访问权限")) KICKED else msg))
+                    }
+                    Result.success(root)
+                }
+            } catch (e: Exception) { Result.failure(Exception("连不上学校：${e.message ?: e.javaClass.simpleName}")) }
+        }
+    }
+
     /**
      * fdygl 的图片上传。旧项目走的是这条路：
      * `POST /app/file/uploadFileToFastdfs`，multipart 的字段名就是 `file`，

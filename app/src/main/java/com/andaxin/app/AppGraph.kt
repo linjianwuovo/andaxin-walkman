@@ -205,6 +205,7 @@ class AppGraph(val context: Context) {
     val holidayDetail: DetailSource by lazy {
         DetailSwitch(CaptureHolidayDetail(holidayCapture), Holiday.detail, session)
     }
+    val holidayApi: com.andaxin.data.capture.HolidayApi by lazy { com.andaxin.data.capture.HolidayApi(school, context) }
 
     /**
      * 业务流转（ywlz）那一套：待办事务、请假读链、销假、查寝。

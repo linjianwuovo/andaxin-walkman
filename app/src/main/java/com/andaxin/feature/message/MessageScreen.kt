@@ -77,7 +77,35 @@ fun MessageScreen(modifier: Modifier = Modifier, open: (String) -> Unit = {}) {
             val unreadCount = state.items.count { it.unread }
             val ink = LocalInk.current
             Column(verticalArrangement = Arrangement.spacedBy(Gap.xs)) {
-                Text("消息", fontSize = Type.display, fontWeight = FontWeight.SemiBold, color = ink.strong)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "消息",
+                        fontSize = Type.display,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ink.strong,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (unreadCount > 0) {
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .widthIn(min = 48.dp)
+                                .pressClick(enabled = !state.readAllBusy) { model.markAllRead() }
+                                .padding(horizontal = Gap.xs),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = if (state.readAllBusy) "正在标已读…" else "一键已读",
+                                fontSize = Type.meta,
+                                lineHeight = Type.metaLine,
+                                color = if (state.readAllBusy) ink.muted else appearancePrimary(),
+                            )
+                        }
+                    }
+                }
                 if (!state.firstLoad || state.items.isNotEmpty()) {
                     Text(
                         text = "${state.items.size} 条消息 · $unreadCount 条未读",
@@ -87,13 +115,11 @@ fun MessageScreen(modifier: Modifier = Modifier, open: (String) -> Unit = {}) {
                     )
                 }
             }
-            Spacer(Modifier.height(Gap.sm))
-            Text(
-                text = "站内消息 · 官方旧消息中心",
-                fontSize = Type.meta,
-                color = appearancePrimary(),
-                modifier = Modifier.pressClick { open("site-message") },
-            )
+            state.readError?.let {
+                Spacer(Modifier.height(Gap.md))
+                Text(it, fontSize = Type.meta, lineHeight = Type.metaLine, color = appearanceError())
+            }
+
             Spacer(Modifier.height(Gap.lg))
 
             if (state.items.isEmpty() && state.error == null) {
@@ -118,12 +144,6 @@ fun MessageScreen(modifier: Modifier = Modifier, open: (String) -> Unit = {}) {
                         }
                     }
                 }
-            }
-
-            // 标已读没成，红点就还在那儿 —— 这时候必须说一句为什么，不然看着像点了没反应
-            state.readError?.let {
-                Spacer(Modifier.height(Gap.md))
-                Text(it, fontSize = Type.meta, lineHeight = Type.metaLine, color = appearanceError())
             }
 
             Spacer(Modifier.height(Gap.lg))

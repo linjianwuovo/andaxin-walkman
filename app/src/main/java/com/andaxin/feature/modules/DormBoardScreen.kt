@@ -15,9 +15,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,6 +30,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -58,6 +61,8 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.YearMonth
 
 /*
@@ -378,6 +383,13 @@ private fun MonthCalendar(
     }
 }
 
+private fun endedTask(t: DormTask, now: LocalDateTime = LocalDateTime.now()): Boolean {
+    val date = runCatching { LocalDate.parse(t.date.substringBefore(' ')) }.getOrNull() ?: return false
+    if (date != now.toLocalDate()) return date.isBefore(now.toLocalDate())
+    val end = runCatching { LocalTime.parse(t.endAt.trim().substringAfterLast(' ')) }.getOrNull() ?: return false
+    return now.toLocalTime().isAfter(end)
+}
+
 @Composable
 private fun TaskSection(
     title: String,
@@ -404,13 +416,32 @@ private fun TaskSection(
     }
     Sheet {
         tasks.forEachIndexed { i, t ->
-            RowLine(
-                title = t.title.ifBlank { "签到任务" },
-                sub = listOf(t.date, "${t.startAt} ~ ${t.endAt}").filter { it.isNotBlank() }.joinToString("  "),
-                right = t.statusTxt.ifBlank { if (t.signed) "已签到" else "没签" },
-                flag = if (t.signed) com.andaxin.data.brief.Flag.Ok else com.andaxin.data.brief.Flag.Warn,
-                onClick = { open("dorm/task/${t.dateId}") },
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    RowLine(
+                        title = t.title.ifBlank { "签到任务" },
+                        sub = listOf(t.date, "${t.startAt} ~ ${t.endAt}").filter { it.isNotBlank() }.joinToString("  "),
+                        right = t.statusTxt.ifBlank { if (t.signed) "已签到" else "没签" },
+                        flag = if (t.signed) com.andaxin.data.brief.Flag.Ok else com.andaxin.data.brief.Flag.Warn,
+                        onClick = { open("dorm/task/${t.dateId}") },
+                    )
+                }
+                // 补签只从概览进：只给已结束且还没签到的任务露入口，签到详情页不再承担补签表单。
+                if (!t.signed && endedTask(t)) {
+                    Spacer(Modifier.width(Gap.xs))
+                    Row(
+                        modifier = Modifier
+                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(appearancePrimary().copy(alpha = 0.12f))
+                            .pressClick { open("dorm/supplement/${t.dateId}") }
+                            .padding(horizontal = Gap.md, vertical = Gap.xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("补签", fontSize = Type.meta, fontWeight = FontWeight.Medium, color = appearancePrimary())
+                    }
+                }
+            }
             if (i != tasks.lastIndex) {
                 Spacer(Modifier.height(Gap.xs))
                 Hairline()

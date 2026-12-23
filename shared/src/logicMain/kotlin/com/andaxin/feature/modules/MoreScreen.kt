@@ -29,7 +29,6 @@ private val MORE = listOf(
     "通知设置" to "notify",
     "首页设置" to "home/settings",
     "校园资讯" to "campus/feed",
-    "站内消息" to "site-message",
     "好友与分组" to "friends",
     "校园服务" to "services",
     "官方旧课表" to "official/timetable",

@@ -244,8 +244,9 @@ fun BriefListPage(
     empty: String = "暂时没有条目。",
     newLabel: String? = null,
     onNew: (() -> Unit)? = null,
+    modelKey: String? = null,
 ) {
-    val model = adxViewModel { ListModel(source) }
+    val model = adxViewModel(key = modelKey) { ListModel(source) }
     val state by model.state.collectAsStateWithLifecycle()
     val ink = LocalInk.current
 

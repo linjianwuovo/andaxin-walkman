@@ -121,7 +121,6 @@ private val MORE_GROUPS = listOf(
     "办事" to listOf(
         MoreEntry("待办事务", "affair", R.drawable.ic_entry_todo, R.drawable.ic_entry_todo_accent),
         MoreEntry("报修", "repair", R.drawable.ic_entry_repair, R.drawable.ic_entry_repair_accent),
-        MoreEntry("站内消息", "site-message", R.drawable.ic_entry_more, R.drawable.ic_entry_more_accent),
         MoreEntry("原版 H5", "legacy/web", R.drawable.ic_entry_more, R.drawable.ic_entry_more_accent),
         MoreEntry("通知设置", "notify", R.drawable.ic_entry_theme, R.drawable.ic_entry_theme_accent),
     ),

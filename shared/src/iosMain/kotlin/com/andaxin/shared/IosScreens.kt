@@ -36,7 +36,6 @@ import com.andaxin.feature.modules.GroupScreen
 import com.andaxin.feature.modules.CampusFeedScreen
 import com.andaxin.feature.modules.CampusSearchScreen
 import com.andaxin.feature.modules.OfficialTimetableScreen
-import com.andaxin.feature.modules.SiteMessageScreen
 import com.andaxin.feature.modules.FriendsScreen
 import com.andaxin.feature.modules.GroupManageScreen
 import com.andaxin.feature.modules.CampusServicesScreen
@@ -462,10 +461,9 @@ internal fun IosAppGraph.routeOf(host: UIViewController?, key: String): IosRoute
         }
 
 
-        // 官方接口一族：资讯/搜索/站内消息/好友/群管理/服务大厅/旧课表（安卓 Route 同名 key）
+        // 官方接口一族：资讯/搜索/好友/群管理/服务大厅/旧课表（安卓 Route 同名 key）
         key == "campus/feed" -> IosRoute("校园资讯") { CampusFeedScreen(open = open, onBack = {}) }
         key == "campus/search" -> IosRoute("全局搜索") { CampusSearchScreen(open = open, onBack = {}) }
-        key == "site-message" -> IosRoute("站内消息") { SiteMessageScreen(open = open, onBack = {}) }
         key == "friends" -> IosRoute("好友与分组") { FriendsScreen(onBack = {}) }
         key == "services" -> IosRoute("校园服务") { CampusServicesScreen(open = open, onBack = {}) }
         key == "official/timetable" -> IosRoute("官方课表") { OfficialTimetableScreen(onBack = {}) }

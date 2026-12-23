@@ -21,9 +21,12 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /*
  * UiState 都是只读数据类（val + List + 基本类型），Compose 按不可变值处理。
@@ -251,51 +254,87 @@ data class MessageUiState(
     val error: String? = null,
     /** 标已读失败的原因。跟列表失败分开：列表好好的、只有这一条没标上，是两种事。 */
     val readError: String? = null,
+    /** 一键已读进行中：按钮暂时禁点，防止重复提交。 */
+    val readAllBusy: Boolean = false,
 )
 
 class MessageModel(private val feed: MessageFeed) : SharedViewModel() {
     private val _state = MutableStateFlow(MessageUiState())
     val state: StateFlow<MessageUiState> = _state.asStateFlow()
 
-    init {
-        reload()
-    }
+    // 刷新与写入串行，避免先发出的列表请求覆盖刚确认的已读状态。
+    private val operations = Mutex()
+    private val reading = MutableStateFlow<Set<String>>(emptySet())
+
+    init { reload() }
 
     fun reload() {
         scope.launch { refresh() }
     }
 
-    /** 挂起版给下拉刷新用：等这一发回来才收指示器。 */
-    suspend fun refresh() {
-        val r = try { feed.page(0) } catch (e: Exception) { Result.failure(e) }
-        val items = r.getOrDefault(_state.value.items)
-        // 底栏那颗角标跟着这一份走：拉一次就更新一次，标完已读回来也会掉
-        com.andaxin.core.store.Unread.messages.value = items.count { it.unread }
-        _state.value = MessageUiState(
-            firstLoad = false,
-            items = items,
-            error = r.exceptionOrNull()?.message,
-        )
+    private suspend fun <T> request(block: suspend () -> Result<T>): Result<T> {
+        currentCoroutineContext().ensureActive()
+        val result = try { block() } catch (e: Exception) { Result.failure(e) }
+        currentCoroutineContext().ensureActive()
+        result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+        return result
     }
 
-    /**
-     * 标已读：**服务端说成了才把红点去掉**。
-     *
-     * 这不是洁癖 —— 官方前端就是这个顺序（`readPushMessage.do` 的 `.then` 里才改 `readFlag`）。
-     * 本地先划掉的话，下一次刷新红点又回来，看着像 App 在乱记。
-     * 失败的原因留在 [readError] 上，消息屏那一行下面会显示出来。
-     */
-    fun markRead(id: String) {
+    suspend fun refresh() = operations.withLock {
+        val result = request { feed.page(0) }
+        val items = result.getOrDefault(_state.value.items)
+        _state.update { it.copy(
+            firstLoad = false, items = items, error = result.exceptionOrNull()?.message,
+            readError = it.readError.takeIf { items.any { item -> item.unread } },
+        ) }
+        com.andaxin.core.store.Unread.messages.value = items.count { it.unread }
+    }
+
+    fun markRead(id: String) = mark(listOf(id), all = false)
+
+    /** 只处理当前列表：批量接口没有已验证的载荷，逐条提交 id。 */
+    fun markAllRead() = mark(_state.value.items.filter { it.unread }.map { it.id }, all = true)
+
+    private fun mark(ids: List<String>, all: Boolean) {
+        if (ids.isEmpty()) return
+        val active = reading.value
+        val pending = if (all) ids.toSet() else ids.toSet() - active
+        if (pending.isEmpty() || _state.value.readAllBusy) return
+        if (all) {
+            val state = _state.value
+            if (state.readAllBusy || !_state.compareAndSet(state, state.copy(readAllBusy = true))) return
+        } else if (!reading.compareAndSet(active, active + pending)) return
         scope.launch {
-            val r = try { feed.markRead(id) } catch (e: Exception) { Result.failure(e) }
-            if (r.isSuccess) {
-                val next = _state.value.items.map { if (it.id == id) it.copy(unread = false) else it }
-                _state.value = _state.value.copy(readError = null, items = next)
-                // 底栏那颗角标跟着这一份重算：不然把最后一条点成已读，
-                // 红圈还挂在「消息」那一格上，得等下一次进首页/下拉才肯掉
-                com.andaxin.core.store.Unread.messages.value = next.count { it.unread }
-            } else {
-                _state.value = _state.value.copy(readError = r.exceptionOrNull()?.message ?: "服务端没认这条")
+            try {
+                operations.withLock {
+                    _state.update { it.copy(readError = null) }
+                    var done = 0
+                    var failed = 0
+                    var firstWhy: String? = null
+                    for (id in pending) {
+                        val current = _state.value.items.firstOrNull { it.id == id }
+                        if (current?.unread == false || (all && current == null)) continue
+                        val result = request { feed.markRead(id) }
+                        if (result.isSuccess) {
+                            val next = _state.value.items.map { if (it.id == id) it.copy(unread = false) else it }
+                            _state.update { it.copy(items = next) }
+                            com.andaxin.core.store.Unread.messages.value = next.count { it.unread }
+                            done++
+                        } else {
+                            failed++
+                            if (firstWhy == null) firstWhy = result.exceptionOrNull()?.message
+                                ?.takeIf { it.isNotBlank() } ?: "服务端未确认"
+                        }
+                    }
+                    if (failed > 0) {
+                        val error = if (all) "已读 $done 条，$failed 条失败：$firstWhy。可再次点一键已读重试"
+                            else "标记已读失败：$firstWhy"
+                        _state.update { it.copy(readError = error) }
+                    }
+                }
+            } finally {
+                if (!all) reading.update { it - pending }
+                if (all) _state.update { it.copy(readAllBusy = false) }
             }
         }
     }

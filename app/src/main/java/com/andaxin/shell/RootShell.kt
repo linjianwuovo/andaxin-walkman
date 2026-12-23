@@ -119,7 +119,6 @@ import com.andaxin.feature.modules.CampusServicesScreen
 import com.andaxin.feature.modules.GroupScreen
 import com.andaxin.feature.modules.CampusFeedScreen
 import com.andaxin.feature.modules.CampusSearchScreen
-import com.andaxin.feature.modules.SiteMessageScreen
 import com.andaxin.feature.modules.FriendsScreen
 import com.andaxin.feature.modules.GroupManageScreen
 import com.andaxin.feature.modules.OfficialTimetableScreen
@@ -196,6 +195,7 @@ import androidx.compose.animation.fadeOut
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.andaxin.feature.modules.DormBoardScreen
 import com.andaxin.feature.modules.DormTaskScreen
+import com.andaxin.feature.modules.DormSupplementScreen
 import com.andaxin.feature.brief.BriefDetailPage
 
 /**
@@ -246,8 +246,6 @@ object Route {
     const val CAMPUS_FEED = "campus/feed"
     /** 官方全局搜索：联系人 / 服务 / 新闻，一个框全查。 */
     const val CAMPUS_SEARCH = "campus/search"
-    /** 官方旧站内消息中心。 */
-    const val SITE_MESSAGE = "site-message"
     /** 好友、好友申请、好友分组。 */
     const val FRIENDS = "friends"
     /** 班级群详情：资料、成员、公告和管理操作。 */
@@ -271,6 +269,7 @@ object Route {
     const val DORM = "dorm"
     const val DORM_DETAIL = "dorm/detail/{id}"
     const val DORM_TASK = "dorm/task/{id}"
+    const val DORM_SUPPLEMENT = "dorm/supplement/{id}"
     const val EXAM = "exam"
     const val EXAM_DETAIL = "exam/detail/{id}"
     const val CREDIT = "credit"
@@ -712,9 +711,6 @@ fun RootShell(
             page(Route.CAMPUS_SEARCH) {
                 CampusSearchScreen(open = openPage, onBack = { nav.popBackStack() })
             }
-            page(Route.SITE_MESSAGE) {
-                SiteMessageScreen(open = openPage, onBack = { nav.popBackStack() })
-            }
             page(Route.FRIENDS) {
                 FriendsScreen(onBack = { nav.popBackStack() })
             }
@@ -746,6 +742,9 @@ fun RootShell(
             page(Route.DORM) { DormBoardScreen(open = openPage, onBack = { nav.popBackStack() }) }
             page(Route.DORM_TASK, arguments = listOf(idPattern())) { e ->
                 DormTaskScreen(e.arguments?.getString(ID_ARG).orEmpty(), onBack = { nav.popBackStack() })
+            }
+            page(Route.DORM_SUPPLEMENT, arguments = listOf(idPattern())) { e ->
+                DormSupplementScreen(e.arguments?.getString(ID_ARG).orEmpty(), onBack = { nav.popBackStack() })
             }
             page(Route.DORM_DETAIL, arguments = listOf(idPattern())) { e ->
                 DormDetailScreen(e.arguments?.getString(ID_ARG).orEmpty()) { nav.popBackStack() }

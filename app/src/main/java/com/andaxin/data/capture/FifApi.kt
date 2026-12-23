@@ -890,7 +890,12 @@ class FifApi(private val fif: FifSession) {
         val root = fif.getJson(url, auth)
         val status = hwStr(root, "status")
         if (!hwOk(status)) throw Exception(hwMsg(root, "没拿到作业详情入口"))
-        val entry = hwStr(root, "data")
+        val data = root.opt("data")
+        val entry = when (data) {
+            is String -> data
+            is JSONObject -> data.optString("url").ifBlank { data.optString("indexUrl") }
+            else -> ""
+        }
         if (entry.isBlank()) throw Exception(hwMsg(root, "作业入口是空的"))
         val pass = HomeworkPass(
             cwId = cwId,
@@ -902,7 +907,8 @@ class FifApi(private val fif: FifSession) {
             uid = hwParam(entry, "uid"),
         )
         if (pass.jtzy.isBlank() || pass.schoolId.isBlank() || pass.userId.isBlank() || pass.teaCwId.isBlank()) {
-            throw Exception("作业入口参数不全")
+            val missing = listOf("jtzy" to pass.jtzy, "schoolId" to pass.schoolId, "userId" to pass.userId, "teaCwId" to pass.teaCwId).filter { it.second.isBlank() }.map { it.first }
+            throw Exception("作业入口参数不全：缺 ${missing.joinToString(",")}（入口 ${hwEntryShape(entry)}）")
         }
         hwPass = pass
         return pass
@@ -1042,8 +1048,37 @@ class FifApi(private val fif: FifSession) {
         }
     }
 
-    private fun hwParam(url: String, key: String): String =
-        runCatching { android.net.Uri.parse(url).getQueryParameter(key) }.getOrNull().orEmpty()
+    /**
+     * 作业深链的参数可能落在 `?` 查询里，也可能落在 `#/...?jtzy=...` 的 fragment 路由里；
+     * 旧实现只用 android.net.Uri.getQueryParameter，遇到 hash 路由会把参数全丢掉。
+     * 先查普通查询再查 fragment 里的查询，form-urlencoded 解码，重复键取第一个（与旧仓 extractParam 一致）。
+     */
+    private fun hwEntryShape(url: String): String {
+        fun stripScheme(s: String): String = s.substringAfter("://", s)
+        fun shape(part: String): String {
+            val path = stripScheme(part.substringBefore('?'))
+            val keys = part.substringAfter('?', "").split('&').filter { it.isNotBlank() }.map { it.substringBefore('=') }
+            return if (part.contains('?')) "$path?keys=${keys.joinToString(",")}" else path
+        }
+        val parts = url.split('#', limit = 2)
+        return shape(parts[0]) + if (parts.size == 2) "#" + shape(parts[1]) else ""
+    }
+
+    private fun hwParam(url: String, key: String): String {
+        val parts = url.split('#', limit = 2)
+        val queries = buildList {
+            add(parts[0].substringAfter('?', ""))
+            if (parts.size == 2) add(parts[1].substringAfter('?', ""))
+        }
+        for (query in queries) {
+            for (pair in query.split('&')) {
+                if (pair.substringBefore('=') != key) continue
+                val raw = pair.substringAfter('=', "")
+                return runCatching { java.net.URLDecoder.decode(raw, Charsets.UTF_8.name()) }.getOrDefault(raw)
+            }
+        }
+        return ""
+    }
 
     /** 表单 POST，回根节点。非 2xx 直接把 HTTP 码抛出去，不吞成"空数据"。 */
     private suspend fun postRaw(url: String, form: List<Pair<String, String>>, auth: String?): JSONObject {

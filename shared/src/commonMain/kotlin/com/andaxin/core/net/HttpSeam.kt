@@ -79,6 +79,28 @@ fun queryParamOf(url: String, key: String): String? =
         ?.substringAfter('=', "")
         ?.let { runCatching { formUrlDecode(it) }.getOrNull() }
 
+fun homeworkEntryParam(url: String, key: String): String? {
+    val parts = url.split('#', limit = 2)
+    val queries = buildList {
+        add(parts[0].substringAfter('?', ""))
+        if (parts.size == 2) add(parts[1].substringAfter('?', ""))
+    }
+    return queries.asSequence().flatMap { it.split('&').asSequence() }
+        .firstOrNull { it.substringBefore('=') == key }
+        ?.substringAfter('=', "")?.let { formUrlDecode(it) }
+}
+
+fun homeworkEntryShape(url: String): String {
+    fun stripScheme(s: String): String = s.substringAfter("://", s)
+    fun shape(part: String): String {
+        val path = stripScheme(part.substringBefore('?'))
+        val keys = part.substringAfter('?', "").split('&').filter { it.isNotBlank() }.map { it.substringBefore('=') }
+        return if (part.contains('?')) "$path?keys=${keys.joinToString(",")}" else path
+    }
+    val parts = url.split('#', limit = 2)
+    return shape(parts[0]) + if (parts.size == 2) "#" + shape(parts[1]) else ""
+}
+
 interface HttpEngine {
     /** 网络层失败直接抛（调用方 School 那层统一 catch 转 Result）；HTTP 4xx/5xx 不抛，回给调用方看。 */
     suspend fun execute(call: HttpCall, timeoutMs: Long? = null): HttpReply

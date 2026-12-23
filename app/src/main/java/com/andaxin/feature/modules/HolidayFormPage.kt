@@ -1,0 +1,334 @@
+package com.andaxin.feature.modules
+
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.andaxin.app.LocalAppGraph
+import com.andaxin.data.capture.HolidayConfig
+import com.andaxin.data.capture.HolidayJourney
+import com.andaxin.feature.brief.ScaffoldPage
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/** 离返校登记与列表共用的数据版本号；提交成功后会变化，让返回的列表重新拉取。 */
+internal val holidayDataRevision = mutableStateOf(0)
+
+private val holidayFormatters = listOf(
+    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"),
+    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"),
+    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS"),
+    DateTimeFormatter.ISO_LOCAL_DATE_TIME,
+)
+
+private fun holidayDate(value:String):LocalDateTime? {
+    val text = value.trim()
+    if (text.isBlank() || text == "null") return null
+    holidayFormatters.firstNotNullOfOrNull { formatter ->
+        runCatching { LocalDateTime.parse(text, formatter) }.getOrNull()
+    }?.let { return it }
+    return runCatching { OffsetDateTime.parse(text).atZoneSameInstant(ZoneId.systemDefault()).toLocalDateTime() }.getOrNull()
+        ?: runCatching { java.time.Instant.parse(text).atZone(ZoneId.systemDefault()).toLocalDateTime() }.getOrNull()
+        ?: runCatching { LocalDate.parse(text).atStartOfDay() }.getOrNull()
+}
+
+private fun holidayField(o:JSONObject,key:String):String =
+    o.optString(key).trim().takeUnless { it.isBlank() || it == "null" }.orEmpty()
+
+@Composable
+fun HolidayFormPage(onBack:()->Unit,holidayId:String="") {
+    val graph = LocalAppGraph.current
+    val api = graph.holidayApi
+    val scope = rememberCoroutineScope()
+    var config by remember { mutableStateOf<HolidayConfig?>(null) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    var formError by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var done by remember { mutableStateOf(false) }
+    var submitting by remember { mutableStateOf(false) }
+    var uploadingIndex by remember { mutableStateOf<Int?>(null) }
+    val rows = remember { mutableStateListOf<HolidayJourney>() }
+
+    suspend fun performLoad() {
+        try {
+            api.load(holidayId)
+                .onSuccess { config = it; rows.clear(); rows.addAll(it.journeys) }
+                .onFailure { loadError = it.message ?: "读取假期登记失败" }
+        } finally {
+            busy = false
+        }
+    }
+
+    LaunchedEffect(holidayId) {
+        if (!busy) {
+            busy = true
+            loadError = null
+            formError = null
+            performLoad()
+        }
+    }
+
+    BackHandler(enabled = submitting) { }
+    ScaffoldPage(title = "离返校登记", onBack = { if (!submitting) onBack() }) {
+        if (busy && config == null) CircularProgressIndicator()
+        loadError?.let {
+            Text(it, color = MaterialTheme.colorScheme.error)
+            TextButton(enabled = !busy, onClick = {
+                if (!busy) {
+                    busy = true
+                    loadError = null
+                    formError = null
+                    scope.launch { performLoad() }
+                }
+            }) { Text("重试") }
+        }
+        formError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        val c = config
+        if (c != null) {
+            val editing = !busy && !submitting && !done
+            holidayField(c.record, "disclaimer").takeIf { it.isNotBlank() }?.let { Text(it) }
+            val regStart = holidayField(c.record, "registerStartDate")
+            val regEnd = holidayField(c.record, "registerEndDate")
+            if (regStart.isNotBlank() || regEnd.isNotBlank()) {
+                Text("日期范围：${regStart.ifBlank{"--"}} 至 ${regEnd.ifBlank{"--"}}")
+            }
+            rows.forEachIndexed { index, row ->
+                val leave = row.stroke == "0"
+                val stay = row.stroke == "1"
+                val uploading = uploadingIndex == index
+                Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                    Column(Modifier.padding(12.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("行程 ${index + 1}")
+                            if (rows.size > 1) {
+                                TextButton(
+                                    enabled = uploadingIndex == null && !submitting && !done,
+                                    onClick = { rows.removeAt(index); formError = null },
+                                ) { Text("删除") }
+                            }
+                        }
+                        HolidayDateButton("开始时间", row.startDate, enabled = editing) {
+                            rows[index] = row.copy(startDate = it); formError = null
+                        }
+                        HolidayDateButton("结束时间", row.endDate, enabled = editing) {
+                            rows[index] = row.copy(endDate = it); formError = null
+                        }
+                        Text("行程安排（必选）")
+                        c.options.forEach { (value, label) ->
+                            Row {
+                                RadioButton(
+                                    selected = row.stroke == value,
+                                    enabled = editing,
+                                    onClick = { rows[index] = row.copy(stroke = value); formError = null },
+                                )
+                                Text(label, Modifier.padding(top = 12.dp))
+                            }
+                        }
+                        OutlinedTextField(
+                            value = row.reason,
+                            onValueChange = { rows[index] = row.copy(reason = it.take(300)); formError = null },
+                            label = { Text("事由（必填，最多300字）") },
+                            enabled = editing,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (leave && holidayField(c.record, "leaveDestinationEnable") == "1") {
+                            OutlinedTextField(
+                                value = row.destination,
+                                onValueChange = { rows[index] = row.copy(destination = it.take(500)); formError = null },
+                                label = { Text("离校目的地${if (holidayField(c.record, "leaveDestinationRequire") == "1") "（必填）" else ""}") },
+                                enabled = editing,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        if (leave && holidayField(c.record, "leaveEmergencyPhoneEnable") == "1") {
+                            OutlinedTextField(
+                                value = row.urgentPhone,
+                                onValueChange = { rows[index] = row.copy(urgentPhone = it.take(11)); formError = null },
+                                label = { Text("离校紧急联系电话${if (holidayField(c.record, "leaveEmergencyPhoneRequire") == "1") "（必填）" else ""}") },
+                                enabled = editing,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        val leaveEnabled = leave && holidayField(c.record, "leaveProofMaterialsEnable") == "1"
+                        val stayEnabled = stay && holidayField(c.record, "stayProofMaterialsEnable") == "1"
+                        val enabled = leaveEnabled || stayEnabled
+                        val required = if (leave) {
+                            leaveEnabled && holidayField(c.record, "leaveProofMaterialsRequire") == "1"
+                        } else {
+                            stayEnabled && holidayField(c.record, "stayProofMaterialsEnable") == "1"
+                        }
+                        if (enabled) {
+                            val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris ->
+                                if (uploadingIndex == null && !submitting && !busy && !done && uris.isNotEmpty()) {
+                                    uploadingIndex = index
+                                    scope.launch {
+                                        try {
+                                            for (uri in uris) {
+                                                val current = rows.getOrNull(index) ?: break
+                                                val files = if (leave) current.leaveFiles else current.stayFiles
+                                                if (files.size >= 10) {
+                                                    formError = "最多上传10张照片"
+                                                    break
+                                                }
+                                                api.upload(uri).onSuccess { meta ->
+                                                    val old = rows.getOrNull(index) ?: return@onSuccess
+                                                    rows[index] = if (leave) {
+                                                        old.copy(leaveFiles = old.leaveFiles + meta)
+                                                    } else {
+                                                        old.copy(stayFiles = old.stayFiles + meta)
+                                                    }
+                                                }.onFailure { formError = it.message ?: "附件上传失败" }
+                                            }
+                                        } finally {
+                                            if (uploadingIndex == index) uploadingIndex = null
+                                        }
+                                    }
+                                }
+                            }
+                            Text("${if (leave) "离校" else "留校"}证明材料${if (required) "（必填）" else ""}")
+                            TextButton(
+                                enabled = uploadingIndex == null && editing,
+                                onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                            ) { Text(if (uploading) "正在上传…" else "选择照片（最多10张）") }
+                            val files = if (leave) row.leaveFiles else row.stayFiles
+                            files.forEachIndexed { fileIndex, item ->
+                                val path = item.optString("path").ifBlank { item.optString("url") }
+                                Row {
+                                    Text(path, Modifier.weight(1f))
+                                    TextButton(
+                                        enabled = uploadingIndex == null && editing,
+                                        onClick = {
+                                            rows[index] = if (leave) {
+                                                row.copy(leaveFiles = row.leaveFiles.filterIndexed { j, _ -> j != fileIndex })
+                                            } else {
+                                                row.copy(stayFiles = row.stayFiles.filterIndexed { j, _ -> j != fileIndex })
+                                            }
+                                        },
+                                    ) { Text("移除") }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (rows.size < 10) {
+                TextButton(
+                    enabled = editing,
+                    onClick = { rows.add(HolidayJourney()); formError = null },
+                ) { Text("添加行程（${rows.size}/10）") }
+            }
+            if (!done) {
+                Button(
+                    enabled = !busy && !submitting && uploadingIndex == null,
+                    onClick = {
+                        val snapshot = rows.toList()
+                        val validation = validateHoliday(c, snapshot)
+                        formError = validation
+                        if (validation == null && !submitting && uploadingIndex == null) {
+                            submitting = true
+                            busy = true
+                            scope.launch {
+                                try {
+                                    api.submit(c, snapshot)
+                                        .onSuccess {
+                                            done = true
+                                            holidayDataRevision.value = holidayDataRevision.value + 1
+                                        }
+                                        .onFailure { formError = it.message ?: "提交失败" }
+                                } finally {
+                                    busy = false
+                                    submitting = false
+                                }
+                            }
+                        }
+                    },
+                ) {
+                    Text(when {
+                        submitting -> "正在提交…"
+                        uploadingIndex != null -> "附件上传中…"
+                        else -> "提交登记"
+                    })
+                }
+            }
+            if (done) {
+                Text("提交成功")
+                TextButton(onClick = onBack) { Text("返回") }
+            }
+        }
+    }
+}
+
+private fun validateHoliday(c:HolidayConfig,rows:List<HolidayJourney>):String? {
+    if (rows.isEmpty() || rows.size > 10) return "请填写1至10段行程"
+    val allowedStrokes = c.options.map { it.first }.toSet()
+    rows.forEachIndexed { index, j ->
+        val prefix = "第${index + 1}段行程"
+        if (j.startDate.isBlank() || j.endDate.isBlank()) return "${prefix}请选择开始和结束时间"
+        val start = holidayDate(j.startDate) ?: return "${prefix}开始时间格式无效"
+        val end = holidayDate(j.endDate) ?: return "${prefix}结束时间格式无效"
+        if (!end.isAfter(start)) return "${prefix}结束时间必须晚于开始时间"
+        holidayDate(holidayField(c.record, "registerStartDate"))?.let {
+            if (start.isBefore(it)) return "行程时间不能早于登记开始时间"
+        }
+        holidayDate(holidayField(c.record, "registerEndDate"))?.let {
+            if (end.isAfter(it)) return "行程时间不能晚于登记截止时间"
+        }
+        if (j.stroke.isBlank()) return "${prefix}请选择行程安排"
+        if (j.stroke !in allowedStrokes) return "${prefix}所选行程安排当前不可用，请重新选择"
+        if (j.reason.isBlank() || j.reason.length > 300) return "${prefix}事由必填，最多300字"
+        val leave = j.stroke == "0"
+        val stay = j.stroke == "1"
+        val destinationEnabled = leave && holidayField(c.record, "leaveDestinationEnable") == "1"
+        if (destinationEnabled) {
+            if (holidayField(c.record, "leaveDestinationRequire") == "1" && j.destination.isBlank()) {
+                return "${prefix}请填写离校目的地"
+            }
+            if (j.destination.length > 500) return "${prefix}离校目的地最多500字"
+        }
+        val phoneEnabled = leave && holidayField(c.record, "leaveEmergencyPhoneEnable") == "1"
+        if (phoneEnabled && holidayField(c.record, "leaveEmergencyPhoneRequire") == "1" &&
+            !Regex("^[0-9]{7,11}$").matches(j.urgentPhone)) {
+            return "${prefix}联系电话格式应为7至11位数字"
+        }
+        val leaveFilesEnabled = leave && holidayField(c.record, "leaveProofMaterialsEnable") == "1"
+        if (leaveFilesEnabled && holidayField(c.record, "leaveProofMaterialsRequire") == "1" && j.leaveFiles.isEmpty()) {
+            return "${prefix}请上传离校证明材料"
+        }
+        val stayFilesEnabled = stay && holidayField(c.record, "stayProofMaterialsEnable") == "1"
+        if (stayFilesEnabled && j.stayFiles.isEmpty()) {
+            return "${prefix}请上传留校证明材料"
+        }
+        if (j.leaveFiles.size > 10) return "${prefix}离校证明材料最多10张"
+        if (j.stayFiles.size > 10) return "${prefix}留校证明材料最多10张"
+    }
+    val ordered = rows.map { holidayDate(it.startDate)!! to holidayDate(it.endDate)!! }.sortedBy { it.first }
+    if (ordered.zipWithNext().any { (a, b) -> b.first <= a.second }) return "行程时间不能重叠（相接也视为重叠）"
+    return null
+}
+
+@Composable
+private fun HolidayDateButton(label:String,value:String,enabled:Boolean=true,onValue:(String)->Unit) {
+    val context = LocalContext.current
+    val date = holidayDate(value) ?: LocalDateTime.now()
+    TextButton(enabled = enabled, onClick = {
+        DatePickerDialog(context, { _, year, month, day ->
+            TimePickerDialog(context, { _, hour, minute ->
+                onValue(String.format(Locale.US, "%04d-%02d-%02d %02d:%02d", year, month + 1, day, hour, minute))
+            }, date.hour, date.minute, true).show()
+        }, date.year, date.monthValue - 1, date.dayOfMonth).show()
+    }) { Text("$label：${value.ifBlank{"请选择"}}") }
+}

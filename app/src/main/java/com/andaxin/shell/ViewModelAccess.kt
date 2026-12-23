@@ -16,10 +16,12 @@ import com.andaxin.app.LocalAppGraph
  */
 @Composable
 inline fun <reified VM : ViewModel> adxViewModel(
+    key: String? = null,
     crossinline make: (AppGraph) -> VM,
 ): VM {
     val graph = LocalAppGraph.current
     return viewModel(
+        key = key,
         factory = viewModelFactory { initializer { make(graph) } }
     )
 }

@@ -1,6 +1,13 @@
 package com.andaxin.feature.modules
 
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.andaxin.app.LocalAppGraph
 import com.andaxin.data.local.Affair
 import com.andaxin.data.local.Holiday
@@ -9,6 +16,8 @@ import com.andaxin.data.local.Repair
 import com.andaxin.feature.brief.BriefDetailPage
 import com.andaxin.feature.brief.BriefFormPage
 import com.andaxin.feature.brief.BriefListPage
+import com.andaxin.feature.brief.ScaffoldPage
+import com.andaxin.data.capture.decodeHolidayItem
 
 /*
  * 十几块"列表 / 详情 / 表单"形状的屏，全部走 BriefKit。
@@ -75,24 +84,42 @@ fun LaborDetailScreen(id: String, onBack: () -> Unit) {
     BriefDetailPage(title = "工时明细", source = graph.laborDetail, id = id, onBack = onBack)
 }
 
-/* ── 节假日离返校（接口与字段都零证据，最要先补的一块） ── */
+/* ── 节假日离返校（列表字段与多行程表单对齐 H5；返校定位签到未实现，只读说明） ── */
 
 @Composable
 fun HolidayListScreen(open: (String) -> Unit, onBack: () -> Unit) {
     val graph = LocalAppGraph.current
+    val revision = holidayDataRevision.value
     BriefListPage(
         title = "节假日离返校", source = graph.holidayList, onBack = onBack, onRow = { open("holiday/detail/$it") },
         newLabel = "＋ 离返校登记", onNew = { open("holiday/form") },
+        modelKey = "holiday-$revision",
     )
 }
 
 @Composable
 fun HolidayDetailScreen(id: String, onBack: () -> Unit) =
-    BriefDetailPage(title = "假期详情", source = LocalAppGraph.current.holidayDetail, id = id, onBack = onBack)
+    HolidayDetailRoute(id, onBack)
 
 @Composable
 fun HolidayFormScreen(onBack: () -> Unit) =
-    BriefFormPage(title = "离返校登记", source = Holiday.form, onBack = onBack)
+    HolidayFormPage(onBack = onBack)
+
+@Composable
+fun HolidayDetailRoute(id:String,onBack:()->Unit) {
+    val item=decodeHolidayItem(id)
+    if(item==null){ScaffoldPage(title="假期登记",onBack=onBack){Text("无法识别这条登记，请返回列表重试。")};return}
+    if(item.kind=="active"&&item.type=="0"){HolidayFormPage(onBack=onBack,holidayId=item.id);return}
+    ScaffoldPage(title=item.title,onBack=onBack){
+        item.fields.forEach{(name,value)->Column(Modifier.fillMaxWidth().padding(vertical=8.dp)){Text(name,style=MaterialTheme.typography.labelMedium);Text(value)}}
+        if(item.kind=="active"){
+            Text(when(item.type){
+                "1"->"此假期为返校登记类型，H5 需要定位签到；当前版本仅展示登记信息，不提交离校表单。"
+                else->"该登记类型暂不支持在当前版本提交，请前往 H5 办理。"
+            })
+        }
+    }
+}
 
 /* ── 报修（单据列表 / 详情 / 流程轨迹 10-20 现打接上；提交那条仍是写口，没发过） ── */
 

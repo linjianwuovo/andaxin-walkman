@@ -1,6 +1,7 @@
 package com.andaxin.data.capture
 
 import kotlinx.coroutines.CancellationException
+import com.andaxin.core.net.homeworkEntryParam
 import kotlinx.datetime.toLocalDateTime
 import com.andaxin.core.json.JSONArray
 import com.andaxin.core.json.JSONObject
@@ -894,7 +895,12 @@ class FifApi(private val fif: FifSession) {
         val root = fif.getJson(url, auth)
         val status = hwStr(root, "status")
         if (!hwOk(status)) throw Exception(hwMsg(root, "没拿到作业详情入口"))
-        val entry = hwStr(root, "data")
+        val data = root.opt("data")
+        val entry = when (data) {
+            is String -> data
+            is JSONObject -> data.optString("url").ifBlank { data.optString("indexUrl") }
+            else -> ""
+        }
         if (entry.isBlank()) throw Exception(hwMsg(root, "作业入口是空的"))
         val pass = HomeworkPass(
             cwId = cwId,
@@ -906,7 +912,8 @@ class FifApi(private val fif: FifSession) {
             uid = hwParam(entry, "uid"),
         )
         if (pass.jtzy.isBlank() || pass.schoolId.isBlank() || pass.userId.isBlank() || pass.teaCwId.isBlank()) {
-            throw Exception("作业入口参数不全")
+            val missing = listOf("jtzy" to pass.jtzy, "schoolId" to pass.schoolId, "userId" to pass.userId, "teaCwId" to pass.teaCwId).filter { it.second.isBlank() }.map { it.first }
+            throw Exception("作业入口参数不全：缺 ${missing.joinToString(",")}（入口 ${com.andaxin.core.net.homeworkEntryShape(entry)}）")
         }
         hwPass = pass
         return pass
@@ -1047,7 +1054,7 @@ class FifApi(private val fif: FifSession) {
     }
 
     private fun hwParam(url: String, key: String): String =
-        com.andaxin.core.net.queryParamOf(url, key).orEmpty()
+        com.andaxin.core.net.homeworkEntryParam(url, key).orEmpty()
 
     /** 表单 POST，回根节点。非 2xx 直接把 HTTP 码抛出去，不吞成"空数据"。 */
     private suspend fun postRaw(url: String, form: List<Pair<String, String>>, auth: String?): JSONObject {

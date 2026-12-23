@@ -6,6 +6,7 @@ import com.andaxin.data.brief.DetailSource
 import com.andaxin.data.brief.Flag
 import com.andaxin.data.brief.ListSource
 import com.andaxin.core.store.SessionStore
+import org.json.JSONArray
 import org.json.JSONObject
 
 /*
@@ -99,56 +100,39 @@ class CaptureLaborDetail(private val school: School) : DetailSource {
 /**
  * 假期离返校登记。
  *
- * **实样是空列表**（`rows:[] total:0`），所以条目里有什么键我们完全不知道。
- * 下面只按"有名字类键就显示"的保守写法取，取不到就写"第 N 条登记"，
- * 不拿 `holidayName`/`startTime` 这种猜的键名去撑场面 —— 猜错的样子跟没接一样坏。
- * 等他真登记一次、或者我们抓到一条非空的，再按真键名改这里。
+ * 字段来自 H5 列表源码：进行中行有 id/registrationType/name/schoolYear/registerEndDate/returnEndTime，
+ * 历史行有 holidayId/xh/holidayName/startDate/returnStartDate。
+ * 行 id 用 URL-safe Base64 编码成单段路由参数，解码后交给详情/表单页。
  */
-class CaptureHoliday(private val school: School, private val session: SessionStore) : ListSource {
-
-    override suspend fun rows(): Result<List<BriefRow>> =
-        school.postJson(
-            "${School.FDYGL}/app/holiday/getRegistrationPage",
-            JSONObject().put("studentId", session.identity()?.userCode.orEmpty()).put("pageNum", 1),
-        ).mapCatching { root ->
-            val arr = root.optJSONArray("rows") ?: return@mapCatching emptyList()
-            buildList {
-                for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
-                    val title = firstOf(o, "title", "name", "holidayName", "jqmc")
-                        ?: "第 ${i + 1} 条登记"
-                    val state = firstOf(o, "statusTxt", "stateTxt", "registrationStatus", "sfj").orEmpty()
-                    add(
-                        BriefRow(
-                            id = o.optString("id").ifBlank { i.toString() },
-                            title = title,
-                            sub = firstOf(o, "startTime", "createTime", "fqsj", "date").orEmpty(),
-                            right = state,
-                            flag = when {
-                                state.isBlank() -> Flag.None
-                                state.contains("已") -> Flag.Ok
-                                else -> Flag.Warn
-                            },
-                        )
-                    )
-                }
-            }
-        }
-
-    private fun firstOf(o: JSONObject, vararg keys: String): String? =
-        keys.asSequence().map { o.optString(it) }.firstOrNull { it.isNotBlank() }
+internal data class HolidayListItem(val kind:String,val id:String,val type:String,val title:String,val sub:String,val fields:List<Pair<String,String>>)
+internal fun encodeHolidayItem(item:HolidayListItem):String {
+ val fields=JSONArray().apply{item.fields.forEach{put(JSONObject().put("name",it.first).put("value",it.second))}}
+ val o=JSONObject().put("kind",item.kind).put("id",item.id).put("type",item.type).put("title",item.title).put("sub",item.sub).put("fields",fields)
+ return android.util.Base64.encodeToString(o.toString().toByteArray(Charsets.UTF_8),android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING)
 }
+private fun holidayText(o:JSONObject,key:String):String=o.optString(key).trim().takeUnless{it.isBlank()||it=="null"}.orEmpty()
 
-/** 列表那一发已经把整份带回来了，详情从同一发里挑，不重复发请求。 */
-class CaptureHolidayDetail(private val cap: CaptureHoliday) : DetailSource {
+internal fun decodeHolidayItem(encoded:String):HolidayListItem?=runCatching{
+ val o=JSONObject(String(android.util.Base64.decode(encoded,android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING),Charsets.UTF_8));val a=o.optJSONArray("fields")?:JSONArray()
+ HolidayListItem(o.optString("kind"),o.optString("id"),o.optString("type"),o.optString("title"),o.optString("sub"),(0 until a.length()).mapNotNull{i->a.optJSONObject(i)?.let{it.optString("name") to it.optString("value")}})
+}.getOrNull()
 
-    override suspend fun detail(id: String): Result<BriefDetail> =
-        cap.rows().mapCatching { rows ->
-            val r = rows.firstOrNull { it.id == id }
-                ?: throw Exception("列表里没找到这一条，回列表重进一次。")
-            BriefDetail(title = r.title, fields = listOf("摘要" to r.sub, "状态" to r.right.ifBlank { "—" }))
-        }
+class CaptureHoliday(private val school:School,private val session:SessionStore):ListSource {
+ internal val cache=LinkedHashMap<String,BriefDetail>()
+ override suspend fun rows():Result<List<BriefRow>> = runCatching {
+  val student=session.identity()?.userCode.orEmpty()
+  val active=school.postJson("${School.FDYGL}/app/holiday/getRegistrationPage",JSONObject().put("studentId",student).put("pageNum",1)).getOrThrow()
+  val history=school.postJson("${School.FDYGL}/app/holiday/historicalRegistrationPage",JSONObject().put("studentId",student).put("pageNum",1)).getOrThrow()
+  fun rows(root:JSONObject)=root.optJSONArray("rows")?:root.optJSONObject("data")?.optJSONArray("rows")?:JSONArray()
+  val items=mutableListOf<HolidayListItem>();val a=rows(active)
+  for(i in 0 until a.length()){val o=a.optJSONObject(i)?:continue;val id=holidayText(o,"id");if(id.isBlank())continue;val type=holidayText(o,"registrationType");val name=holidayText(o,"name").ifBlank{"假期登记"};val year=holidayText(o,"schoolYear");val title=if(year.isBlank())name else "${year}年 ${name}";val mode=if(type=="0")"去向登记" else "返校登记";val end=if(type=="0")holidayText(o,"registerEndDate") else holidayText(o,"returnEndTime");val fields=listOf("登记类型" to mode,"学年" to year,"截止时间" to end).filter{it.second.isNotBlank()};items+=HolidayListItem("active",id,type,title,if(end.isBlank())"" else "截止 $end",fields)}
+  val h=rows(history)
+  for(i in 0 until h.length()){val o=h.optJSONObject(i)?:continue;val id=holidayText(o,"holidayId");if(id.isBlank())continue;val baseName=holidayText(o,"holidayName").ifBlank{"历史假期登记"};val title=if(baseName.endsWith("登记"))baseName else "${baseName}登记";val start=holidayText(o,"startDate").ifBlank{"--"};val ret=holidayText(o,"returnStartDate").ifBlank{"--"};val xh=holidayText(o,"xh");val fields=listOf("去向登记时间" to start,"返校登记时间" to ret,"学号" to xh).filter{it.second.isNotBlank()};items+=HolidayListItem("history",id,"",title,"去向 $start · 返校 $ret",fields)}
+  cache.clear();items.map{item->val key=encodeHolidayItem(item);cache[key]=BriefDetail(item.title,fields=item.fields);BriefRow(key,item.title,item.sub,right=if(item.kind=="history")"历史登记" else if(item.type=="0")"去向登记" else "返校登记",flag=Flag.None)}
+ }
+ internal suspend fun detail(id:String):Result<BriefDetail> = cache[id]?.let{Result.success(it)}?:runCatching{decodeHolidayItem(id)?.let{BriefDetail(it.title,fields=it.fields)}?:error("无法识别假期登记") }
 }
+class CaptureHolidayDetail(private val cap:CaptureHoliday):DetailSource {override suspend fun detail(id:String):Result<BriefDetail> = cap.detail(id)}
 
 /** 校方给的那句失败原因原样抛出去，不自己编一句。 */
 private fun serverReason(root: JSONObject): Exception =
