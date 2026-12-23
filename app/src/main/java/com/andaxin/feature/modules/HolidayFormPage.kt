@@ -1,7 +1,6 @@
 package com.andaxin.feature.modules
 
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
+import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -13,17 +12,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.andaxin.app.LocalAppGraph
+import com.andaxin.core.design.LiquidSweepOverlay
+import com.andaxin.core.design.LiquidSweepPill
+import com.andaxin.core.design.areSweepAnimationsEnabled
+import com.andaxin.core.design.captureWindowSnapshot
 import com.andaxin.data.capture.HolidayConfig
 import com.andaxin.data.capture.HolidayJourney
+import com.andaxin.feature.brief.DateTimeWheelDialog
 import com.andaxin.feature.brief.ScaffoldPage
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /** 离返校登记与列表共用的数据版本号；提交成功后会变化，让返回的列表重新拉取。 */
 internal val holidayDataRevision = mutableStateOf(0)
@@ -61,6 +67,10 @@ fun HolidayFormPage(onBack:()->Unit,holidayId:String="") {
     var done by remember { mutableStateOf(false) }
     var submitting by remember { mutableStateOf(false) }
     var uploadingIndex by remember { mutableStateOf<Int?>(null) }
+    var successMorph by remember { mutableStateOf(false) }
+    var sweepBefore by remember { mutableStateOf<Bitmap?>(null) }
+    var sweepAfter by remember { mutableStateOf<Bitmap?>(null) }
+    val context = LocalContext.current
     val rows = remember { mutableStateListOf<HolidayJourney>() }
 
     suspend fun performLoad() {
@@ -99,7 +109,7 @@ fun HolidayFormPage(onBack:()->Unit,holidayId:String="") {
         formError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         val c = config
         if (c != null) {
-            val editing = !busy && !submitting && !done
+            val editing = !busy && !submitting && uploadingIndex == null && !done
             holidayField(c.record, "disclaimer").takeIf { it.isNotBlank() }?.let { Text(it) }
             val regStart = holidayField(c.record, "registerStartDate")
             val regEnd = holidayField(c.record, "registerEndDate")
@@ -232,8 +242,14 @@ fun HolidayFormPage(onBack:()->Unit,holidayId:String="") {
                 ) { Text("添加行程（${rows.size}/10）") }
             }
             if (!done) {
-                Button(
+                LiquidSweepPill(
+                    label = "提交登记",
+                    pendingLabel = if (uploadingIndex != null) "附件上传中" else "提交中",
+                    successLabel = "提交成功",
+                    pending = submitting || uploadingIndex != null,
+                    success = successMorph,
                     enabled = !busy && !submitting && uploadingIndex == null,
+                    modifier = Modifier.fillMaxWidth(),
                     onClick = {
                         val snapshot = rows.toList()
                         val validation = validateHoliday(c, snapshot)
@@ -241,33 +257,71 @@ fun HolidayFormPage(onBack:()->Unit,holidayId:String="") {
                         if (validation == null && !submitting && uploadingIndex == null) {
                             submitting = true
                             busy = true
+                            formError = null
                             scope.launch {
                                 try {
                                     api.submit(c, snapshot)
-                                        .onSuccess {
-                                            done = true
-                                            holidayDataRevision.value = holidayDataRevision.value + 1
-                                        }
-                                        .onFailure { formError = it.message ?: "提交失败" }
+                                        .fold(
+                                            onSuccess = {
+                                                // 胶囊先停在成功勾上，再抓提交前画面；波内揭示已经提交的结果态。
+                                                successMorph = true
+                                                delay(260)
+                                                val before = if (areSweepAnimationsEnabled()) captureWindowSnapshot(context) else null
+                                                if (before != null) {
+                                                    sweepBefore = before
+                                                    sweepAfter = null
+                                                    withFrameNanos { }
+                                                    withFrameNanos { }
+                                                }
+                                                done = true
+                                                holidayDataRevision.value = holidayDataRevision.value + 1
+                                                if (before != null) {
+                                                    withFrameNanos { }
+                                                    withFrameNanos { }
+                                                    val after = captureWindowSnapshot(context)
+                                                    sweepAfter = after
+                                                    if (after != null) {
+                                                        // onFinished 会清空 sweepBefore；超时兜底，避免异常情况下 Dialog 常驻。
+                                                        withTimeoutOrNull(1_800) { snapshotFlow { sweepBefore == null }.first { it } }
+                                                    }
+                                                    sweepBefore = null
+                                                    sweepAfter = null
+                                                }
+                                                successMorph = false
+                                            },
+                                            onFailure = { formError = it.message ?: "提交失败" },
+                                        )
+                                } catch (error: kotlinx.coroutines.CancellationException) {
+                                    throw error
+                                } catch (error: Exception) {
+                                    formError = error.message ?: "提交失败"
                                 } finally {
                                     busy = false
                                     submitting = false
+                                    successMorph = false
+                                    sweepBefore = null
+                                    sweepAfter = null
                                 }
                             }
                         }
                     },
-                ) {
-                    Text(when {
-                        submitting -> "正在提交…"
-                        uploadingIndex != null -> "附件上传中…"
-                        else -> "提交登记"
-                    })
-                }
+                )
             }
             if (done) {
                 Text("提交成功")
                 TextButton(onClick = onBack) { Text("返回") }
             }
+        }
+        // 液蓝玻璃波覆盖全页：波外保留提交前画面，波内折射揭示提交结果。
+        sweepBefore?.let { before ->
+            LiquidSweepOverlay(
+                before = before,
+                after = sweepAfter,
+                onFinished = {
+                    sweepBefore = null
+                    sweepAfter = null
+                },
+            )
         }
     }
 }
@@ -322,13 +376,19 @@ private fun validateHoliday(c:HolidayConfig,rows:List<HolidayJourney>):String? {
 
 @Composable
 private fun HolidayDateButton(label:String,value:String,enabled:Boolean=true,onValue:(String)->Unit) {
-    val context = LocalContext.current
-    val date = holidayDate(value) ?: LocalDateTime.now()
-    TextButton(enabled = enabled, onClick = {
-        DatePickerDialog(context, { _, year, month, day ->
-            TimePickerDialog(context, { _, hour, minute ->
-                onValue(String.format(Locale.US, "%04d-%02d-%02d %02d:%02d", year, month + 1, day, hour, minute))
-            }, date.hour, date.minute, true).show()
-        }, date.year, date.monthValue - 1, date.dayOfMonth).show()
-    }) { Text("$label：${value.ifBlank{"请选择"}}") }
+    var picking by remember { mutableStateOf(false) }
+    TextButton(enabled = enabled, onClick = { picking = true }) {
+        Text("$label：${value.ifBlank{"请选择"}}")
+    }
+    if (picking) {
+        DateTimeWheelDialog(
+            title = label,
+            initial = value,
+            onPick = {
+                picking = false
+                onValue(it)
+            },
+            onDismiss = { picking = false },
+        )
+    }
 }
