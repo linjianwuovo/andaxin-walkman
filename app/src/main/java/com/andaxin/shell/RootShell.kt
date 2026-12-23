@@ -97,6 +97,7 @@ import com.andaxin.feature.aiclass.CoursewareScreen
 import com.andaxin.feature.aiclass.QrSignScreen
 import com.andaxin.feature.home.HomeScreen
 import com.andaxin.feature.home.HomeSettingsScreen
+import com.andaxin.feature.settings.SettingsScreen
 import com.andaxin.feature.me.MeScreen
 import com.andaxin.feature.modules.OnboardingScreen
 import com.andaxin.feature.message.MessageDetailScreen
@@ -208,6 +209,8 @@ internal enum class Shelf(
 
 object Route {
     const val SHELF = "shelf"
+    /** Unified settings hub; individual preferences remain separate destination screens. */
+    const val SETTINGS = "settings"
     const val THEME = "theme"
     /** 首页常用入口：显示开关、单双列、卡片顺序。 */
     const val HOME_SETTINGS = "home/settings"
@@ -604,6 +607,7 @@ fun RootShell(
             }
             page(Route.THEME) { ThemeScreen(onBack = { nav.popBackStack() }) }
             page(Route.HOME_SETTINGS) { HomeSettingsScreen(onBack = { nav.popBackStack() }) }
+            page(Route.SETTINGS) { SettingsScreen(open = openPage, onBack = { nav.popBackStack() }) }
             page(Route.ABOUT) {
                 AboutScreen(onBack = { nav.popBackStack() }, open = openPage)
             }

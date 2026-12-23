@@ -165,7 +165,7 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
     var submitting by remember(dateId) { mutableStateOf(false) }
     var submitted by remember(dateId) { mutableStateOf(false) }
     var successMorph by remember(dateId) { mutableStateOf(false) }
-    // 签到成功后的全屏液蓝波浪：先抓提交前的页面，结果页落稳后再抓一帧，交由 Dialog 做球形折射揭示。
+    // 成功只更新当前表单；全屏波纹独立于表单分支，不能被已签到态提前 return 掉。
     var sweepBefore by remember(dateId) { mutableStateOf<Bitmap?>(null) }
     var sweepAfter by remember(dateId) { mutableStateOf<Bitmap?>(null) }
     var note by remember(dateId) { mutableStateOf<String?>(null) }
@@ -253,7 +253,7 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
             noteBad = true
             return
         }
-        if (submitting) return
+        if (submitting || submitted || d.signed) return
         val bd = Geo.wgsToBd(f.where.latitude, f.where.longitude)
         submitting = true
         scope.launch {
@@ -283,7 +283,7 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
                         // 1) 胶囊先停在成功勾上，让用户看清提交已受理。
                         successMorph = true
                         delay(260)
-                        // 2) 抓提交前的页面作 before；抓不到（或无动画）就直接切结果，绝不卡住签到成功。
+                        // 2) 抓当前页；无动画或截图失败也保留明确的成功反馈。
                         val before = if (areSweepAnimationsEnabled()) captureWindowSnapshot(context) else null
                         if (before != null) {
                             sweepBefore = before
@@ -291,19 +291,12 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
                             withFrameNanos { }
                             withFrameNanos { }
                         }
-                        // 3) 结果态在遮罩下渲染：清照片与输入，重拉详情拿服务端签到时间。
+                        // 3) 原页原位完成，不再替换成二级结果详情，也不清掉照片预览。
                         submitted = true
                         photo?.delete()
                         photo = null
-                        preview = null
                         note = "签到成功"
                         noteBad = false
-                        /*
-                         * 不能只把本地那份 copy(signed = true)：签到时间是服务端这发提交之后才写上的，
-                         * 不重拉详情就永远是 null（10-21 晚装机看到的那个"签到时间 null"就是这一步漏了）。
-                         * load() 失败也不回退成功态 —— 签到本身已经过了。
-                         */
-                        load()
                         if (before != null) {
                             // 等结果页真正落一帧后再抓 after，波浪里揭示的才是完整结果态。
                             withFrameNanos { }
@@ -340,6 +333,7 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
 
     LaunchedEffect(photo) {
         val file = photo
+        if (submitted) return@LaunchedEffect
         preview = file?.let { withContext(Dispatchers.IO) { decodePreview(it) } }
         if (file != null && preview == null) {
             note = "照片读不出来，重拍一张"
@@ -398,7 +392,7 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
 
         val canNormalSign = !d.signed && !submitted && d.signinMode == "1" && sameDay &&
             (if (start != null && end != null) !before && !after else d.status == "0")
-        val open = canNormalSign
+        val open = canNormalSign || submitted
         val phase = when {
             d.signed || submitted -> "已签到"
 
@@ -480,7 +474,7 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
 
 
 
-        if (d.signed || submitted) {
+        if (d.signed && !submitted) {
             Spacer(Modifier.height(Gap.lg))
             LiquidSweepPill(label = "签到完成 ✓", pending = false, success = true, enabled = false, modifier = Modifier.fillMaxWidth(), onClick = {})
             Spacer(Modifier.height(Gap.xxl))
@@ -536,6 +530,7 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
                 Spacer(Modifier.height(Gap.md))
                 SecondaryActionButton(
                     onClick = { snap() },
+                    enabled = !submitting && !submitted,
                     modifier = Modifier.fillMaxWidth(),
                     navigationSurfaceColor = appearancePrimary(),
                 ) {
@@ -605,8 +600,12 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
 
         }
         Spacer(Modifier.height(Gap.lg))
-        val canSubmit = !localDemo && !submitting && fix != null && (!d.needPhoto || photo != null)
-        if (!localDemo) LiquidSweepPill(label = "提交签到", pendingLabel = "提交中", successLabel = "签到成功", pending = submitting, success = successMorph, enabled = canSubmit, modifier = Modifier.fillMaxWidth(), onClick = { submit() })
+        val canSubmit = !localDemo && !submitting && !submitted && !d.signed && fix != null && (!d.needPhoto || photo != null)
+        if (!localDemo) LiquidSweepPill(
+            label = "确认签到", pendingLabel = "正在提交", successLabel = "已签到",
+            pending = submitting, success = submitted || successMorph, enabled = canSubmit,
+            expanded = true, modifier = Modifier.fillMaxWidth(), onClick = { submit() },
+        )
         if (com.andaxin.BuildConfig.DEBUG) {
             Spacer(Modifier.height(Gap.sm))
             AppearanceButton(
@@ -666,7 +665,9 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
         Spacer(Modifier.height(Gap.xxl))
         }
         }
-        // 液蓝玻璃波覆盖全页：波外保留提交前画面，波内折射揭示签到完成后的结果页。
+        }
+    }
+    // 不放在 ScaffoldPage 的内容里：加载/已签到分支的 return 不应移除正在播放的波纹。
         sweepBefore?.let { before ->
             LiquidSweepOverlay(
                 before = before,
@@ -677,8 +678,6 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
                 },
             )
         }
-        }
-    }
 }
 
 @Composable

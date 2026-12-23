@@ -28,8 +28,11 @@ import com.andaxin.core.design.appearancePrimary
 import com.andaxin.core.settings.AppearanceStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,15 +58,33 @@ import com.andaxin.shell.ErrorLine
 import com.andaxin.shell.ShelfTail
 import com.andaxin.shell.registerShelfNavigationViewport
 import com.andaxin.state.MessageModel
+import kotlinx.coroutines.launch
 
 @Composable
 fun MessageScreen(modifier: Modifier = Modifier, open: (String) -> Unit = {}) {
     val graph = LocalAppGraph.current
     val model = adxViewModel { MessageModel(it.messages) }
     val state by model.state.collectAsStateWithLifecycle()
+    var aiUnread by remember { mutableIntStateOf(-1) }
+    var aiBusy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    suspend fun refreshAiUnread() {
+        aiBusy = true
+        aiUnread = graph.fifApi.unread()
+        aiBusy = false
+    }
+
+    LaunchedEffect(Unit) { refreshAiUnread() }
 
     // 下拉一次重拉这一屏：新消息不用杀进程重开才看得见
-    Refreshable({ model.refresh() }, modifier.fillMaxSize().appearancePageBackground()) {
+    Refreshable(
+        {
+            model.refresh()
+            refreshAiUnread()
+        },
+        modifier.fillMaxSize().appearancePageBackground(),
+    ) {
         val scroll = rememberScrollState()
         // 把这一屏的滚动范围报给底栏，收起/展开才有判据（见 ShelfPageViewport.kt）。
         registerShelfNavigationViewport(scroll)
@@ -121,6 +142,39 @@ fun MessageScreen(modifier: Modifier = Modifier, open: (String) -> Unit = {}) {
             }
 
             Spacer(Modifier.height(Gap.lg))
+
+            // FIF exposes a verified unread-count endpoint, while its message
+            // list/read endpoints are not part of the captured contract yet.
+            // Showing the count here makes AI classroom notifications part of
+            // the main message surface without inventing an unverified write API.
+            Sheet(
+                modifier = Modifier.pressClick { open("aiclass") },
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("AI课堂", fontSize = Type.title, fontWeight = FontWeight.Medium, color = ink.strong)
+                        Text(
+                            when {
+                                aiBusy -> "正在检查课堂通知…"
+                                aiUnread < 0 -> "点击检查课堂通知"
+                                aiUnread > 0 -> "有 $aiUnread 条课堂通知未读"
+                                else -> "暂无未读课堂通知"
+                            },
+                            fontSize = Type.meta,
+                            lineHeight = Type.metaLine,
+                            color = if (aiUnread > 0) appearancePrimary() else ink.muted,
+                        )
+                    }
+                    Text(
+                        if (aiBusy) "检查中…" else "刷新",
+                        fontSize = Type.meta,
+                        color = appearancePrimary(),
+                        modifier = Modifier.pressClick(enabled = !aiBusy) {
+                            scope.launch { refreshAiUnread() }
+                        },
+                    )
+                }
+            }
 
             if (state.items.isEmpty() && state.error == null) {
                 Sheet {

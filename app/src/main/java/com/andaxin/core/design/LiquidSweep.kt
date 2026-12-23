@@ -41,6 +41,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -107,6 +108,7 @@ fun LiquidSweepPill(
     modifier: Modifier = Modifier,
     pendingLabel: String = label,
     successLabel: String = label,
+    expanded: Boolean = false,
     onClick: () -> Unit,
 ) {
     val phase = when {
@@ -150,11 +152,12 @@ fun LiquidSweepPill(
     Box(modifier.height(51.dp), contentAlignment = Alignment.Center) {
         Box(
             modifier = Modifier
-                .width(width)
+                .then(if (expanded) Modifier.fillMaxWidth() else Modifier.width(width))
                 .height(48.dp)
                 .graphicsLayer {
                     scaleX = pressScale
                     scaleY = pressScale
+                    alpha = if (!enabled && phase == 0) 0.5f else 1f
                 }
                 .drawBehind {
                     val r = CornerRadius(size.height / 2f, size.height / 2f)
@@ -199,7 +202,8 @@ fun LiquidSweepPill(
                 ),
         ) {
             Row(
-                modifier = Modifier.fillMaxSize().padding(start = 24.dp),
+                modifier = Modifier.fillMaxSize().padding(start = if (expanded) 48.dp else 24.dp, end = if (expanded) 48.dp else 0.dp),
+                horizontalArrangement = if (expanded) androidx.compose.foundation.layout.Arrangement.Center else androidx.compose.foundation.layout.Arrangement.Start,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Crossfade(targetState = shownLabel, animationSpec = tween(160), label = "liquidPillLabel") { text ->
@@ -216,6 +220,7 @@ fun LiquidSweepPill(
                     .size(48.dp)
                     .graphicsLayer { translationX = with(density) { dropletX.toPx() } }
                     .drawBehind {
+                        if (expanded) return@drawBehind
                         val r = CornerRadius(size.minDimension / 2f, size.minDimension / 2f)
                         drawRoundRect(
                             brush = Brush.linearGradient(
