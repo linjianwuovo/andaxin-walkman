@@ -22,7 +22,6 @@ enum class HomeShortcutId {
     Repair,
     AiClass,
     Affair,
-    CampusFeed,
 }
 
 /**

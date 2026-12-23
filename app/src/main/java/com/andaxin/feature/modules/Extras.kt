@@ -65,7 +65,6 @@ import com.andaxin.shell.Chip
 import com.andaxin.shell.LoadWhy
 import com.andaxin.shell.pressClick
 import com.andaxin.app.LocalAppGraph
-import com.andaxin.core.chat.BetaTools
 import com.andaxin.core.design.Gap
 import com.andaxin.core.design.appearanceError
 import com.andaxin.core.design.appearanceOnPrimary
@@ -101,27 +100,17 @@ private val MORE_GROUPS = listOf(
         MoreEntry("考试成绩", "exam", R.drawable.ic_entry_exam, R.drawable.ic_entry_exam_accent),
         MoreEntry("素质学分", "credit", R.drawable.ic_entry_credit, R.drawable.ic_entry_credit_accent),
         MoreEntry("劳动教育", "labor", R.drawable.ic_entry_labor, R.drawable.ic_entry_labor_accent),
-        MoreEntry("班级群", "group", R.drawable.ic_entry_group, R.drawable.ic_entry_group_accent),
-        MoreEntry("官方旧课表", "official/timetable", R.drawable.ic_entry_exam, R.drawable.ic_entry_exam_accent),
-        MoreEntry("实践签到", "practice", R.drawable.ic_entry_dorm, R.drawable.ic_entry_dorm_accent),
-        MoreEntry("课堂考勤", "classroom", R.drawable.ic_entry_exam, R.drawable.ic_entry_exam_accent),
-        MoreEntry("AI 助手", "ai/assistant", R.drawable.ic_entry_more, R.drawable.ic_entry_more_accent),
     ),
     "校园生活" to listOf(
         MoreEntry("校园卡", "card", R.drawable.ic_entry_card, R.drawable.ic_entry_card_accent),
         MoreEntry("校园服务", "services", R.drawable.ic_entry_more, R.drawable.ic_entry_more_accent),
         MoreEntry("首页设置", "home/settings", R.drawable.ic_entry_more, R.drawable.ic_entry_more_accent),
-        MoreEntry("校园资讯", "campus/feed", R.drawable.ic_entry_theme, R.drawable.ic_entry_theme_accent),
-        MoreEntry("好友与分组", "friends", R.drawable.ic_entry_group, R.drawable.ic_entry_group_accent),
         MoreEntry("查寝签到", "dorm", R.drawable.ic_entry_dorm, R.drawable.ic_entry_dorm_accent),
-        MoreEntry("体育扫码", "sport/scan", R.drawable.ic_entry_dorm, R.drawable.ic_entry_dorm_accent),
         MoreEntry("离返校", "holiday", R.drawable.ic_entry_holiday, R.drawable.ic_entry_holiday_accent),
-        MoreEntry("趣智校园", "qzxy", R.drawable.ic_entry_group, R.drawable.ic_entry_group_accent),
     ),
     "办事" to listOf(
         MoreEntry("待办事务", "affair", R.drawable.ic_entry_todo, R.drawable.ic_entry_todo_accent),
         MoreEntry("报修", "repair", R.drawable.ic_entry_repair, R.drawable.ic_entry_repair_accent),
-        MoreEntry("原版 H5", "legacy/web", R.drawable.ic_entry_more, R.drawable.ic_entry_more_accent),
         MoreEntry("通知设置", "notify", R.drawable.ic_entry_theme, R.drawable.ic_entry_theme_accent),
     ),
 )
@@ -145,16 +134,6 @@ fun MoreScreen(open: (String) -> Unit, onBack: () -> Unit) {
                         onClick = { open(entry.route) },
                     )
                 }
-            }
-        }
-        // Beta 专属入口由 flavor 自己给：stable 的清单是空的（那边连实现都没有），
-        // 所以正式版的这一页里一条 Beta 入口都不会出现。
-        val betaEntries = BetaTools.entries.map { MoreEntry(it.title, it.route, it.icon, it.accentIcon) }
-        if (betaEntries.isNotEmpty()) {
-            SectionTitle(BetaTools.sectionTitle)
-            if (scale <= 1.3f) MoreCompactGrid(betaEntries, open)
-            else ServiceGrid(betaEntries) { item, tileModifier, horizontal ->
-                ServiceTile(title = item.title, icon = item.icon, accentIcon = item.accentIcon, horizontal = horizontal, modifier = tileModifier, onClick = { open(item.route) })
             }
         }
     }
@@ -395,9 +374,8 @@ fun LoginScreen(onDone: () -> Unit, onBack: () -> Unit) {
     val graph = LocalAppGraph.current
     val scope = rememberCoroutineScope()
     val ink = LocalInk.current
-    // 短信验证码登录两版都提供（stable 的 BetaTools.hasSmsLogin 也为 true），
-    // 登录页里那排「密码登录 / 验证码登录」的切换都会画出来。
-    val smsAvailable = BetaTools.hasSmsLogin
+    // 登录页里「密码登录 / 验证码登录」的切换始终提供。
+    val smsAvailable = true
     var smsMode by rememberSaveable { mutableStateOf(false) }
     var account by remember { mutableStateOf("") }
     var secret by remember { mutableStateOf("") }

@@ -21,5 +21,4 @@ internal val HOME_SHORTCUTS: List<HomeShortcutItem> = listOf(
     HomeShortcutItem(HomeShortcutId.Repair, "报修", "", "repair"),
     HomeShortcutItem(HomeShortcutId.AiClass, "AI 课堂", "", "aiclass"),
     HomeShortcutItem(HomeShortcutId.Affair, "待办事务", "", "affair"),
-    HomeShortcutItem(HomeShortcutId.CampusFeed, "校园资讯", "", "campus/feed"),
 )

@@ -25,7 +25,6 @@ import com.andaxin.data.capture.CaptureDorm
 import com.andaxin.data.capture.CaptureDormDetail
 import com.andaxin.data.capture.CaptureHandled
 import com.andaxin.data.capture.CaptureHome
-import com.andaxin.data.capture.CaptureIm
 import com.andaxin.data.capture.CaptureMyAffairs
 import com.andaxin.data.capture.CaptureExamDetail
 import com.andaxin.data.capture.CaptureExamList
@@ -136,14 +135,8 @@ class AppGraph(val context: Context) {
      */
     val home by lazy { CaptureHome(school, session) }
 
-    /** 班级群与班内名单（`zhxy-new-scps/im/` 两条）。名单是别人的信息：只在本机看，不导出。 */
-    val im by lazy { CaptureIm(school) }
-
-    /** 官方统一接口的剩余部分：首页内容、搜索、好友/群管理、站内消息旧口。 */
+    /** 校园服务目录、服务版本检查与登录后的版本上报。 */
     val official by lazy { com.andaxin.data.capture.OfficialApi(school) }
-
-    /** 原版隐藏模块：实践管理、课堂考勤、AI 助手、体育扫码（各有独立登录/token）。 */
-    val extra by lazy { com.andaxin.data.capture.ExtraServices(school, session, vault) }
 
     /**
      * 四路 feed 各自包一层开关：登录了走校方，没登录走占位（见 `data/capture/Sources.kt`）。

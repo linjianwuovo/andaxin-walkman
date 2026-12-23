@@ -61,4 +61,3 @@ Corresponding Source delivery for Android 0.9.67 public release
 -------------------------------------------------
 0.9.67/206 的对应源码 ZIP、APK、verification.json 和 SHA-256随本次 GitHub Release 发布。请核对匹配的 Corresponding Source ZIP、verification.json 与 SHA-256；构建步骤见 docs/BUILDING-ANDROID-0.9.67.md。公开 v0.9.64 不含本版集成模块，不能代替本版对应源码。个人凭证、签名密钥、账号数据、本地配置及缓存不属于交付内容。
 The matching source ZIP accompanies this public APK in the GitHub Release. Check verification.json for the exact source revision and hashes. Public v0.9.64 is only the host baseline, not the corresponding source of this integrated build.
-趣智校园模块保留原作者署名、个人学习与非商业使用限制，原条款随发布继续有效；本版未另行声明额外再分发权利，侵权通知可按平台流程下架。

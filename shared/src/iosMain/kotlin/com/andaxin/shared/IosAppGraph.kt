@@ -309,13 +309,8 @@ class IosAppGraph(documentsPath: String) : com.andaxin.feature.brief.BriefGraph 
     override val aiCourses: com.andaxin.data.capture.AiCourseFeed by lazy {
         com.andaxin.data.capture.AiCourseFeed(fif, fifApi)
     }
-    override val im: com.andaxin.data.capture.CaptureIm by lazy { com.andaxin.data.capture.CaptureIm(school) }
     override val official: com.andaxin.data.capture.OfficialApi by lazy {
         com.andaxin.data.capture.OfficialApi(school)
-    }
-    /** 实践/考勤/AI 助手那几套独立登录要拿明文口令换 token，所以图里要递 vault。 */
-    override val extra: com.andaxin.data.capture.ExtraServices by lazy {
-        com.andaxin.data.capture.ExtraServices(school, session, vault)
     }
     override val homeSettings: com.andaxin.core.settings.HomeSettingsStore by lazy {
         com.andaxin.core.settings.HomeSettingsStore(store)

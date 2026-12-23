@@ -47,7 +47,6 @@ import androidx.compose.ui.unit.sp
 import com.andaxin.shell.LoadWhy
 import com.andaxin.shell.pressClick
 import com.andaxin.app.LocalAppGraph
-import com.andaxin.core.chat.BetaTools
 import com.andaxin.core.design.Gap
 import com.andaxin.core.design.appearanceError
 import com.andaxin.core.design.appearanceOnPrimary
@@ -62,7 +61,6 @@ import com.andaxin.data.capture.AiCourse
 import com.andaxin.data.capture.AiHomeworkDetail
 import com.andaxin.data.capture.AiItem
 import com.andaxin.data.capture.AiStudentWork
-import com.andaxin.data.capture.GroupId
 import com.andaxin.feature.brief.ScaffoldPage
 import com.andaxin.shell.Hairline
 import com.andaxin.shell.Sheet
@@ -116,28 +114,6 @@ private fun hwPlain(html: String): String =
         .replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">")
         .replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&")
         .trim()
-
-/**
- * 一个群聊入口。只从服务端真给的 [GroupId.imGroupId] 开聊；
- * 群没开通会话就把状态写清楚，不挂一个点了没反应的按钮。
- */
-private fun chatItem(g: GroupId, label: String): AiItem {
-    val im = g.imGroupId
-    return AiItem(
-        id = "chat:" + g.id,
-        title = "$label · ${g.name.ifBlank { BetaTools.groupChatTitle }}",
-        // 这一行的文案归 flavor：稳定版不生成群聊条目，那几句话也不该进正式版的包。
-        sub = if (im.isNullOrBlank()) BetaTools.groupChatNoSessionSub else BetaTools.groupChatSubtitle,
-        right = if (im.isNullOrBlank()) BetaTools.groupChatNoSessionRight else BetaTools.groupChatRight,
-        extra = buildMap {
-            put("info", "true")
-            if (!im.isNullOrBlank()) {
-                put("chatId", im)
-                put("chatTitle", g.name)
-            }
-        },
-    )
-}
 
 /**
  * FIF 那几发**首发回空是常态** —— 他的原话：「如果 null 了退出来刷新一下就好了，这很正常」。
@@ -280,31 +256,7 @@ fun CourseDetailScreen(courseId: String, open: (String) -> Unit, onBack: () -> U
 
                 else -> graph.fif.ensure().mapCatching { ids ->
                     val gs = graph.fifApi.groups(c.teachClassId)
-                    // 群聊只认服务端给的稳定 id：课程班号、以及每个活动小组自己的 id。
-                    // 对不上就明确写「暂未关联」，绝不拿名字去猜归属。
-                    val chatRes = graph.im.chatIndex()
-                    val chats = chatRes.getOrDefault(emptyMap())
                     buildList {
-                        // 群聊整块是 Beta 专属（那一屏走环信）：稳定版不生成**任何**群聊条目 ——
-                        // 连「群聊 · 暂未关联」那条说明都不列，正式版的 AI 课堂里没有群聊这一类。
-                        if (BetaTools.hasGroupChat) {
-                            chats[c.teachClassId]?.let { add(chatItem(it, "课程群聊")) }
-                            gs.forEach { g -> chats[g.id]?.let { add(chatItem(it, "小组群聊 · ${g.title}")) } }
-                            if (none { it.extra["chatId"] != null }) {
-                                add(
-                                    AiItem(
-                                        id = "chat:none",
-                                        title = if (chatRes.isFailure) "群聊 · 读取失败" else "群聊 · 暂未关联",
-                                        sub = if (chatRes.isFailure) {
-                                            "群聊数据没拉到，稍后重进小组页再试"
-                                        } else {
-                                            "服务端没有给出与本课程或小组对应的稳定群 ID"
-                                        },
-                                        extra = mapOf("info" to "true"),
-                                    ),
-                                )
-                            }
-                        }
                         if (gs.isNotEmpty()) {
                             val (mine, members) = graph.fifApi.myGroup(c.teachClassId, ids.memberUserId, gs.first().id)
                             mine?.let { add(AiItem(it.id, "我的小组 · ${it.title}", it.sub, it.right, extra = mapOf("info" to "true"))) }
@@ -401,8 +353,6 @@ fun CourseDetailScreen(courseId: String, open: (String) -> Unit, onBack: () -> U
                 // 10-27 他一句「为什么不提供 ppt 下载按钮」，当时我只做了页图那条，把下载整条漏了。
                 val paper = (tab == TAB_COURSEWARE || tab == TAB_OTHER) &&
                     !item.extra["resourceId"].isNullOrBlank()
-                // Beta 专属：群聊那一格在稳定版压根不列出来，所以这里也不会有 chatId。
-                val chatId = if (BetaTools.hasGroupChat) item.extra["chatId"].orEmpty() else ""
                 Sheet(
                     modifier = Modifier
                         .padding(bottom = Gap.sm)
@@ -412,13 +362,6 @@ fun CourseDetailScreen(courseId: String, open: (String) -> Unit, onBack: () -> U
                                     open(
                                         "aiclass/homework/" + android.net.Uri.encode(item.id) +
                                             "/" + android.net.Uri.encode(item.extra["teachClassId"].orEmpty())
-                                    )
-                                }
-                                chatId.isNotBlank() -> Modifier.pressClick {
-                                    open(
-                                        BetaTools.routeGroupChatPrefix +
-                                            android.net.Uri.encode(chatId) +
-                                            "?title=" + android.net.Uri.encode(item.extra["chatTitle"].orEmpty()),
                                     )
                                 }
                                 live -> Modifier.pressClick { open("aiclass/play/${item.id}") }

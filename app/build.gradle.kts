@@ -22,11 +22,6 @@ val localProps = Properties().apply {
     val f = rootProject.file("local.properties")
     if (f.exists()) f.reader(Charsets.UTF_8).use { load(it) }
 }
-val yunxinAppKey = localProps.getProperty("yunxin.appKey", "").trim()
-    .replace("\\", "\\\\").replace("\"", "\\\"")
-// 环信（官方 IM 的真实传输层）AppKey：只有 Beta 群聊页用得到，缺省空串
-val easemobAppKey = localProps.getProperty("easemob.appKey", "").trim()
-    .replace("\\", "\\\\").replace("\"", "\\\"")
 // 小米 MiPush：缺省用官方包 cn.edu.aiit.axx manifest 里的公开值；可在 local.properties
 // 用 mipush.appId / mipush.appKey 覆盖（raw，不带 XM_）。这套 appId 原本绑定官方包名，
 // 在 com.andaxin 下注册失败是可能的，状态会落到 SharedPreferences 供排查。
@@ -85,32 +80,13 @@ android {
     }
 
     /*
-     * 两条线，不在同一个分支上：
-     *   stable —— main 这一支，公开仓只有它。`app/src/stable/java` 里只有一份返回 null
-     *            的插座工厂，另一条线那些类连编译都不参与。
-     *   beta   —— 单独分支，源码不进公开仓（本地分支 + 离线 bundle）。
-     *            versionName 后缀 -beta。
-     *
-     * 所以这个 flavor 是**按工作区里有没有那份源码来定**的，两个分支的这份文件写成一模一样：
-     * 有 `src/beta/java` 就两条都能编，没有就只剩 stable，
-     * 不会出现"挂着 beta 名字、实现却是空的"那种包。
-     * 编哪条：assembleStableRelease（哪一支都行）/ assembleBetaRelease（只在 beta 那一支）。
+     * 正式版只保留 stable 一条线。原 beta 源码已迁移到独立的私有 beta 仓，
+     * 这里不再有 beta flavor、IM SDK 与群聊插座。
      */
     flavorDimensions += "channel"
     productFlavors {
         create("stable") {
             dimension = "channel"
-        }
-        // 判 src/beta/java 这一层，不判 src/beta：删掉源码后空目录可能还留着，
-        // 空目录会把 flavor 定出来却没有工厂类，报的错还看不懂。
-        if (file("src/beta/java").isDirectory) {
-            create("beta") {
-                dimension = "channel"
-                versionCode = 218
-                versionNameSuffix = "-beta-chat"
-                buildConfigField("String", "YUNXIN_APP_KEY", "\"" + yunxinAppKey + "\"")
-                buildConfigField("String", "EASEMOB_APP_KEY", "\"" + easemobAppKey + "\"")
-            }
         }
     }
 
@@ -191,17 +167,12 @@ dependencies {
     implementation("com.getui:gtc:3.3.5.0")
     implementation("com.getui:hwp:1.0.6") { exclude(group = "com.getui", module = "sdk") }
     implementation("com.getui:mzp:1.1.4")
-    if (file("src/beta/java").isDirectory) add("betaImplementation", "com.netease.nimlib:basesdk:9.14.2")
-    if (file("src/beta/java").isDirectory) add("betaImplementation", "net.zetetic:android-database-sqlcipher:4.5.4")
-    // 官方 IM 走环信；Beta 群聊页直连同一套群（groupId/imGroupId）
-    if (file("src/beta/java").isDirectory) add("betaImplementation", "io.hyphenate:hyphenate-chat:5.2.1")
     testImplementation("junit:junit:4.13.2")
     // JVM 测试架要跑 AuthFeed 的 org.json 解析（Android 侧用平台自带那份，测试 JVM 得自己带）
     testImplementation(libs.org.json)
 
     // 音乐：MeiloX 1.55.1 的源码整个并进来（库模块），不是另装一个 App
     implementation(project(":music"))
-    implementation(project(":qzxy"))
     // 首页那条播放条要直接读 MusicService 的 Player，所以要 media3 的类型在编译期可见
     // （库模块的 implementation 不会传给上层）。session 这条不能省：MusicService 的父类
     // MediaLibraryService 在 media3-session 里，只引 exoplayer 会报 supertype 不可访问。

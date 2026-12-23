@@ -54,8 +54,6 @@ interface BriefGraph {
     val fifApi: com.andaxin.data.capture.FifApi
     val notes: com.andaxin.data.capture.NoteApi
     val aiCourses: com.andaxin.data.capture.AiCourseFeed
-    /** 「班级群」那一屏要的班内名单口（CaptureIm，两端同一个类）。 */
-    val im: com.andaxin.data.capture.CaptureIm
     /**
      * 下面四条不是简报那一族的，是「主题」「通知设置」「关于」这三块屏要的：
      * 外观存储、那份首选项、课程表口、以及那一档调试插座（正式版给 null）。
@@ -65,11 +63,9 @@ interface BriefGraph {
     val timetable: com.andaxin.data.TimetableFeed
     val debug: com.andaxin.core.debug.DebugPanel?
 
-    /** 官方 59 接口那一层（首页内容/搜索/站内消息/好友/群管理/公告）：平移自安卓 OfficialApi。 */
+    /** 校园服务目录、服务版本检查与登录后的版本上报。 */
     val official: com.andaxin.data.capture.OfficialApi
 
-    /** 原版隐藏模块那几套独立登录的服务（实践签到/课堂考勤/AI 助手/体育扫码）：平移自安卓 ExtraServices。 */
-    val extra: com.andaxin.data.capture.ExtraServices
 
     /** 首页「常用入口」的显示/顺序/列数偏好（平移自安卓 HomeSettings）。 */
     val homeSettings: com.andaxin.core.settings.HomeSettingsStore
@@ -77,7 +73,7 @@ interface BriefGraph {
     val auth: com.andaxin.data.capture.AuthFeed
     /** 首页服务清单那一发（「校园服务」页消费 services()）。 */
     val home: com.andaxin.data.capture.CaptureHome
-    /** 明文口令的保险柜：换 UAA C ticket、实践/AI 那几套独立登录都要它。 */
+    /** 明文口令的保险柜：换 UAAC ticket 等服务跳转要用它。 */
     val vault: com.andaxin.core.store.Vault
     /** token 续期/被顶号自动重登那一层（平移自安卓 TokenKeepAlive）。 */
     val keepAlive: com.andaxin.core.store.TokenKeepAlive

@@ -116,17 +116,6 @@ import com.andaxin.feature.aiclass.OpenCourseDetailScreen
 import com.andaxin.feature.aiclass.OpenCourseListScreen
 import com.andaxin.feature.modules.CampusCardScreen
 import com.andaxin.feature.modules.CampusServicesScreen
-import com.andaxin.feature.modules.GroupScreen
-import com.andaxin.feature.modules.CampusFeedScreen
-import com.andaxin.feature.modules.CampusSearchScreen
-import com.andaxin.feature.modules.FriendsScreen
-import com.andaxin.feature.modules.GroupManageScreen
-import com.andaxin.feature.modules.OfficialTimetableScreen
-import com.andaxin.feature.modules.PracticeScreen
-import com.andaxin.feature.modules.ClassroomScreen
-import com.andaxin.feature.modules.AiAssistantScreen
-import com.andaxin.feature.modules.SportsScanScreen
-import com.andaxin.feature.modules.LegacyWebLinksScreen
 import com.andaxin.feature.modules.CardFlowsScreen
 import com.andaxin.feature.modules.CreditDetailScreen
 import com.andaxin.feature.modules.CreditListScreen
@@ -140,7 +129,6 @@ import com.andaxin.feature.modules.LaborDetailScreen
 import com.andaxin.feature.modules.LaborListScreen
 import com.andaxin.feature.me.ProfileScreen
 import com.andaxin.feature.modules.LoginScreen
-import com.andaxin.core.chat.BetaTools
 import com.andaxin.feature.modules.MoreScreen
 import com.andaxin.feature.notify.NotifyScreen
 import com.andaxin.feature.modules.RepairDetailScreen
@@ -234,32 +222,13 @@ object Route {
     const val SPORT_MAINTAIN = "sport/maintain"
     const val SPORT_PLANNER = "sport/planner"
     const val SPORT_DETAIL = "sport/detail/{id}"
-    const val SPORTS_SCAN = "sport/scan"
-    /** 体育 H5 通过 android.goAttendance 传来的本场参数。 */
-    const val SPORTS_SCAN_PAYLOAD = "sport/scan/{payload}"
 
     const val WELCOME = "gate"
     const val MORE = "more"
     /** 校园服务：官方 getNewAppServiceHome.do 的服务清单，按 sfysfw 决定跳转方式。 */
     const val SERVICES = "services"
-    /** 官方首页内容：Banner、头条、社区推荐、活动弹窗。 */
-    const val CAMPUS_FEED = "campus/feed"
-    /** 官方全局搜索：联系人 / 服务 / 新闻，一个框全查。 */
-    const val CAMPUS_SEARCH = "campus/search"
-    /** 好友、好友申请、好友分组。 */
-    const val FRIENDS = "friends"
-    /** 班级群详情：资料、成员、公告和管理操作。 */
-    const val GROUP_DETAIL = "group/detail/{id}?name={name}&type={type}&im={im}"
-    /** 官方旧课表：appService/timeTable.do，与 zhxy-csh 新课表并存供核对。 */
-    const val OFFICIAL_TIMETABLE = "official/timetable"
-    /** 原版隐藏模块：实践签到、课堂考勤、AI 助手、体育扫码。 */
-    const val PRACTICE = "practice"
-    const val CLASSROOM = "classroom"
-    const val AI_ASSISTANT = "ai/assistant"
-    const val LEGACY_WEB = "legacy/web"
     /** 音乐：MeiloX 源码并在这个 APK 里，「我的」那一格点它就把那屏拉起来。 */
     const val MUSIC = "music"
-    const val QZXY = "qzxy"
     /** 带上这个参数（任意非空值）= 从首页胶囊进来，直接展开播放器封面页。 */
     const val MUSIC_PLAYER_ARG = "openPlayer"
     const val NOTIFY = "notify"
@@ -299,15 +268,8 @@ object Route {
     /** 课件预览：一页一张图。 */
     const val AICLASS_PAPER = "aiclass/paper/{r}/{c}/{t}?title={title}"
     const val AICLASS_PLAY = "aiclass/play/{id}"
-    /**
-     * 课程/小组的环信群聊。{id} 是服务端给的 imGroupId。
-     *
-     * 路由串本身归 flavor：稳定版没有环信群聊，这条路由压根不注册，
-     * 所以稳定版的包里连这个串都不该有（见 BetaTools.routeGroupChat）。
-     */
     const val OPEN_COURSE = "opencourse"
     const val OPEN_COURSE_DETAIL = "opencourse/detail/{id}"
-    const val GROUP = "group"
     /** 公告详情：{id} 进来时已 Uri.encode 过（校方那批 id 里带斜杠）。 */
     const val NOTICE_DETAIL = "notice/detail/{id}"
     /** 消息详情：{id} 进来时已 Uri.encode 过（校方那批 id 里带斜杠）。 */
@@ -510,11 +472,6 @@ fun RootShell(
     val jump by graph.tabJump.collectAsStateWithLifecycle()
     val openPage: (String) -> Unit = remember(nav) {
         { route ->
-            // Beta 专属的那几条路由在稳定版压根没注册（见 BetaTools），
-            // 而 AI 课堂那一页的群聊格子是数据驱动的（main 里那份 AiClassScreens），
-            // 正式版也会列出那一行。这里把它们挡在门外：导航到一个不存在的目的地
-            // 会直接抛 IllegalArgumentException，那比留一个点不动的格子更坏。
-            if (BetaTools.routeGroupChatPrefix.isNotEmpty() && route.startsWith(BetaTools.routeGroupChatPrefix)) return@remember
             nav.navigate(route)
         }
     }
@@ -645,24 +602,6 @@ fun RootShell(
                     )
                 }
             }
-            page(Route.QZXY) {
-                val darkTheme = when (appearance.dayNight) {
-                    DayNight.System -> isSystemInDarkTheme()
-                    DayNight.Light -> false
-                    DayNight.Dark -> true
-                }
-                com.qzxy.lite.QzxyFeature(
-                    onExit = { nav.popBackStack() },
-                    darkTheme = darkTheme,
-                    uiStyle = when (LocalAppearanceStyle.current) {
-                        AppearanceStyle.Xiaomi -> com.qzxy.lite.ui.style.QzxyUiStyle.Miuix
-                        AppearanceStyle.COUI -> com.qzxy.lite.ui.style.QzxyUiStyle.COUI
-                        AppearanceStyle.Glass -> com.qzxy.lite.ui.style.QzxyUiStyle.Glass
-                        AppearanceStyle.Auto -> error("Appearance style must be resolved at the app boundary")
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
             page(Route.THEME) { ThemeScreen(onBack = { nav.popBackStack() }) }
             page(Route.HOME_SETTINGS) { HomeSettingsScreen(onBack = { nav.popBackStack() }) }
             page(Route.ABOUT) {
@@ -696,43 +635,6 @@ fun RootShell(
             }
             page(Route.SERVICES) {
                 CampusServicesScreen(open = openPage, onBack = { nav.popBackStack() })
-            }
-            page(Route.PRACTICE) { PracticeScreen(open = openPage, onBack = { nav.popBackStack() }) }
-            page(Route.CLASSROOM) { ClassroomScreen(open = openPage, onBack = { nav.popBackStack() }) }
-            page(Route.AI_ASSISTANT) { AiAssistantScreen(onBack = { nav.popBackStack() }) }
-            page(Route.SPORTS_SCAN) { SportsScanScreen(onBack = { nav.popBackStack() }) }
-            page(Route.LEGACY_WEB) { LegacyWebLinksScreen(open = openPage, onBack = { nav.popBackStack() }) }
-            page(Route.SPORTS_SCAN_PAYLOAD, arguments = listOf(androidx.navigation.navArgument("payload") { defaultValue = "" })) { e ->
-                SportsScanScreen(initialPayload = e.arguments?.getString("payload").orEmpty(), onBack = { nav.popBackStack() })
-            }
-            page(Route.CAMPUS_FEED) {
-                CampusFeedScreen(open = openPage, onBack = { nav.popBackStack() })
-            }
-            page(Route.CAMPUS_SEARCH) {
-                CampusSearchScreen(open = openPage, onBack = { nav.popBackStack() })
-            }
-            page(Route.FRIENDS) {
-                FriendsScreen(onBack = { nav.popBackStack() })
-            }
-            page(Route.OFFICIAL_TIMETABLE) {
-                OfficialTimetableScreen(onBack = { nav.popBackStack() })
-            }
-            page(
-                Route.GROUP_DETAIL,
-                arguments = listOf(
-                    idPattern(),
-                    androidx.navigation.navArgument("name") { defaultValue = "" },
-                    androidx.navigation.navArgument("type") { defaultValue = "" },
-                    androidx.navigation.navArgument("im") { defaultValue = "" },
-                ),
-            ) { e ->
-                GroupManageScreen(
-                    groupId = e.arguments?.getString(ID_ARG).orEmpty(),
-                    groupType = e.arguments?.getString("type").orEmpty(),
-                    imGroupId = e.arguments?.getString("im").orEmpty(),
-                    initialName = e.arguments?.getString("name").orEmpty(),
-                    onBack = { nav.popBackStack() },
-                )
             }
             page(Route.NOTIFY) { NotifyScreen(onBack = { nav.popBackStack() }) }
             page(Route.CARD) { CampusCardScreen(open = openPage, onBack = { nav.popBackStack() }) }
@@ -846,41 +748,11 @@ fun RootShell(
             page(Route.AICLASS_PLAY, arguments = listOf(idPattern())) { e ->
                 RecordPlayScreen(e.arguments?.getString(ID_ARG).orEmpty(), onBack = { nav.popBackStack() })
             }
-            // 课程群聊（环信）是 Beta 专属：稳定版没有环信依赖，这条路由压根不注册，
-            // 界面上也没有能点到它的格子（见 BetaTools）。
-            if (BetaTools.hasGroupChat) {
-                page(
-                    BetaTools.routeGroupChat,
-                    arguments = listOf(
-                        idPattern(),
-                        androidx.navigation.navArgument("title") { defaultValue = "" },
-                    ),
-                ) { e ->
-                    BetaTools.courseGroupChatScreen(
-                        imGroupId = e.arguments?.getString(ID_ARG).orEmpty(),
-                        title = e.arguments?.getString("title").orEmpty(),
-                        onBack = { nav.popBackStack() },
-                    )
-                }
-            }
             page(Route.OPEN_COURSE) {
                 OpenCourseListScreen(open = openPage, onBack = { nav.popBackStack() })
             }
             page(Route.OPEN_COURSE_DETAIL, arguments = listOf(idPattern())) { e ->
                 OpenCourseDetailScreen(e.arguments?.getString(ID_ARG).orEmpty(), onBack = { nav.popBackStack() })
-            }
-            page(Route.GROUP) { GroupScreen(open = openPage, onBack = { nav.popBackStack() }) }
-            // Beta 专属的那两屏（实时聊天、官方接口工作台）：稳定版没有实现，
-            // 这两条路由压根不注册 —— 不是点了跳空白页，是压根走不到。
-            if (BetaTools.hasRealtimeChat) {
-                page(BetaTools.routeRealtimeChat) {
-                    BetaTools.realtimeChatScreen(graph.session) { nav.popBackStack() }
-                }
-            }
-            if (BetaTools.hasWorkbench) {
-                page(BetaTools.routeWorkbench) {
-                    BetaTools.workbenchScreen(graph.session) { nav.popBackStack() }
-                }
             }
             page(
                 Route.WEB,
@@ -890,7 +762,6 @@ fun RootShell(
                     e.arguments?.getString("u").orEmpty(),
                     "",
                     onBack = { nav.popBackStack() },
-                    onSportPayload = { payload -> nav.navigate("sport/scan/" + android.net.Uri.encode(payload)) },
                     onRoute = { route -> nav.navigate(route) },
                 )
             }

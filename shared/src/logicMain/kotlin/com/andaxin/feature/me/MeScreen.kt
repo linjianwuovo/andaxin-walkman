@@ -121,7 +121,6 @@ private val ENTRIES = listOf(
     Entry("报修", "单据与新建", "repair"),
     Entry("AI 课堂", "课件与签到", "aiclass"),
     Entry("公开课", "目录与进度", "opencourse"),
-    Entry("班级群", "班内名单", "group"),
     Entry("考试成绩", "列表与明细", "exam"),
     Entry("素质学分", "五育分类", "credit"),
     Entry("劳动教育", "工时认定", "labor"),
@@ -234,7 +233,7 @@ fun MeScreen(deps: MeDeps, open: (String) -> Unit = {}, modifier: Modifier = Mod
         SectionTitle("功能")
         // 这一端路由开不动的那几格整格不画 —— 判据同 MoreScreen：问路由表本身，不另立一套开关。
         // 安卓那台 NavHost 全在，canOpen 默认全 true，这一句在安卓等于不过滤；
-        // iOS 搬一屏进来，那一格就自己长回来（现在缺的是运动/主题/公开课/班级群那几格）。
+        // iOS 搬一屏进来，那一格就自己长回来（现在缺的是运动/主题/公开课那几格）。
         EntryGrid(
             (ENTRIES + Entry("关于", deps.versionName, "about"))
                 .filter { it.route == null || BriefEnv.canOpen(it.route) },

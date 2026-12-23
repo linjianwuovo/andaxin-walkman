@@ -83,7 +83,6 @@ fun WebScreen(
     encoded: String,
     title: String,
     onBack: () -> Unit,
-    onSportPayload: (String) -> Unit = {},
     onRoute: (String) -> Unit = {},
 ) {
     val url = decodeUrl(encoded)
@@ -95,7 +94,6 @@ fun WebScreen(
     var recordOpen by remember { mutableStateOf(false) }
     var webViewRef by remember { mutableStateOf<WKWebView?>(null) }
 
-    val latestSport by rememberUpdatedState(onSportPayload)
     val latestRoute by rememberUpdatedState(onRoute)
     val latestBack by rememberUpdatedState(onBack)
 
@@ -129,10 +127,6 @@ fun WebScreen(
         }
         when (type) {
             0 -> loadInWeb(target + identity.userCode + "/1")
-            5 -> loadInWeb(
-                "http://sports.aiit.edu.cn:8082/dist/#/home?studentCode=" +
-                    identity.userCode + "&_userType=" + identity.userType,
-            )
             6 -> loadInWeb(
                 appendBridgeQuery(
                     appendBridgeQuery(target, "studentCode", identity.userCode),
@@ -140,10 +134,6 @@ fun WebScreen(
                     identity.userType,
                 ),
             )
-            7 -> {
-                val status = BriefEnv.graph.auth.getLoginStatus(identity).getOrNull()
-                if (status?.active == true) loadInWeb(target) else notice = status?.message?.ifBlank { null } ?: "校方登录已失效，请重新登录"
-            }
             8 -> {
                 val blob = BriefEnv.session.passwordBlob()
                 val password = blob?.let { BriefEnv.graph.vault.open(it) }
@@ -200,7 +190,6 @@ fun WebScreen(
         val args = bridgeArguments(payload)
         val arg = args.getOrNull(0).orEmpty()
         when (name) {
-            "goAttendance", "goRunning", "goSupplementRunning", "getHistoryRecord" -> latestSport(arg)
             "scanCode" -> scanOpen = true
             "callAppRecord" -> recordOpen = true
             "serviceUrlJump" -> {
@@ -214,7 +203,6 @@ fun WebScreen(
                 BriefEnv.session.signOut()
                 latestBack()
             }
-            "toSearch" -> latestRoute("campus/search")
             "jumpAboutApp", "checkUpdate" -> latestRoute("about")
             "jumpBiologicalApp" -> notice = "这一版的 iOS 没有生物识别设置"
             "jumpRefaceAudio" -> {

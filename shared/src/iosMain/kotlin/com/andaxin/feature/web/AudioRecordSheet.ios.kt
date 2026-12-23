@@ -25,8 +25,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.andaxin.core.design.Gap
 import com.andaxin.core.design.Type
-import com.andaxin.data.capture.ExtraServices.ScpsUpload
-import com.andaxin.feature.brief.BriefEnv
+import com.andaxin.data.capture.ScpsUpload
+import com.andaxin.data.capture.uploadScpsFileResult
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
@@ -86,7 +86,7 @@ internal fun AudioRecordSheet(onClose: () -> Unit, onUploaded: (ScpsUpload) -> U
         val bytes = data.toBytes()
         scope.launch {
             busy = true
-            val result = BriefEnv.graph.extra.uploadScpsFileResult(bytes, "record.m4a")
+            val result = uploadScpsFileResult(bytes, "record.m4a")
             busy = false
             result.onSuccess {
                 if (file.isNotBlank()) NSFileManager.defaultManager.removeItemAtPath(file, error = null)

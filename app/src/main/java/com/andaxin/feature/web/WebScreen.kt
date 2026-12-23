@@ -62,6 +62,8 @@ import com.andaxin.core.design.Radius
 import com.andaxin.core.design.Type
 import com.andaxin.core.design.appearancePageColor
 import com.andaxin.core.map.LatLng
+import com.andaxin.data.capture.ScpsUpload
+import com.andaxin.data.capture.uploadScpsFileResult
 import com.andaxin.feature.aiclass.CameraPreview
 import com.andaxin.shell.Sheet
 import io.github.neoruaa.glasmio.glass.GlasmioBackdropHost
@@ -110,7 +112,6 @@ fun WebScreen(
     encoded: String,
     title: String,
     onBack: () -> Unit,
-    onSportPayload: (String) -> Unit = {},
     onRoute: (String) -> Unit = {},
 ) {
     val graph = LocalAppGraph.current
@@ -128,7 +129,6 @@ fun WebScreen(
     var notice by remember { mutableStateOf<String?>(null) }
     var identity by remember { mutableStateOf<com.andaxin.core.store.SchoolIdentity?>(null) }
     LaunchedEffect(Unit) { identity = graph.session.identity() }
-    val sportNow by rememberUpdatedState(onSportPayload)
     val routeNow by rememberUpdatedState(onRoute)
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
@@ -159,16 +159,6 @@ fun WebScreen(
                 val identity = graph.session.identity()
                 loadInWeb(target + (identity?.userCode ?: "") + "/1")
             }
-            5 -> scope.launch {
-                val identity = graph.session.identity()
-                val userCode = identity?.userCode ?: ""
-                val userType = identity?.userType ?: "1"
-                loadInWeb(
-                    "http://sports.aiit.edu.cn:8082/dist/#/home?studentCode=" +
-                        java.net.URLEncoder.encode(userCode, "UTF-8") + "&_userType=" +
-                        java.net.URLEncoder.encode(userType, "UTF-8"),
-                )
-            }
             6 -> scope.launch {
                 val identity = graph.session.identity()
                 loadInWeb(
@@ -178,18 +168,6 @@ fun WebScreen(
                         identity?.userType ?: "1",
                     ),
                 )
-            }
-            7 -> scope.launch {
-                val identity = graph.session.identity()
-                if (identity == null) {
-                    notice = "请先登录再打开这项服务"
-                    return@launch
-                }
-                graph.auth.getLoginStatus(identity)
-                    .onSuccess { status ->
-                        if (status.active) loadInWeb(target) else notice = status.message.ifBlank { "实践平台返回未登录，请先登录一次" }
-                    }
-                    .onFailure { notice = it.message ?: "查询实践平台登录状态失败" }
             }
             8 -> scope.launch {
                 val identity = graph.session.identity()
@@ -232,7 +210,6 @@ fun WebScreen(
     }
 
     val hooks = remember { WebBridgeHooks() }
-    hooks.sport = { payload -> sportNow(payload) }
     hooks.serviceJump = { type, target -> serviceJump(type, target) }
     hooks.serviceJumpNew = { payload -> serviceJumpNew(payload) }
     hooks.h5Params = { "studentCode=" + (identity?.userCode ?: "") + "&_userType=" + (identity?.userType ?: "1") }
@@ -335,7 +312,7 @@ fun WebScreen(
                                             WebViewCompat.addWebMessageListener(
                                                 this,
                                                 "__andaXinNativeBridge",
-                                                ALL_BRIDGE_ORIGIN_RULES,
+                                                SCHOOL_BRIDGE_ORIGIN_RULES,
                                             ) { _, message, sourceOrigin, isMainFrame, _ ->
                                                 if (isMainFrame && isAllowedBridgeOrigin(sourceOrigin)) {
                                                     message.data?.let { bridge.dispatch(it, sourceOrigin) }
@@ -345,11 +322,6 @@ fun WebScreen(
                                             this,
                                             schoolBridgeFacade(cacheSizeText(ctx)),
                                             SCHOOL_BRIDGE_ORIGIN_RULES,
-                                        )
-                                        WebViewCompat.addDocumentStartJavaScript(
-                                            this,
-                                            SPORTS_BRIDGE_FACADE,
-                                            SPORTS_BRIDGE_ORIGIN_RULES,
                                         )
                                         } else {
                                             notice = "当前系统 WebView 不支持安全桥接，网页的应用内功能不可用"
@@ -427,7 +399,7 @@ fun WebScreen(
     }
     if (recordVisible) {
         AudioRecordDialog(
-            upload = { file -> graph.extra.uploadScpsFileResult(file) },
+            upload = { file -> uploadScpsFileResult(file) },
             onDismiss = { recordVisible = false },
             onDone = { upload, seconds ->
                 recordVisible = false
@@ -442,7 +414,6 @@ fun WebScreen(
 
 /** 桥接回调：Composable 每次重组把新的 lambda 写进来，bridge 对象本身保持稳定。 */
 private class WebBridgeHooks {
-    var sport: (String) -> Unit = {}
     var serviceJump: (Int, String) -> Unit = { _, _ -> }
     var serviceJumpNew: (String) -> Unit = {}
     var h5Params: () -> String = { "" }
@@ -483,16 +454,10 @@ private class SchoolJsBridge(
         val name = message.optString("name", "")
         val args = message.optJSONArray("args") ?: JSONArray()
         fun arg(index: Int) = args.optString(index, "")
-        val sportsOrigin = isSportsBridgeOrigin(sourceOrigin)
-        if (sportsOrigin && name != "goAttendance") return
         if ((name == "logout" || name == "reEnter") && !isAiitBridgeOrigin(sourceOrigin)) return
 
         main.post {
             when (name) {
-                "goAttendance" -> goAttendance(arg(0))
-                "goRunning" -> goRunning(arg(0))
-                "goSupplementRunning" -> goSupplementRunning(arg(0))
-                "getHistoryRecord" -> getHistoryRecord(arg(0))
                 "scanCode" -> if (args.length() == 0) scanCode() else scanCode(arg(0))
                 "serviceUrlJump" -> serviceUrlJump(arg(0).toIntOrNull() ?: 0, arg(1))
                 "serviceUrlJumpNew" -> serviceUrlJumpNew(arg(0))
@@ -500,7 +465,6 @@ private class SchoolJsBridge(
                 "refreshService" -> refreshService()
                 "uploadFile" -> uploadFile()
                 "reEnter" -> if (args.length() == 0) reEnter() else reEnter(arg(0))
-                "toSearch" -> toSearch()
                 "jumpBiologicalApp" -> jumpBiologicalApp()
                 "callPhone" -> callPhone(arg(0))
                 "photoModify" -> photoModify(arg(0))
@@ -523,14 +487,6 @@ private class SchoolJsBridge(
         }
     }
 
-    fun goAttendance(payload: String) = run { hooks.sport(payload) }
-
-    fun goRunning(payload: String) = run { hooks.sport(payload) }
-
-    fun goSupplementRunning(payload: String) = run { hooks.sport(payload) }
-
-    fun getHistoryRecord(payload: String) = run { hooks.sport(payload) }
-
     fun scanCode() = run { hooks.scan() }
 
     fun scanCode(payload: String) = run { hooks.scan() }
@@ -550,8 +506,6 @@ private class SchoolJsBridge(
     fun reEnter() = run { hooks.logout() }
 
     fun reEnter(payload: String) = run { hooks.logout() }
-
-    fun toSearch() = run { hooks.route("campus/search") }
 
     fun jumpBiologicalApp() = run { hooks.notice("这一版没有生物信息采集页") }
 
@@ -577,8 +531,7 @@ private class SchoolJsBridge(
         val scheme = parsed.scheme.lowercase(Locale.ROOT)
         val host = parsed.host.lowercase(Locale.ROOT)
         val port = parsed.port
-        val safeUrl = (scheme == "https" && (port == -1 || port == 443)) ||
-            (scheme == "http" && host == "sports.aiit.edu.cn" && port == 8082)
+        val safeUrl = scheme == "https" && (port == -1 || port == 443)
         val trustedHttpsHost = scheme != "https" || isSchoolHost(host) || isOurReleaseHost(host)
         if (!safeUrl || !trustedHttpsHost) return
         try {
@@ -638,29 +591,17 @@ private class SchoolJsBridge(
     fun onReceivedEvent(first: String?, second: String?, third: String?) = Unit
 }
 
-private const val SPORTS_BRIDGE_ORIGIN = "http://sports.aiit.edu.cn:8082"
 private val SCHOOL_BRIDGE_HOSTS = listOf("aiit.edu.cn", "fifedu.com", "17wanxiao.com")
 private val SCHOOL_BRIDGE_ORIGIN_RULES = SCHOOL_BRIDGE_HOSTS.flatMap {
     listOf("https://$it", "https://*.$it")
 }.toSet()
-private val SPORTS_BRIDGE_ORIGIN_RULES = setOf(SPORTS_BRIDGE_ORIGIN)
-private val ALL_BRIDGE_ORIGIN_RULES = SCHOOL_BRIDGE_ORIGIN_RULES + SPORTS_BRIDGE_ORIGIN_RULES
-
 private fun isAllowedBridgeOrigin(origin: Uri): Boolean {
     if (origin.userInfo != null) return false
     val host = origin.host?.lowercase(Locale.ROOT) ?: return false
     val scheme = origin.scheme?.lowercase(Locale.ROOT) ?: return false
     val port = runCatching { origin.port }.getOrNull() ?: return false
-    return when (scheme) {
-        "https" -> (port == -1 || port == 443) && SCHOOL_BRIDGE_HOSTS.any { hostMatches(host, it) }
-        "http" -> host == "sports.aiit.edu.cn" && port == 8082
-        else -> false
-    }
+    return scheme == "https" && (port == -1 || port == 443) && SCHOOL_BRIDGE_HOSTS.any { hostMatches(host, it) }
 }
-
-private fun isSportsBridgeOrigin(origin: Uri): Boolean =
-    origin.scheme?.lowercase(Locale.ROOT) == "http" && origin.host?.lowercase(Locale.ROOT) == "sports.aiit.edu.cn" &&
-        origin.userInfo == null && runCatching { origin.port }.getOrNull() == 8082
 
 private fun isAiitBridgeOrigin(origin: Uri): Boolean =
     origin.scheme?.lowercase(Locale.ROOT) == "https" && origin.userInfo == null &&
@@ -684,10 +625,6 @@ private const val SCHOOL_BRIDGE_FACADE = """
     } catch (e) {}
   }
   var api = {
-    goAttendance: function(p) { send("goAttendance", [s(p)]); },
-    goRunning: function(p) { send("goRunning", [s(p)]); },
-    goSupplementRunning: function(p) { send("goSupplementRunning", [s(p)]); },
-    getHistoryRecord: function(p) { send("getHistoryRecord", [s(p)]); },
     scanCode: function(p) { send("scanCode", arguments.length ? [s(p)] : []); },
     serviceUrlJump: function(t, u) { send("serviceUrlJump", [s(t), s(u)]); },
     serviceUrlJumpNew: function(p) { send("serviceUrlJumpNew", [s(p)]); },
@@ -695,7 +632,6 @@ private const val SCHOOL_BRIDGE_FACADE = """
     refreshService: function() { send("refreshService", []); },
     uploadFile: function(p) { send("uploadFile", [s(p)]); },
     reEnter: function(p) { send("reEnter", arguments.length ? [s(p)] : []); },
-    toSearch: function(p) { send("toSearch", [s(p)]); },
     jumpBiologicalApp: function() { send("jumpBiologicalApp", []); },
     returnFromIscToAppFunc: function(p) { send("returnFromIscToAppFunc", [s(p)]); },
     resume: function(p) { send("resume", [s(p)]); },
@@ -716,24 +652,6 @@ private const val SCHOOL_BRIDGE_FACADE = """
     checkUpdate: function() { send("checkUpdate", []); },
     onReceivedEvent: function(a, b, c) { send("onReceivedEvent", [s(a), s(b), s(c)]); }
   };
-  window.android = api;
-  window.IFLYAPP = api;
-})();
-"""
-
-private const val SPORTS_BRIDGE_FACADE = """
-(function() {
-  if (window.__andaXinBridgeInstalled) return;
-  window.__andaXinBridgeInstalled = true;
-  function send(name, args) {
-    try {
-      var bridge = window.__andaXinNativeBridge;
-      if (bridge && typeof bridge.postMessage === "function") {
-        bridge.postMessage(JSON.stringify({name: name, args: args || []}));
-      }
-    } catch (e) {}
-  }
-  var api = { goAttendance: function(p) { send("goAttendance", [p == null ? "" : String(p)]); } };
   window.android = api;
   window.IFLYAPP = api;
 })();
@@ -778,9 +696,9 @@ private fun ScanDialog(onDismiss: () -> Unit, onCode: (String) -> Unit) {
 
 @Composable
 private fun AudioRecordDialog(
-    upload: suspend (File) -> Result<com.andaxin.data.capture.ExtraServices.ScpsUpload>,
+    upload: suspend (File) -> Result<ScpsUpload>,
     onDismiss: () -> Unit,
-    onDone: (com.andaxin.data.capture.ExtraServices.ScpsUpload, Int) -> Unit,
+    onDone: (ScpsUpload, Int) -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -954,18 +872,14 @@ private fun isSchoolHost(host: String): Boolean =
 private fun isOurReleaseHost(host: String): Boolean =
     hostMatches(host, "github.com") || hostMatches(host, "githubusercontent.com")
 
-/** WebView 能打开的完整地址：https 放行校内与 release 域，http 只放行 sports 的精确端口。 */
+/** WebView 能打开的完整地址：https 放行校内与 release 域。 */
 private fun isAllowedWebUrl(raw: String): Boolean {
     val uri = parseStrictWebUri(raw) ?: return false
     val scheme = uri.scheme.lowercase(Locale.ROOT)
     val host = uri.host.lowercase(Locale.ROOT)
     val port = uri.port
     if (!(isSchoolHost(host) || isOurReleaseHost(host))) return false
-    return when (scheme) {
-        "https" -> port == -1 || port == 443
-        "http" -> host == "sports.aiit.edu.cn" && port == 8082
-        else -> false
-    }
+    return scheme == "https" && (port == -1 || port == 443)
 }
 
 private fun parseStrictWebUri(raw: String): java.net.URI? {

@@ -58,9 +58,9 @@ object BriefEnv {
     var takePhoto: (@Composable (onPhoto: (bytes: ByteArray, name: String, preview: androidx.compose.ui.graphics.ImageBitmap?) -> Unit) -> (() -> Unit))? = null
 
     /**
-     * 「挑一个文件交上来」。原版实践附件上传、scpsFile 录音上传走的就是文件选择器：
+     * 「挑一个文件交上来」。scpsFile 录音上传走的就是文件选择器：
      * 安卓 = `ActivityResultContracts.GetContent()` 读回字节，iOS = UIDocumentPickerViewController。
-     * 交回来的是**字节 + 文件名** —— 共享层只管把字节递 `ExtraServices.practiceUpload/uploadScpsFile`。
+     * 交回来的是**字节 + 文件名** —— 共享层只管把字节递 `uploadScpsFileResult`。
      * 不插 = 那两颗上传按钮整颗不画（不摆按不动的键）。
      */
     var pickFile: (@Composable (mime: String, onPicked: (bytes: ByteArray, name: String) -> Unit) -> (() -> Unit))? = null

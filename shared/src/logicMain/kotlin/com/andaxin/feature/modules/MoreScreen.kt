@@ -22,21 +22,12 @@ private val MORE = listOf(
     "劳动教育" to "labor",
     "节假日离返校" to "holiday",
     "校园卡" to "card",
-    "班级群" to "group",
     // 0.9.29 iOS 底栏只有五格之后，公告不再占一格，从这儿进（安卓那边本来就还有底栏那一格）
     "公告" to "notice",
     // 凡是"要不要响、响在哪、系统让不让响"都收在那一屏里（上课提醒以前挂在「我的」最底下）
     "通知设置" to "notify",
     "首页设置" to "home/settings",
-    "校园资讯" to "campus/feed",
-    "好友与分组" to "friends",
     "校园服务" to "services",
-    "官方旧课表" to "official/timetable",
-    "实践签到" to "practice",
-    "课堂考勤" to "classroom",
-    "AI 助手" to "ai/assistant",
-    "体育扫码" to "sport/scan",
-    "趣智校园" to "qzxy",
 )
 
 @Composable

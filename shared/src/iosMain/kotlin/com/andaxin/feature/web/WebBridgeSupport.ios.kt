@@ -21,10 +21,6 @@ internal val WEB_BRIDGE_JS = """
   }
   function s(v) { return v == null ? "" : String(v); }
   var api = {
-    goAttendance: function(p) { send('goAttendance', [s(p)]); },
-    goRunning: function(p) { send('goRunning', [s(p)]); },
-    goSupplementRunning: function(p) { send('goSupplementRunning', [s(p)]); },
-    getHistoryRecord: function(p) { send('getHistoryRecord', [s(p)]); },
     scanCode: function(p) { send('scanCode', [s(p)]); },
     serviceUrlJump: function(t, u) { send('serviceUrlJump', [s(t), s(u)]); },
     serviceUrlJumpNew: function(p) { send('serviceUrlJumpNew', [s(p)]); },
@@ -32,7 +28,6 @@ internal val WEB_BRIDGE_JS = """
     refreshService: function() { send('refreshService', []); },
     uploadFile: function(p) { send('uploadFile', [s(p)]); },
     reEnter: function(p) { send('reEnter', [s(p)]); },
-    toSearch: function(p) { send('toSearch', [s(p)]); },
     jumpBiologicalApp: function() { send('jumpBiologicalApp', []); },
     returnFromIscToAppFunc: function(p) { send('returnFromIscToAppFunc', [s(p)]); },
     resume: function(p) { send('resume', [s(p)]); },

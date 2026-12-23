@@ -99,7 +99,6 @@ private val ENTRIES = listOf(
     Entry("音乐", "上下学路上听歌", "music", R.drawable.ic_entry_music, R.drawable.ic_entry_music_accent),
     Entry("AI 课堂", "课件与签到", "aiclass", R.drawable.ic_entry_aiclass, R.drawable.ic_entry_aiclass_accent),
     Entry("公开课", "目录与进度", "opencourse", R.drawable.ic_entry_opencourse, R.drawable.ic_entry_opencourse_accent),
-    Entry("班级群", "班内名单", "group", R.drawable.ic_entry_group, R.drawable.ic_entry_group_accent),
     Entry("考试成绩", "列表与明细", "exam", R.drawable.ic_entry_exam, R.drawable.ic_entry_exam_accent),
     Entry("第二课堂", "学分与申报记录", "dekt", R.drawable.ic_entry_credit, R.drawable.ic_entry_credit_accent),
     Entry("素质学分", "五育分类", "credit", R.drawable.ic_entry_credit, R.drawable.ic_entry_credit_accent),
@@ -234,7 +233,7 @@ fun MeScreen(open: (String) -> Unit = {}, modifier: Modifier = Modifier) {
 private fun EntryGrid(entries: List<Entry>, open: (String) -> Unit) {
     val groups = listOf(
         "常用服务" to setOf("affair", "dorm", "card", "repair", "sport", "sport/records", "music"),
-        "学习与学分" to setOf("aiclass", "opencourse", "group", "exam", "dekt", "credit", "labor", "holiday"),
+        "学习与学分" to setOf("aiclass", "opencourse", "exam", "dekt", "credit", "labor", "holiday"),
         "设置与信息" to setOf("more", "home/settings", "theme", "about"),
     )
     groups.forEach { (label, routes) ->
