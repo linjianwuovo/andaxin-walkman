@@ -221,12 +221,12 @@ class CaptureProfile(private val school: School) {
 
 /**
  * 从 `getSpecialService.do` 的 (description, infoName) 列表里取辅导员电话。
- * 官方安小信 TopServiceAdapter 只对 `description == "辅导员"` 的条目套辅导员图标，
+ * 官方安小信 TopServiceAdapter 直接显示 description；首页入口文案可能是「联系辅导员」，
  * ServiceItemJumpHelper 点击时把该条的 `infoName` 交给拨号；值里是 http 链接时官方改走 H5，不拨号。
  * `queryStudentStatus.do` 的 `lxfs` 是本人联系方式，不是辅导员电话。
  */
 internal fun counselorPhoneFromSpecial(entries: List<Pair<String, String>>): String =
-    entries.firstOrNull { it.first.trim() == "辅导员" }
+    entries.firstOrNull { it.first.trim() in setOf("辅导员", "联系辅导员") }
         ?.second
         ?.trim()
         ?.takeUnless { it.contains("http", ignoreCase = true) }

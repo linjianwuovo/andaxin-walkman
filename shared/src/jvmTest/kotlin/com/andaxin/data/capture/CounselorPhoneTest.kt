@@ -31,6 +31,11 @@ class CounselorPhoneTest {
     }
 
     @Test
+    fun picksHomepageContactCounselorLabel() {
+        assertEquals("13800004444", counselorPhoneFromSpecial(listOf("联系辅导员" to "13800004444")))
+    }
+
+    @Test
     fun ignoresAssistantAndNonExactLabels() {
         val entries = listOf("辅导员助理" to "13800002222", "学生辅导员" to "13800003333")
         assertEquals("", counselorPhoneFromSpecial(entries))
