@@ -72,4 +72,33 @@ class LastUpdateTest {
         assertEquals("0.9.79", plainOf("0.9.79-t1-ui-probe"))
         assertFalse(versionNewer("0.9.79", "0.9.79-t1-ui-probe"))
     }
+
+    @Test
+    fun updateMetadataFallsBackToMirrors() {
+        val atom = updateAtomUrls()
+        assertEquals(UpdateFeed.ATOM, atom.first())
+        assertTrue(atom.any { it == MIRROR_GH_PROXY + UpdateFeed.ATOM })
+        val assets = releaseAssetUrls("v0.9.80-20261224-stable")
+        assertEquals("${UpdateFeed.BASE}/releases/expanded_assets/v0.9.80-20261224-stable", assets.first())
+        assertTrue(assets.any { it.startsWith(MIRROR_GHPROXY_NET) })
+    }
+
+    @Test
+    fun downloadCandidatesPreferMirrorsThenDirect() {
+        val apk = "${UpdateFeed.BASE}/releases/download/v0.9.80-20261224-stable/AndaXin-0.9.80.apk"
+        assertEquals(
+            listOf(MIRROR_GHPROXY_NET + apk, MIRROR_GH_PROXY + apk, apk),
+            downloadCandidates(apk),
+        )
+        // 第三方链接不能被拼到本项目的加速镜像上
+        val other = "https://example.com/some.apk"
+        assertEquals(listOf(other), downloadCandidates(other))
+    }
+
+    @Test
+    fun apkHeadMustBeZipMagic() {
+        assertTrue(looksLikeApkHead(byteArrayOf(0x50, 0x4B, 0x03, 0x04)))
+        assertFalse(looksLikeApkHead(byteArrayOf(0x3C, 0x21, 0x44, 0x4F)))
+        assertFalse(looksLikeApkHead(byteArrayOf(0x50, 0x4B)))
+    }
 }

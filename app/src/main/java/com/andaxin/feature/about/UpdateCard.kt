@@ -63,6 +63,8 @@ import com.andaxin.core.design.Type
 import com.andaxin.core.settings.DayNight
 import com.andaxin.data.capture.LastUpdate
 import com.andaxin.data.capture.Release
+import com.andaxin.data.capture.downloadCandidates
+import com.andaxin.data.capture.pickDownloadUrl
 import com.andaxin.feature.web.encodeUrl
 import com.andaxin.shell.Chip
 import com.andaxin.shell.Hairline
@@ -84,6 +86,7 @@ internal fun UpdateCard(open: (String) -> Unit) {
     var cached by remember { mutableStateOf(false) }
     var queued by remember { mutableStateOf<String?>(null) }
     var queueFailed by remember { mutableStateOf(false) }
+    var resolving by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         val prefs = graph.store.snapshot()
@@ -134,33 +137,48 @@ internal fun UpdateCard(open: (String) -> Unit) {
     }
     val download: () -> Unit = download@{
         val r = latest ?: return@download
-        if (busy) return@download
+        if (busy || resolving) return@download
+        resolving = true
         queued = null
         queueFailed = false
-        runCatching {
-            val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-            val version = r.version.take(48)
-                .replace(Regex("[^A-Za-z0-9._-]+"), "-")
-                .trim('.', '_', '-')
-                .ifEmpty { "unknown" }
-            val file = "app-$channel-$version-${java.util.UUID.randomUUID()}.apk"
-            dm.enqueue(
-                DownloadManager.Request(Uri.parse(r.apkUrl))
-                    .setTitle(file)
-                    .setDescription("安大信 ${r.version}")
-                    .setNotificationVisibility(
-                        DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
-                    )
-                    .setDestinationInExternalPublicDir(
-                        android.os.Environment.DIRECTORY_DOWNLOADS, file
-                    ),
-            )
-            file
-        }.onSuccess { file -> queued = "已交给系统下载：$file。请在通知栏打开并确认安装。" }
-            .onFailure {
+        scope.launch {
+            queued = "正在选择可用下载线路…"
+            // 国内直连 GitHub 常断：先并发探测镜像与直连，校验响应头和 APK 文件头，再交给系统下载器。
+            val chosen = runCatching { pickDownloadUrl(r.apkUrl) }.getOrNull()
+            val url = chosen ?: r.apkUrl
+            val viaMirror = chosen != null && chosen != r.apkUrl
+            val result = runCatching {
+                val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                val version = r.version.take(48)
+                    .replace(Regex("[^A-Za-z0-9._-]+"), "-")
+                    .trim('.', '_', '-')
+                    .ifEmpty { "unknown" }
+                val file = "app-$channel-$version-${java.util.UUID.randomUUID()}.apk"
+                dm.enqueue(
+                    DownloadManager.Request(Uri.parse(url))
+                        .setTitle(file)
+                        .setDescription("安大信 ${r.version}")
+                        .setNotificationVisibility(
+                            DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+                        )
+                        .setDestinationInExternalPublicDir(
+                            android.os.Environment.DIRECTORY_DOWNLOADS, file
+                        ),
+                )
+                file to viaMirror
+            }
+            result.onSuccess { (file, mirror) ->
+                queued = if (mirror) {
+                    "已交给系统下载：$file（国内镜像线路）。请在通知栏打开并确认安装。"
+                } else {
+                    "已交给系统下载：$file。请在通知栏打开并确认安装。"
+                }
+            }.onFailure {
                 queueFailed = true
                 queued = "系统下载器未能接收：${it.message ?: it.javaClass.simpleName}"
             }
+            resolving = false
+        }
     }
 
     UpdateCardContent(

@@ -58,26 +58,29 @@ class UpdateFeed {
      */
     suspend fun check(current: String, beta: Boolean): Result<UpdateCheck> {
         val engine = createHttpEngine(HttpEngineConfig())
-        val text = try {
-            val resp = engine.execute(
-                HttpCall(method = "GET", url = ATOM, headers = listOf("User-Agent" to UA)),
-            )
-            if (!resp.isSuccessful) {
-                return Result.failure(
-                    Exception(
-                        if (resp.status == 404) "GitHub 上读不到这个仓的 release（仓刚转公开？）"
-                        else "GitHub 回了 ${resp.status}",
-                    ),
+        // 国内网络直连 GitHub 可能超时：先走直连，失败再依次尝试公共镜像（只代理公开 release）。
+        var text: String? = null
+        var why: String? = null
+        for (url in updateAtomUrls()) {
+            try {
+                val resp = engine.execute(
+                    HttpCall(method = "GET", url = url, headers = listOf("User-Agent" to UA)),
                 )
+                if (resp.isSuccessful) {
+                    val body = resp.bodyText
+                    if (body.isNotBlank()) text = body else why = "更新源回了空内容"
+                } else {
+                    why = if (resp.status == 404) "GitHub 上读不到这个仓的 release（仓刚转公开？）"
+                        else "更新源回了 ${resp.status}"
+                }
+            } catch (e: Exception) {
+                why = "连不上更新源：" + (e.message ?: e::class.simpleName) + "（请检查网络后重试）"
             }
-            resp.bodyText
-        } catch (e: Exception) {
-            return Result.failure(
-                Exception("连不上 GitHub：" + (e.message ?: e::class.simpleName) + "（这台机现在到得了 github.com 吗）"),
-            )
+            if (text != null) break
         }
+        val atom = text ?: return Result.failure(Exception(why ?: "未能连接更新源"))
         var best: Release? = null
-        for (entry in ENTRIES.findAll(text)) {
+        for (entry in ENTRIES.findAll(atom)) {
             /*
              * atom 里 `<title>` 是 **release 的名字**（我发版时填的是 `0.8.30`），不是 tag。
              * tag 得从那条 `<link rel="alternate">` 的页面地址末尾取。
@@ -110,16 +113,19 @@ class UpdateFeed {
     }
 
     private suspend fun resolveApk(engine: HttpEngine, release: Release): Release {
-        val html = try {
-            val resp = engine.execute(
-                HttpCall(method = "GET", url = "$BASE/releases/expanded_assets/${release.tag}", headers = listOf("User-Agent" to UA)),
-            )
-            if (resp.isSuccessful) resp.bodyText else ""
-        } catch (_: Exception) {
-            ""
+        for (assetUrl in releaseAssetUrls(release.tag)) {
+            val html = try {
+                val resp = engine.execute(
+                    HttpCall(method = "GET", url = assetUrl, headers = listOf("User-Agent" to UA)),
+                )
+                if (resp.isSuccessful) resp.bodyText else ""
+            } catch (_: Exception) {
+                ""
+            }
+            val url = apkUrlFromExpandedAssets(html) ?: continue
+            return release.copy(apkUrl = url)
         }
-        val url = apkUrlFromExpandedAssets(html) ?: return release
-        return release.copy(apkUrl = url)
+        return release
     }
 
     /** `0.8.9` 要比 `0.8.27` 小 —— 按段比数字，不是比字符串。 */
@@ -199,6 +205,49 @@ fun apkUrlFromExpandedAssets(html: String): String? {
         href.startsWith("/") -> "https://github.com$href"
         else -> "https://github.com/$href"
     }
+}
+
+/** 公共 GitHub 加速镜像：只用于公开 Release 的元数据和安装包，不携带任何凭据。 */
+const val MIRROR_GH_PROXY = "https://gh-proxy.com/"
+const val MIRROR_GHPROXY_NET = "https://ghproxy.net/"
+
+/** 更新检测的 atom 地址：GitHub 直连优先，失败后走能代理 atom 的 gh-proxy.com。 */
+fun updateAtomUrls(): List<String> = listOf(UpdateFeed.ATOM, MIRROR_GH_PROXY + UpdateFeed.ATOM)
+
+/** Release 附件列表地址：直连失败后走 ghproxy.net。 */
+fun releaseAssetUrls(tag: String): List<String> =
+    listOf("${UpdateFeed.BASE}/releases/expanded_assets/$tag", MIRROR_GHPROXY_NET + "${UpdateFeed.BASE}/releases/expanded_assets/$tag")
+
+/** APK 下载候选：先镜像后直连；非本项目 Release 的链接不做镜像改写。 */
+fun downloadCandidates(apkUrl: String): List<String> {
+    if (!apkUrl.startsWith("${UpdateFeed.BASE}/releases/download/")) return listOf(apkUrl)
+    return listOf(MIRROR_GHPROXY_NET + apkUrl, MIRROR_GH_PROXY + apkUrl, apkUrl).distinct()
+}
+
+/** 探测下载线路时只看前 4 个字节是不是 ZIP 魔数 PK\x03\x04。 */
+fun looksLikeApkHead(head: ByteArray): Boolean =
+    head.size >= 4 && head[0] == 0x50.toByte() && head[1] == 0x4B.toByte() &&
+        head[2] == 0x03.toByte() && head[3] == 0x04.toByte()
+
+/** 逐条探测下载线路（镜像优先、直连兜底），返回首个前 4 字节为 ZIP 魔数的地址。 */
+suspend fun pickDownloadUrl(engine: HttpEngine, apkUrl: String): String? {
+    for (url in downloadCandidates(apkUrl)) {
+        val ok = try {
+            val resp = engine.execute(
+                HttpCall(
+                    method = "GET",
+                    url = url,
+                    headers = listOf("User-Agent" to UpdateFeed.UA, "Range" to "bytes=0-3"),
+                ),
+                timeoutMs = 8_000,
+            )
+            (resp.status == 206 || resp.status == 200) && looksLikeApkHead(resp.bodyBytes)
+        } catch (_: Exception) {
+            false
+        }
+        if (ok) return url
+    }
+    return null
 }
 
 /** 上次查到的那条存本机（只存版本、tag、时间、两条链接 —— 不存任何凭据）。 */

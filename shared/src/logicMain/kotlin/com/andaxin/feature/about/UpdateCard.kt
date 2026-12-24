@@ -46,9 +46,12 @@ import com.andaxin.core.design.SecondaryActionButton
 import com.andaxin.core.design.Type
 import com.andaxin.core.design.appearanceError
 import com.andaxin.core.design.appearanceErrorContainer
+import com.andaxin.core.net.HttpEngineConfig
+import com.andaxin.core.net.createHttpEngine
 import com.andaxin.data.capture.LastUpdate
 import com.andaxin.data.capture.Release
 import com.andaxin.data.capture.UpdateFeed
+import com.andaxin.data.capture.pickDownloadUrl
 import com.andaxin.feature.brief.BriefEnv
 import com.andaxin.feature.web.encodeUrl
 import com.andaxin.shell.Chip
@@ -70,6 +73,7 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 @Composable
 internal fun UpdateCard(open: (String) -> Unit) {
     val scope = rememberCoroutineScope()
+    val engine = remember { createHttpEngine(HttpEngineConfig()) }
     val cur = BriefEnv.versionName
     val feed = remember { UpdateFeed() }
     var channel by remember { mutableStateOf(if (cur.contains("-beta")) "beta" else "stable") }
@@ -80,6 +84,7 @@ internal fun UpdateCard(open: (String) -> Unit) {
     var cached by remember { mutableStateOf(false) }
     var queued by remember { mutableStateOf<String?>(null) }
     var queueFailed by remember { mutableStateOf(false) }
+    var resolving by remember { mutableStateOf(false) }
 
     // 重开 App 就能看到上次查到的版本；不会自动重新检查
     LaunchedEffect(Unit) {
@@ -110,17 +115,26 @@ internal fun UpdateCard(open: (String) -> Unit) {
 
     val download: () -> Unit = download@{
         val r = latest ?: return@download
-        if (busy) return@download
+        if (busy || resolving) return@download
+        resolving = true
         queued = null
         queueFailed = false
-        val version = r.version.take(48).replace(Regex("[^A-Za-z0-9._-]+"), "-").trim('.', '_', '-').ifEmpty { "unknown" }
-        val file = "app-$channel-$version.apk"
-        if (BriefEnv.saveUrl?.invoke(file, r.apkUrl) == true) {
-            queued = "已交给系统下载：$file。下载完成后按系统提示处理。"
-        } else {
-            queueFailed = true
-            queued = "系统下载没接住这一单，已打开发布页，可在页面里下载安装包。"
-            open("web/" + encodeUrl(r.pageUrl))
+        scope.launch {
+            queued = "正在选择可用下载线路…"
+            val chosen = runCatching { pickDownloadUrl(engine, r.apkUrl) }.getOrNull()
+            val url = chosen ?: r.apkUrl
+            val mirror = chosen != null && chosen != r.apkUrl
+            val version = r.version.take(48).replace(Regex("[^A-Za-z0-9._-]+"), "-").trim('.', '_', '-').ifEmpty { "unknown" }
+            val file = "app-$channel-$version.apk"
+            if (BriefEnv.saveUrl?.invoke(file, url) == true) {
+                queued = if (mirror) "已交给系统下载：$file（国内镜像线路）。下载完成后按系统提示处理。"
+                    else "已交给系统下载：$file。下载完成后按系统提示处理。"
+            } else {
+                queueFailed = true
+                queued = "系统下载没接住这一单，已打开发布页，可在页面里下载安装包。"
+                open("web/" + encodeUrl(r.pageUrl))
+            }
+            resolving = false
         }
     }
 

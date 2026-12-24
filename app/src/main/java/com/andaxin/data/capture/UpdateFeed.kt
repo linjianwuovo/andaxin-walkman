@@ -4,8 +4,14 @@ import com.andaxin.core.net.Http
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 
@@ -56,26 +62,30 @@ class UpdateFeed {
      *             不然正式版会一直提示"有新版"，而那个新版其实是调试线。
      */
     suspend fun check(current: String, beta: Boolean): Result<UpdateCheck> = withContext(Dispatchers.IO) {
-        val req = Request.Builder().url(ATOM).header("User-Agent", UA).get().build()
-        val text = try {
-            Http.client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) {
-                    return@withContext Result.failure(
-                        Exception(
-                            if (resp.code == 404) "GitHub 上读不到这个仓的 release（仓刚转公开？）"
-                            else "GitHub 回了 ${resp.code}",
-                        ),
-                    )
+        val client = updateClient()
+        // 国内网络直连 GitHub 可能超时：先走直连，失败再依次尝试公共镜像（只代理公开 release）。
+        var text: String? = null
+        var why: String? = null
+        for (url in updateAtomUrls()) {
+            try {
+                val req = Request.Builder().url(url).header("User-Agent", UA).get().build()
+                client.newCall(req).execute().use { resp ->
+                    if (resp.isSuccessful) {
+                        val body = resp.body?.string().orEmpty()
+                        if (body.isNotBlank()) text = body else why = "更新源回了空内容"
+                    } else {
+                        why = if (resp.code == 404) "GitHub 上读不到这个仓的 release（仓刚转公开？）"
+                            else "更新源回了 ${resp.code}"
+                    }
                 }
-                resp.body?.string().orEmpty()
+            } catch (e: Exception) {
+                why = "连不上更新源：${e.message ?: e.javaClass.simpleName}（请检查网络后重试）"
             }
-        } catch (e: Exception) {
-            return@withContext Result.failure(
-                Exception("连不上 GitHub：${e.message ?: e.javaClass.simpleName}（这台机现在到得了 github.com 吗）"),
-            )
+            if (text != null) break
         }
+        val atom = text ?: return@withContext Result.failure(Exception(why ?: "未能连接更新源"))
         var best: Release? = null
-        for (entry in ENTRIES.findAll(text)) {
+        for (entry in ENTRIES.findAll(atom)) {
             /*
              * atom 里 `<title>` 是 **release 的名字**（我发版时填的是 `0.8.30`），不是 tag。
              * tag 得从那条 `<link rel="alternate">` 的页面地址末尾取。
@@ -108,21 +118,27 @@ class UpdateFeed {
     }
 
     private fun resolveApk(release: Release): Release {
-        val html = try {
-            val req = Request.Builder()
-                .url("$BASE/releases/expanded_assets/${release.tag}")
-                .header("User-Agent", UA)
-                .get()
-                .build()
-            Http.client.newCall(req).execute().use { resp ->
-                if (resp.isSuccessful) resp.body?.string().orEmpty() else ""
+        val client = updateClient()
+        for (assetUrl in releaseAssetUrls(release.tag)) {
+            val html = try {
+                val req = Request.Builder().url(assetUrl).header("User-Agent", UA).get().build()
+                client.newCall(req).execute().use { resp ->
+                    if (resp.isSuccessful) resp.body?.string().orEmpty() else ""
+                }
+            } catch (_: Exception) {
+                ""
             }
-        } catch (_: Exception) {
-            ""
+            val url = apkUrlFromExpandedAssets(html) ?: continue
+            return release.copy(apkUrl = url)
         }
-        val url = apkUrlFromExpandedAssets(html) ?: return release
-        return release.copy(apkUrl = url)
+        return release
     }
+
+    private fun updateClient(): OkHttpClient = Http.client.newBuilder()
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
+        .callTimeout(12, TimeUnit.SECONDS)
+        .build()
 
     /** `0.8.9` 要比 `0.8.27` 小 —— 按段比数字，不是比字符串。 */
     private fun compareVersion(a: String, b: String): Int {
@@ -200,6 +216,66 @@ fun apkUrlFromExpandedAssets(html: String): String? {
         href.startsWith("https://") || href.startsWith("http://") -> href
         href.startsWith("/") -> "https://github.com$href"
         else -> "https://github.com/$href"
+    }
+}
+
+/** 公共 GitHub 加速镜像：只用于公开 Release 的元数据和安装包，不携带任何凭据。 */
+const val MIRROR_GH_PROXY = "https://gh-proxy.com/"
+const val MIRROR_GHPROXY_NET = "https://ghproxy.net/"
+
+/** 更新检测的 atom 地址：GitHub 直连优先，失败后走能代理 atom 的 gh-proxy.com。 */
+fun updateAtomUrls(): List<String> = listOf(UpdateFeed.ATOM, MIRROR_GH_PROXY + UpdateFeed.ATOM)
+
+/** Release 附件列表地址：直连失败后走 ghproxy.net。 */
+fun releaseAssetUrls(tag: String): List<String> =
+    listOf("${UpdateFeed.BASE}/releases/expanded_assets/$tag", MIRROR_GHPROXY_NET + "${UpdateFeed.BASE}/releases/expanded_assets/$tag")
+
+/** APK 下载候选：先镜像后直连；非本项目 Release 的链接不做镜像改写。 */
+fun downloadCandidates(apkUrl: String): List<String> {
+    if (!apkUrl.startsWith("${UpdateFeed.BASE}/releases/download/")) return listOf(apkUrl)
+    return listOf(MIRROR_GHPROXY_NET + apkUrl, MIRROR_GH_PROXY + apkUrl, apkUrl).distinct()
+}
+
+/** 探测下载线路时只看前 4 个字节是不是 ZIP 魔数 PK\x03\x04。 */
+fun looksLikeApkHead(head: ByteArray): Boolean =
+    head.size >= 4 && head[0] == 0x50.toByte() && head[1] == 0x4B.toByte() &&
+        head[2] == 0x03.toByte() && head[3] == 0x04.toByte()
+
+/** 并发探测各下载线路，取首个字节校验通过且响应最快的线路；都不可用回 null。 */
+suspend fun pickDownloadUrl(apkUrl: String): String? = withContext(Dispatchers.IO) {
+    val candidates = downloadCandidates(apkUrl)
+    val client = Http.client.newBuilder()
+        .connectTimeout(4, TimeUnit.SECONDS)
+        .readTimeout(5, TimeUnit.SECONDS)
+        .callTimeout(6, TimeUnit.SECONDS)
+        .build()
+    coroutineScope {
+        candidates.map { url ->
+            async {
+                val started = System.nanoTime()
+                val ok = withTimeoutOrNull(6500) {
+                    runCatching {
+                        val req = Request.Builder().url(url)
+                            .header("User-Agent", UpdateFeed.UA)
+                            .header("Range", "bytes=0-3")
+                            .get().build()
+                        client.newCall(req).execute().use { resp ->
+                            if (resp.code != 206 && resp.code != 200) return@use false
+                            val input = resp.body?.byteStream() ?: return@use false
+                            val head = ByteArray(4)
+                            var got = 0
+                            while (got < 4) {
+                                val n = input.read(head, got, 4 - got)
+                                if (n <= 0) break
+                                got += n
+                            }
+                            got == 4 && looksLikeApkHead(head)
+                        }
+                    }.getOrDefault(false)
+                } == true
+                url to if (ok) System.nanoTime() - started else Long.MAX_VALUE
+            }
+        }.awaitAll().filter { it.second != Long.MAX_VALUE }.minByOrNull { it.second }?.first
     }
 }
 
