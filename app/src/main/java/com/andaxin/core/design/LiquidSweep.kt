@@ -10,7 +10,6 @@ import android.graphics.Color as AndroidColor
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.RuntimeShader
@@ -479,7 +478,6 @@ private class WaveSurface(
     private var shaderAfterBitmap: Bitmap? = null
     private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val shaderPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val fallbackPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val outerGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
@@ -650,47 +648,35 @@ private class WaveSurface(
         runtime.setFloatUniform("resolution", viewWidth.toFloat(), viewHeight.toFloat())
         runtime.setFloatUniform("radius", max(radiusPx, 0.1f))
         runtime.setFloatUniform("progress", progress.coerceIn(0f, 1f))
-        runtime.setFloatUniform("waveWidth", max(viewWidth, viewHeight) * 0.145f)
+        runtime.setFloatUniform("waveWidth", max(10f, max(viewWidth, viewHeight) * 0.008f))
     }
 
     private fun drawFallback(canvas: Canvas, next: Bitmap) {
         drawBitmapFull(canvas, before, bitmapPaint)
         val r = radiusPx.coerceAtLeast(0.1f)
-        val waveWidth = max(viewWidth, viewHeight) * 0.145f
+        val waveWidth = max(10f, max(viewWidth, viewHeight) * 0.008f)
         path.reset()
         path.addCircle(originX, originY, r, Path.Direction.CW)
         val save = canvas.save()
         canvas.clipPath(path)
         drawBitmapFull(canvas, next, bitmapPaint)
-        fallbackPaint.style = Paint.Style.FILL
-        fallbackPaint.shader = null
-        fallbackPaint.color = AndroidColor.argb((38f * (1f - progress)).toInt().coerceIn(0, 255), 10, 108, 255)
-        canvas.drawCircle(originX, originY, r, fallbackPaint)
         canvas.restoreToCount(save)
         outerGlowPaint.style = Paint.Style.STROKE
-        outerGlowPaint.strokeWidth = 22f * resources.displayMetrics.density
-        outerGlowPaint.color = AndroidColor.argb(48, 90, 169, 255)
-        canvas.drawCircle(originX, originY, r + 8f * resources.displayMetrics.density, outerGlowPaint)
+        outerGlowPaint.strokeWidth = waveWidth * 1.35f
+        outerGlowPaint.color = AndroidColor.argb(24, 90, 169, 255)
+        canvas.drawCircle(originX, originY, r, outerGlowPaint)
+        val density = resources.displayMetrics.density
         ringPaint.style = Paint.Style.STROKE
-        ringPaint.strokeWidth = 3f * resources.displayMetrics.density
-        ringPaint.color = AndroidColor.argb(215, 214, 233, 255)
+        ringPaint.strokeWidth = 2f * density
+        ringPaint.color = AndroidColor.argb(190, 202, 228, 255)
         canvas.drawCircle(originX, originY, r, ringPaint)
-        if (waveWidth > 0f) {
-            ringPaint.strokeWidth = waveWidth * 0.55f
-            ringPaint.shader = RadialGradient(
-                originX, originY, max(r, 1f),
-                intArrayOf(AndroidColor.TRANSPARENT, AndroidColor.argb(46, 10, 108, 255), AndroidColor.argb(88, 90, 169, 255), AndroidColor.TRANSPARENT),
-                floatArrayOf(0f, 0.72f, 0.93f, 1f),
-                Shader.TileMode.CLAMP,
-            )
-            canvas.drawCircle(originX, originY, r * 0.82f, ringPaint)
-            ringPaint.shader = null
-        }
+        ringPaint.strokeWidth = 1.25f * density
+        ringPaint.color = AndroidColor.argb(78, 155, 201, 255)
+        canvas.drawCircle(originX, originY, r - waveWidth * 2.65f, ringPaint)
     }
 
     companion object {
-        // Liquid blue glass wave. The wavefront bends incoming pixels, splits colour slightly,
-        // and lays a soft blue glass film + crisp specular rim over the new page.
+        // A narrow refracting wavefront and a softer trailing ring reveal the new page like water.
         private const val WAVE_SHADER = """
 uniform shader beforeImg;
 uniform shader afterImg;
@@ -705,29 +691,28 @@ half4 main(float2 coord) {
     float dist = length(d);
     float2 dir = d / max(dist, 0.001);
     float delta = dist - radius;
-    float q = delta / max(waveWidth, 1.0);
-    float band = exp(-q * q * 2.6);
-    float bend = band * waveWidth * 0.27 * (1.0 - 0.55 * progress);
+    float frontQ = delta / max(waveWidth * 0.48, 1.0);
+    float front = exp(-frontQ * frontQ);
+    float trailQ = (delta + waveWidth * 2.65) / max(waveWidth * 0.62, 1.0);
+    float trail = exp(-trailQ * trailQ);
+    float bend = (front - trail * 0.28) * waveWidth * 0.78;
     float2 samplePos = coord - dir * bend;
-    float2 dispersion = dir * (band * 5.5);
+    float2 dispersion = dir * (front * 1.25 + trail * 0.35);
     half4 cR = afterImg.eval(samplePos + dispersion);
     half4 cG = afterImg.eval(samplePos);
     half4 cB = afterImg.eval(samplePos - dispersion);
     half4 insideColor = half4(cR.r, cG.g, cB.b, cG.a);
     half3 tint = half3(0.039, 0.361, 1.0);
-    float film = clamp(band * (0.22 + 0.10 * (1.0 - progress)), 0.0, 1.0);
+    float film = clamp(front * 0.12 + trail * 0.035, 0.0, 0.16);
     insideColor.rgb = mix(insideColor.rgb, tint, half(film));
-    float rq = (delta + 2.5) / 3.6;
-    float rim = exp(-rq * rq);
-    float sq = (delta + 5.0) / 11.0;
-    float soft = exp(-sq * sq);
-    float rimAmount = clamp(rim * 0.56 + soft * 0.13, 0.0, 1.0);
-    insideColor.rgb = mix(insideColor.rgb, half3(0.78, 0.91, 1.0), half(rimAmount));
+    float rimAmount = clamp(front * 0.20 + trail * 0.07, 0.0, 0.25);
     half4 oldColor = beforeImg.eval(coord);
     float ahead = (1.0 - smoothstep(radius, radius + 54.0, dist)) * smoothstep(radius - 2.0, radius + 1.5, dist);
-    oldColor.rgb = mix(oldColor.rgb, tint, half(clamp(ahead * 0.22, 0.0, 1.0)));
+    oldColor.rgb = mix(oldColor.rgb, tint, half(clamp(ahead * (front * 0.08 + trail * 0.025), 0.0, 0.08)));
     float inside = 1.0 - smoothstep(radius - 1.5, radius + 1.5, dist);
-    return mix(oldColor, insideColor, half(clamp(inside, 0.0, 1.0)));
+    half4 color = mix(oldColor, insideColor, half(clamp(inside, 0.0, 1.0)));
+    color.rgb = mix(color.rgb, half3(0.68, 0.84, 1.0), half(rimAmount));
+    return color;
 }
 """
     }
