@@ -164,10 +164,12 @@ class CaptureCreditDetail(private val list: CaptureCreditList) : DetailSource {
  * 「我的」那一页的身份信息。
  *
  * 【取证】`zhxy-new-scps/personal/queryStudentStatus.do`：`data` 直接是对象，
- * `{yxmc 学院, zymc 专业, bjmc 班级, xz 学制, xjzt 学籍状态, fdy 辅导员, lxfs 辅导员电话,
- * rxny 入学年月, rxnj, xh, xm, xb, mz, …}`。
+ * `{yxmc 学院, zymc 专业, bjmc 班级, xz 学制, xjzt 学籍状态, fdy 辅导员,
+ * rxny 入学年月, rxnj, xh, xm, xb, mz, …}`。`lxfs` 是本人联系方式，不是辅导员电话，别拿它填辅导员电话。
+ * 辅导员电话取 `appService/getSpecialService.do`：`description` 含「辅导员」那条的 `infoName`；
+ * 官方安小信 TopServiceAdapter/ServiceItemJumpHelper 点击辅导员时就是把这个 `infoName` 交给拨号。
  * `personal/getPersonalInfo.do`：`data{nickname, mobilePhone, fileAddress, sex}`。
- * 两条都只读，不碰写接口。
+ * 三条都只读，不碰写接口。
  */
 class CaptureProfile(private val school: School) {
 
@@ -179,6 +181,10 @@ class CaptureProfile(private val school: School) {
         val me = school.post("${School.SCPS}/personal/getPersonalInfo.do")
             .mapCatching { it.optJSONObject("data") ?: JSONObject() }
             .getOrDefault(JSONObject())
+        val special = school.post("${School.SCPS}/appService/getSpecialService.do")
+            .mapCatching { root -> arrOf(root.opt("data")) }
+            .getOrDefault(emptyList())
+        val counselorPhone = counselorPhoneFromSpecial(special.map { it.optString("description") to it.optString("infoName") })
         return Result.success(
             Profile(
                 college = s.optString("yxmc"),
@@ -187,14 +193,37 @@ class CaptureProfile(private val school: School) {
                 length = s.optString("xz"),
                 status = s.optString("xjzt"),
                 counselor = s.optString("fdy"),
-                counselorPhone = s.optString("lxfs"),
+                counselorPhone = counselorPhone,
                 enrolledAt = s.optString("rxny"),
                 nickname = me.optString("nickname"),
                 mobile = me.optString("mobilePhone"),
             )
         )
     }
+
+    private fun arrOf(v: Any?): List<JSONObject> = when (v) {
+        is JSONArray -> (0 until v.length()).mapNotNull { v.optJSONObject(it) }
+        is JSONObject -> {
+            val a = v.optJSONArray("data") ?: JSONArray()
+            (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+        }
+        else -> emptyList()
+    }
 }
+
+
+/**
+ * 从 `getSpecialService.do` 的 (description, infoName) 列表里取辅导员电话。
+ * 官方安小信 TopServiceAdapter 只对 `description == "辅导员"` 的条目套辅导员图标，
+ * ServiceItemJumpHelper 点击时把该条的 `infoName` 交给拨号；值里是 http 链接时官方改走 H5，不拨号。
+ * `queryStudentStatus.do` 的 `lxfs` 是本人联系方式，不是辅导员电话。
+ */
+internal fun counselorPhoneFromSpecial(entries: List<Pair<String, String>>): String =
+    entries.firstOrNull { it.first.trim() == "辅导员" }
+        ?.second
+        ?.trim()
+        ?.takeUnless { it.contains("http", ignoreCase = true) }
+        .orEmpty()
 
 data class Profile(
     val college: String,
