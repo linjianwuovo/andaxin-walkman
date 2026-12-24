@@ -6,6 +6,21 @@ import kotlin.test.assertEquals
 /** 辅导员电话来自 getSpecialService.do，不是 queryStudentStatus.do 的 lxfs。 */
 class CounselorPhoneTest {
     @Test
+    fun specialServiceUsesOfficialSixFieldsAndRawName() {
+        assertEquals(
+            listOf(
+                "access_token" to "token-value",
+                "_userCode" to "20260001",
+                "userId" to "20260001",
+                "_userType" to "1",
+                "_userName" to "张三",
+                "appId" to School.APP_ID,
+            ),
+            counselorSpecialServiceFields("token-value", "20260001", "张三"),
+        )
+    }
+
+    @Test
     fun picksExactCounselorEntryInfoName() {
         val entries = listOf(
             "安全求助" to "保卫处 0551-1234567",

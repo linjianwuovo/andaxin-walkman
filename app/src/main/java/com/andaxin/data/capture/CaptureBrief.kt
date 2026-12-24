@@ -166,7 +166,7 @@ class CaptureCreditDetail(private val list: CaptureCreditList) : DetailSource {
  * 【取证】`zhxy-new-scps/personal/queryStudentStatus.do`：`data` 直接是对象，
  * `{yxmc 学院, zymc 专业, bjmc 班级, xz 学制, xjzt 学籍状态, fdy 辅导员,
  * rxny 入学年月, rxnj, xh, xm, xb, mz, …}`。`lxfs` 是本人联系方式，不是辅导员电话，别拿它填辅导员电话。
- * 辅导员电话取 `appService/getSpecialService.do`：`description` 含「辅导员」那条的 `infoName`；
+ * 辅导员电话取 `appService/getSpecialService.do`：按官方六个字段请求，`_userName` 原样交给表单编码，`description` 为「辅导员」那条的 `infoName`；
  * 官方安小信 TopServiceAdapter/ServiceItemJumpHelper 点击辅导员时就是把这个 `infoName` 交给拨号。
  * `personal/getPersonalInfo.do`：`data{nickname, mobilePhone, fileAddress, sex}`。
  * 三条都只读，不碰写接口。
@@ -181,7 +181,14 @@ class CaptureProfile(private val school: School) {
         val me = school.post("${School.SCPS}/personal/getPersonalInfo.do")
             .mapCatching { it.optJSONObject("data") ?: JSONObject() }
             .getOrDefault(JSONObject())
-        val special = school.post("${School.SCPS}/appService/getSpecialService.do")
+        val special = school.postExact(
+            "${School.SCPS}/appService/getSpecialService.do",
+            counselorSpecialServiceFields(
+                accessToken = school.token(),
+                userCode = school.userCode(),
+                userName = school.userName(),
+            ),
+        )
             .mapCatching { root -> arrOf(root.opt("data")) }
             .getOrDefault(emptyList())
         val counselorPhone = counselorPhoneFromSpecial(special.map { it.optString("description") to it.optString("infoName") })
@@ -224,6 +231,20 @@ internal fun counselorPhoneFromSpecial(entries: List<Pair<String, String>>): Str
         ?.trim()
         ?.takeUnless { it.contains("http", ignoreCase = true) }
         .orEmpty()
+
+/** Official getSpecialService.do native fields; leave the name raw for FormBody encoding. */
+internal fun counselorSpecialServiceFields(
+    accessToken: String,
+    userCode: String,
+    userName: String,
+): List<Pair<String, String>> = listOf(
+    "access_token" to accessToken,
+    "_userCode" to userCode,
+    "userId" to userCode,
+    "_userType" to "1",
+    "_userName" to userName,
+    "appId" to School.APP_ID,
+)
 
 data class Profile(
     val college: String,
