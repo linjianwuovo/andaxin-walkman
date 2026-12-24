@@ -802,7 +802,7 @@ private fun Gate(
         if (session.loggedIn) {
             val fresh = graph.keepAlive.ensureFresh(validateRemote = true)
             if (fresh) {
-                // 官方 updateUserVersion：版本号固定伪装成官方 2.0.5(79)，失败不影响任何页面。
+        // 官方 updateUserVersion：版本号固定伪装成官方 2.0.6(80)，失败不影响任何页面。
                 runCatching {
                     graph.official.updateUserVersion()
                     // 官方 AXXFragment 每次刷新也会上报这个计数；只存服务端，不展示。

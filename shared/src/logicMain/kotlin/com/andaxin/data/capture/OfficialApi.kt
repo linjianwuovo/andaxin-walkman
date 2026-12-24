@@ -2,10 +2,10 @@ package com.andaxin.data.capture
 
 import com.andaxin.core.json.JSONObject
 
-/** 校方要求上报的客户端版本：始终伪装成官方安小信 2.0.5(79)，与 checkVersion 的 currentVersion 同源。 */
+/** 校方要求上报的客户端版本：始终伪装成官方安小信 2.0.6(80)，与 checkVersion 的 currentVersion 同源。 */
 object OfficialClientVersion {
-    const val NAME = "2.0.5"
-    const val CODE = "79"
+    const val NAME = "2.0.6"
+    const val CODE = "80"
 }
 
 /** 保留的版本检查 / 登录后版本上报接口。 */
@@ -20,7 +20,7 @@ class OfficialApi(private val school: School) {
         "$SC/appService/checkServiceVersion.do", "serviceId" to serviceId,
     ) { root -> root.opt("data")?.toString().orEmpty() }
 
-    /** 上报版本/设备信息。version 与 versionCode 固定用官方安小信 2.0.5(79)，不暴露本 App 的版本号。 */
+    /** 上报版本/设备信息。version 与 versionCode 固定用官方安小信 2.0.6(80)，不暴露本 App 的版本号。 */
     suspend fun updateUserVersion(
         systemType: String = "1",
         systemVersion: String = "",
