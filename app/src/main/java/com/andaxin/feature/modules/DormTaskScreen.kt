@@ -1,6 +1,7 @@
 package com.andaxin.feature.modules
 
 import com.andaxin.core.design.AppearanceButton
+import com.andaxin.core.design.LiquidActionSuccessWaveDelayMs
 import com.andaxin.core.design.LiquidSweepOverlay
 import com.andaxin.core.design.LiquidSweepPill
 import com.andaxin.core.design.areSweepAnimationsEnabled
@@ -282,7 +283,7 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
                     onSuccess = {
                         // 1) 胶囊先停在成功勾上，让用户看清提交已受理。
                         successMorph = true
-                        delay(260)
+                        delay(LiquidActionSuccessWaveDelayMs)
                         // 2) 抓当前页；无动画或截图失败也保留明确的成功反馈。
                         val before = if (areSweepAnimationsEnabled()) captureWindowSnapshot(context) else null
                         if (before != null) {
@@ -476,7 +477,7 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
 
         if (d.signed && !submitted) {
             Spacer(Modifier.height(Gap.lg))
-            LiquidSweepPill(label = "签到完成 ✓", pending = false, success = true, enabled = false, modifier = Modifier.fillMaxWidth(), onClick = {})
+            LiquidSweepPill(label = "签到完成", pending = false, success = true, enabled = false, modifier = Modifier.fillMaxWidth(), onClick = {})
             Spacer(Modifier.height(Gap.xxl))
             return@ScaffoldPage
         }
@@ -613,7 +614,7 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
                     scope.launch {
                         successMorph = true
                         try {
-                            delay(240)
+                            delay(LiquidActionSuccessWaveDelayMs)
                             val before = if (areSweepAnimationsEnabled()) captureWindowSnapshot(context) else null
                             if (before == null) {
                                 note = "演示成功（本地模拟，未提交签到；当前无法播放全屏动画）"

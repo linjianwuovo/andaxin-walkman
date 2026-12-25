@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.andaxin.app.LocalAppGraph
+import com.andaxin.core.design.LiquidActionSuccessWaveDelayMs
 import com.andaxin.core.design.LiquidSweepOverlay
 import com.andaxin.core.design.LiquidSweepPill
 import com.andaxin.core.design.areSweepAnimationsEnabled
@@ -263,9 +264,9 @@ fun HolidayFormPage(onBack:()->Unit,holidayId:String="") {
                                     api.submit(c, snapshot)
                                         .fold(
                                             onSuccess = {
-                                                // 胶囊先停在成功勾上，再抓提交前画面；波内揭示已经提交的结果态。
+                                                // 按钮先完成成功回弹和回落，再抓提交前画面；波内揭示已经提交的结果态。
                                                 successMorph = true
-                                                delay(260)
+                                                delay(LiquidActionSuccessWaveDelayMs)
                                                 val before = if (areSweepAnimationsEnabled()) captureWindowSnapshot(context) else null
                                                 if (before != null) {
                                                     sweepBefore = before
