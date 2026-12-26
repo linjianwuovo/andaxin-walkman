@@ -133,10 +133,7 @@ private class DormTaskDraftViewModel : ViewModel() {
 
 @Composable
 fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = false) {
-    if (localDemo) {
-        LocalSweepDemoScreen(onBack)
-        return
-    }
+    // 本地预览直接走这套原生签到界面，保证验收看到的就是实机使用的那颗按钮。
     val graph = LocalAppGraph.current
     val ink = LocalInk.current
     val scope = rememberCoroutineScope()
@@ -243,6 +240,47 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
             pending = null
             note = "打不开相机：${it.message ?: it.javaClass.simpleName}"
             noteBad = true
+        }
+    }
+
+    fun runLocalDemo() {
+        if (submitting || submitted) return
+        scope.launch {
+            submitting = true
+            note = null
+            noteBad = false
+            try {
+                delay(900)
+                submitting = false
+                successMorph = true
+                delay(LiquidActionSuccessWaveDelayMs)
+                val before = if (areSweepAnimationsEnabled()) captureWindowSnapshot(context) else null
+                if (before != null) {
+                    sweepBefore = before
+                    sweepAfter = null
+                    withFrameNanos { }
+                    withFrameNanos { }
+                }
+                submitted = true
+                note = "本地演示完成，未写入签到记录。"
+                noteBad = false
+                if (before != null) {
+                    withFrameNanos { }
+                    withFrameNanos { }
+                    val after = captureWindowSnapshot(context)
+                    sweepAfter = after
+                    if (after != null) {
+                        withTimeoutOrNull(1_800) { snapshotFlow { sweepBefore == null }.first { it } }
+                    }
+                    sweepBefore = null
+                    sweepAfter = null
+                }
+            } finally {
+                submitting = false
+                successMorph = false
+                sweepBefore = null
+                sweepAfter = null
+            }
         }
     }
 
@@ -601,11 +639,15 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
 
         }
         Spacer(Modifier.height(Gap.lg))
-        val canSubmit = !localDemo && !submitting && !submitted && !d.signed && fix != null && (!d.needPhoto || photo != null)
-        if (!localDemo) LiquidSweepPill(
-            label = "确认签到", pendingLabel = "正在提交", successLabel = "已签到",
+        val canSubmit = !submitting && !submitted && !d.signed &&
+            (localDemo || (fix != null && (!d.needPhoto || photo != null)))
+        LiquidSweepPill(
+            label = if (localDemo) "开始本地演示" else "确认签到",
+            pendingLabel = if (localDemo) "签到中" else "正在提交",
+            successLabel = if (localDemo) "签到成功" else "已签到",
             pending = submitting, success = submitted || successMorph, enabled = canSubmit,
-            expanded = true, modifier = Modifier.fillMaxWidth(), onClick = { submit() },
+            expanded = true, modifier = Modifier.fillMaxWidth(),
+            onClick = { if (localDemo) runLocalDemo() else submit() },
         )
         if (com.andaxin.BuildConfig.DEBUG) {
             Spacer(Modifier.height(Gap.sm))

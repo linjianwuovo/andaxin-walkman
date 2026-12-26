@@ -37,7 +37,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
@@ -56,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlinx.coroutines.delay
@@ -70,7 +70,7 @@ private const val SWELL = 1.08f
 private const val HOVER_GROW = 0.08f
 /** How long the success state stays settled before the full-screen wave takes over. */
 const val LiquidActionSuccessWaveDelayMs = 1_200L
-private const val SUCCESS_HOLD_MS = LiquidActionSuccessWaveDelayMs - 60L
+private const val SUCCESS_HOLD_MS = LiquidActionSuccessWaveDelayMs + 420L
 
 private fun smooth(a: Float, b: Float, v: Float): Float {
     val t = ((v - a) / (b - a)).coerceIn(0f, 1f)
@@ -276,7 +276,10 @@ fun LiquidSweepPill(
                         runtime.setFloatUniform("lightCenter", cx, cy)
                         nativePaint.shader = runtime
                         drawIntoCanvas { canvas ->
-                            canvas.nativeCanvas.drawRect(0f, 0f, size.width, size.height, nativePaint)
+                            // 成功态膨胀后的投影会伸到 72dp 画布底部之外：Compose 不会按 Canvas 边界裁剪，
+                            // 所以把着色器绘制的矩形向下延长，避免投影被切成一条灰色硬边。
+                            val shadowRoom = hPx * 0.70f
+                            canvas.nativeCanvas.drawRect(0f, 0f, size.width, size.height + shadowRoom, nativePaint)
                         }
                     } catch (_: Throwable) {
                         drawFallbackButton(bodyCx, bodyCy, bodyHalfX, bodyHalfY, dropCx, dropCy, dropR, heat, alphaOut, light, cx, cy, bridge)
@@ -390,28 +393,29 @@ private fun DrawScope.drawFallbackButton(
     lightCy: Float,
     bridge: Float,
 ) {
-    val top = lerp(Color(0xFF549EFF), Color(0xFF8FEBFF), heat)
-    val mid = lerp(Color(0xFF0A6CFF), Color(0xFF17C2FF), heat)
-    val bot = lerp(Color(0xFF0957D9), Color(0xFF0A8AF7), heat)
-    val brush = Brush.verticalGradient(listOf(top, mid, bot), startY = bodyCy - bodyHalfY, endY = bodyCy + bodyHalfY)
-    val shadow = Color(0x4D0A214D)
-    val dy = bodyHalfY * 0.16f
-    drawRoundRect(shadow, topLeft = Offset(bodyCx - bodyHalfX, bodyCy - bodyHalfY + dy), size = Size(bodyHalfX * 2, bodyHalfY * 2), cornerRadius = CornerRadius(bodyHalfY, bodyHalfY), alpha = alphaOut)
-    drawCircle(shadow, dropR, Offset(dropCx, dropCy + dy), alpha = alphaOut)
+    val blue = Color(0xFF0960E8)
+    val cyan = Color(0xFF12D6FE)
+    val base = lerp(blue, cyan, heat)
+    val shadow = Color(0xFF0A1E3D)
+    val dy = bodyHalfY * 0.2f
+    val h = bodyHalfY * 2f
+    drawRoundRect(shadow.copy(alpha = 0.1f * alphaOut), topLeft = Offset(bodyCx - bodyHalfX, bodyCy - bodyHalfY + dy), size = Size(bodyHalfX * 2, bodyHalfY * 2), cornerRadius = CornerRadius(bodyHalfY, bodyHalfY))
+    drawCircle(shadow.copy(alpha = 0.1f * alphaOut), dropR, Offset(dropCx, dropCy + dy))
     if (bridge > 1f) {
-        drawCircle(brush, bridge, Offset((bodyCx + bodyHalfX + dropCx) / 2f, bodyCy), alpha = alphaOut)
+        drawCircle(base, bridge, Offset((bodyCx + bodyHalfX + dropCx) / 2f, bodyCy), alpha = alphaOut)
     }
-    drawRoundRect(brush, topLeft = Offset(bodyCx - bodyHalfX, bodyCy - bodyHalfY), size = Size(bodyHalfX * 2, bodyHalfY * 2), cornerRadius = CornerRadius(bodyHalfY, bodyHalfY), alpha = alphaOut)
-    drawCircle(brush, dropR, Offset(dropCx, dropCy), alpha = alphaOut)
-    val gloss = Color.White.copy(alpha = (0.16f + 0.10f * heat) * alphaOut)
-    drawRoundRect(gloss, topLeft = Offset(bodyCx - bodyHalfX * 0.86f, bodyCy - bodyHalfY * 0.78f), size = Size(bodyHalfX * 1.72f, bodyHalfY * 0.55f), cornerRadius = CornerRadius(bodyHalfY * 0.5f, bodyHalfY * 0.5f))
-    val rim = Color(0x66E6F5FF).copy(alpha = 0.42f * alphaOut)
-    val stroke = Stroke(width = max(1.2f, bodyHalfY * 0.05f))
-    drawRoundRect(rim, topLeft = Offset(bodyCx - bodyHalfX, bodyCy - bodyHalfY), size = Size(bodyHalfX * 2, bodyHalfY * 2), cornerRadius = CornerRadius(bodyHalfY, bodyHalfY), style = stroke)
-    drawCircle(rim, dropR, Offset(dropCx, dropCy), style = stroke)
-    val lr = (light * 0.22f).coerceIn(0f, 0.4f)
+    drawRoundRect(base, topLeft = Offset(bodyCx - bodyHalfX, bodyCy - bodyHalfY), size = Size(bodyHalfX * 2, bodyHalfY * 2), cornerRadius = CornerRadius(bodyHalfY, bodyHalfY), alpha = alphaOut)
+    val overlap = bodyHalfX + dropR - abs(dropCx - bodyCx)
+    val dropWarm = smooth(0.1f * h, 0.52f * h, overlap)
+    drawCircle(lerp(blue, cyan, heat * dropWarm), dropR, Offset(dropCx, dropCy), alpha = alphaOut)
+    val rim = lerp(Color(0xFF9BD9FF), Color(0xFFD6F6FF), heat)
+    val stroke = Stroke(width = max(1.4f, bodyHalfY * 0.05f))
+    val rimColor = rim.copy(alpha = (0.38f + 0.22f * heat) * alphaOut)
+    drawRoundRect(rimColor, topLeft = Offset(bodyCx - bodyHalfX, bodyCy - bodyHalfY), size = Size(bodyHalfX * 2, bodyHalfY * 2), cornerRadius = CornerRadius(bodyHalfY, bodyHalfY), style = stroke)
+    drawCircle(rimColor, dropR, Offset(dropCx, dropCy), style = stroke)
+    val lr = (light * 0.16f).coerceIn(0f, 0.3f)
     if (lr > 0f) {
-        drawCircle(Color.White.copy(alpha = lr * alphaOut), bodyHalfY * 0.9f, Offset(lightCx, lightCy))
+        drawCircle(Color(0xFF8FEFFF).copy(alpha = lr * alphaOut), bodyHalfY * 0.9f, Offset(lightCx, lightCy))
     }
 }
 
@@ -450,55 +454,57 @@ half4 main(float2 coord) {
     float sd = shapeSd(coord);
     float inside = 1.0 - smoothstep(-0.9, 0.9, sd);
 
-    float soft = max(bodyHalf.y * 0.5, 2.0);
-    float sds = shapeSd(coord - float2(0.0, bodyHalf.y * 0.16));
-    float shadowA = (1.0 - smoothstep(-soft, soft, sds)) * 0.30 * alphaOut;
-    float3 shadowCol = float3(0.04, 0.13, 0.30);
+    // Flat, saturated glass with a directional bevel: the official button is NOT a plastic
+    // gradient. It is one solid deep blue (or cyan when lit) with a darker rim on the
+    // top-left and a crisp light-catching rim on the bottom-right, plus a soft under-shadow.
+    float h = max(bodyHalf.y * 2.0, 1.0);
+    float soft = max(h * 0.13, 2.0);
+    float sds = shapeSd(coord - float2(0.0, h * 0.10));
+    float bottom = bodyCenter.y + bodyHalf.y;
+    float under = smoothstep(bottom - h * 0.42, bottom - h * 0.12, coord.y);
+    float q = sds / soft;
+    float shadowA = 0.058 * exp(-q * q) * under * alphaOut;
+    float3 shadowCol = float3(0.02, 0.05, 0.10);
 
-    float height = max(bodyHalf.y * 2.0, 1.0);
-    float y = clamp((coord.y - (bodyCenter.y - bodyHalf.y)) / height, 0.0, 1.0);
-    float x0 = bodyCenter.x - bodyHalf.x;
-    float x1 = dropCenter.x + dropRadius;
-    float x = clamp((coord.x - x0) / max(x1 - x0, 1.0), 0.0, 1.0);
-
-    float3 blueTop = float3(0.33, 0.64, 1.0);
-    float3 blueMid = float3(0.039, 0.424, 1.0);
-    float3 blueBot = float3(0.035, 0.34, 0.85);
-    float3 cyanTop = float3(0.56, 0.92, 1.0);
-    float3 cyanMid = float3(0.09, 0.76, 1.0);
-    float3 cyanBot = float3(0.03, 0.54, 0.98);
-    float3 top = mix(blueTop, cyanTop, heat);
-    float3 mid = mix(blueMid, cyanMid, heat);
-    float3 bot = mix(blueBot, cyanBot, heat);
-    float3 col = mix(top, mid, smoothstep(0.0, 0.6, y));
-    col = mix(col, bot, smoothstep(0.55, 1.0, y));
-    col = col * mix(1.07, 0.98, x);
+    float eps = max(h * 0.012, 1.0);
+    float2 g = float2(
+        shapeSd(coord + float2(eps, 0.0)) - shapeSd(coord - float2(eps, 0.0)),
+        shapeSd(coord + float2(0.0, eps)) - shapeSd(coord - float2(0.0, eps))
+    );
+    float2 n = g / max(length(g), 0.0001);
+    float facing = dot(n, float2(0.42, 0.91));
+    float lit = clamp(facing * 0.86 + 0.34, 0.0, 1.0);
+    float dark = clamp(-facing * 0.95 + 0.08, 0.0, 1.0);
 
     float depth = max(-sd, 0.0);
-    float rimWidth = max(1.5, bodyHalf.y * 0.07);
-    float edgeShade = 1.0 - smoothstep(0.0, rimWidth * 1.7, depth);
-    col = mix(col, col * 0.72 + float3(0.01, 0.05, 0.20) * 0.25, edgeShade * 0.6);
+    float rp = 1.0 - smoothstep(0.0, max(h * 0.115, 2.0), depth);
+    float thin = 1.0 - smoothstep(0.0, max(h * 0.032, 1.2), depth);
 
-    float rim = smoothstep(rimWidth * 1.5, rimWidth * 0.25, depth);
-    float topBias = clamp(1.0 - y * 1.7, 0.0, 1.0);
-    col = mix(col, float3(0.85, 0.95, 1.0), rim * (0.10 + 0.36 * topBias));
+    float yBody = clamp((coord.y - (bodyCenter.y - bodyHalf.y)) / h, 0.0, 1.0);
+    float3 blueTop = float3(0.040, 0.360, 0.860);
+    float3 blueBot = float3(0.018, 0.385, 0.925);
+    float3 blue = mix(blueTop, blueBot, smoothstep(0.0, 1.0, yBody));
+    float3 blueShaded = blue;
+    blueShaded = mix(blueShaded, float3(0.20, 0.41, 0.75), dark * rp * 0.75);
+    blueShaded = mix(blueShaded, float3(0.42, 0.70, 1.0), lit * rp * 0.50);
+    blueShaded = mix(blueShaded, float3(0.80, 0.94, 1.0), lit * thin * 0.85);
 
-    float glossT = (y - 0.17) / 0.20;
-    float gloss = exp(-glossT * glossT) * 0.26;
-    col = col + float3(0.55, 0.85, 1.0) * gloss * (0.55 + 0.45 * heat);
+    float3 cyanShaded = float3(0.070, 0.840, 1.0);
+    cyanShaded = mix(cyanShaded, float3(0.80, 0.96, 1.0), rp * (0.30 + 0.42 * lit));
+    cyanShaded = mix(cyanShaded, float3(0.88, 0.98, 1.0), thin * (0.22 + 0.55 * lit));
 
-    float bounce = smoothstep(0.72, 1.0, y) * 0.10;
-    col = col + float3(0.35, 0.75, 1.0) * bounce;
+    // The arrow droplet keeps its blue while it floats apart and only warms to cyan as it
+    // melts into the lit body; once merged the whole pill reads as one cyan glass.
+    float overlap = bodyHalf.x + dropRadius - abs(dropCenter.x - bodyCenter.x);
+    float dropWarm = smoothstep(0.10 * h, 0.52 * h, overlap);
+    float dropMask = 1.0 - smoothstep(dropRadius * 0.78, dropRadius * 1.08, length(coord - dropCenter));
+    float heatHere = clamp(heat * (1.0 - dropMask * (1.0 - dropWarm)), 0.0, 1.0);
+    float3 col = mix(blueShaded, cyanShaded, heatHere);
 
-    float2 dq = (coord - dropCenter) / max(dropRadius, 1.0);
-    float2 sp = dq - float2(-0.28, -0.42);
-    float dspec = exp(-dot(sp, sp) * 3.2);
-    float apart = clamp((distance(dropCenter, bodyCenter) - bodyHalf.x - dropRadius) / max(dropRadius * 0.5, 1.0), 0.0, 1.0);
-    col = col + float3(0.55, 0.85, 1.0) * dspec * 0.34 * apart;
-
-    float2 lp = (coord - lightCenter) / max(bodyHalf.y * 2.4, 1.0);
-    float lr = exp(-dot(lp, lp) * 2.4) * lightAmount;
-    col = col + float3(0.55, 0.84, 1.0) * lr * 0.55;
+    // A gentle middle glow while the success pulse is lit; never a white hotspot.
+    float2 lp = (coord - lightCenter) / max(h * 0.95, 1.0);
+    float lr = exp(-dot(lp, lp) * 2.2) * lightAmount;
+    col = col + float3(0.16, 0.10, 0.0) * lr * 0.22;
 
     float shapeAlpha = inside * alphaOut;
     float totalAlpha = shapeAlpha + shadowA * (1.0 - inside);
