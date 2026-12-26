@@ -166,6 +166,7 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
     // 成功只更新当前表单；全屏波纹独立于表单分支，不能被已签到态提前 return 掉。
     var sweepBefore by remember(dateId) { mutableStateOf<Bitmap?>(null) }
     var sweepAfter by remember(dateId) { mutableStateOf<Bitmap?>(null) }
+    var pillCenter by remember(dateId) { mutableStateOf<Offset?>(null) }
     var note by remember(dateId) { mutableStateOf<String?>(null) }
     var noteBad by remember(dateId) { mutableStateOf(false) }
     var now by remember(dateId) { mutableStateOf(LocalDateTime.now()) }
@@ -646,7 +647,11 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
             pendingLabel = if (localDemo) "签到中" else "正在提交",
             successLabel = if (localDemo) "签到成功" else "已签到",
             pending = submitting, success = submitted || successMorph, enabled = canSubmit,
-            expanded = true, modifier = Modifier.fillMaxWidth(),
+            expanded = true,
+            modifier = Modifier.fillMaxWidth().onGloballyPositioned { coords ->
+                val pos = coords.positionInWindow()
+                pillCenter = Offset(pos.x + coords.size.width / 2f, pos.y + coords.size.height / 2f)
+            },
             onClick = { if (localDemo) runLocalDemo() else submit() },
         )
         if (com.andaxin.BuildConfig.DEBUG) {
@@ -715,6 +720,7 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
             LiquidSweepOverlay(
                 before = before,
                 after = sweepAfter,
+                origin = pillCenter,
                 onFinished = {
                     sweepBefore = null
                     sweepAfter = null

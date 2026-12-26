@@ -11,6 +11,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
+import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.RuntimeShader
 import android.graphics.Shader
@@ -31,6 +32,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -39,6 +41,7 @@ import androidx.compose.ui.window.DialogWindowProvider
 import kotlin.coroutines.resume
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 // The primary action button lives in LiquidActionButton.kt; this file owns the full-screen
@@ -101,7 +104,7 @@ suspend fun captureWindowSnapshot(context: Context): Bitmap? {
  * (or compilation fails) the view falls back to a clipped circular reveal so check-in still ends.
  */
 @Composable
-fun LiquidSweepOverlay(before: Bitmap, after: Bitmap?, onFinished: () -> Unit) {
+fun LiquidSweepOverlay(before: Bitmap, after: Bitmap?, onFinished: () -> Unit, origin: Offset? = null) {
     val latestFinished = rememberUpdatedState(onFinished)
     Dialog(
         onDismissRequest = {},
@@ -122,7 +125,7 @@ fun LiquidSweepOverlay(before: Bitmap, after: Bitmap?, onFinished: () -> Unit) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { context ->
-                    LiquidWaveView(context, before) { latestFinished.value() }
+                    LiquidWaveView(context, before, origin) { latestFinished.value() }
                 },
                 update = { waveView ->
                     waveView.setFrames(before = before, after = after)
@@ -168,9 +171,10 @@ private fun configureSweepWindow(window: Window) {
 private class LiquidWaveView(
     context: Context,
     initialBefore: Bitmap,
+    origin: Offset?,
     private val onFinished: () -> Unit,
 ) : FrameLayout(context) {
-    private val surface = WaveSurface(context, initialBefore, onFinished)
+    private val surface = WaveSurface(context, initialBefore, origin, onFinished)
     private var currentBefore: Bitmap? = null
     private var currentAfter: Bitmap? = null
 
@@ -194,6 +198,7 @@ private class LiquidWaveView(
 private class WaveSurface(
     context: Context,
     initialBefore: Bitmap,
+    private val requestedOrigin: Offset?,
     private val onFinished: () -> Unit,
 ) : View(context) {
     private var before: Bitmap = initialBefore
@@ -211,12 +216,15 @@ private class WaveSurface(
     private var shaderAttempted = false
     private var shaderBefore: BitmapShader? = null
     private var shaderAfter: BitmapShader? = null
+    private var shaderFrostBefore: BitmapShader? = null
+    private var shaderFrostAfter: BitmapShader? = null
     private var shaderBeforeBitmap: Bitmap? = null
     private var shaderAfterBitmap: Bitmap? = null
+    private var frostedBefore: Bitmap? = null
+    private var frostedAfter: Bitmap? = null
     private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val shaderPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val outerGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val fallbackPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
     private val srcRect = Rect()
     private val dstRect = RectF()
@@ -235,8 +243,18 @@ private class WaveSurface(
         if (beforeChanged || afterChanged) {
             shaderBefore = null
             shaderAfter = null
+            shaderFrostBefore = null
+            shaderFrostAfter = null
             shader = null
             shaderAttempted = false
+        }
+        if (beforeChanged) {
+            frostedBefore?.recycle()
+            frostedBefore = null
+        }
+        if (afterChanged) {
+            frostedAfter?.recycle()
+            frostedAfter = null
         }
         if (restart && newAfter != null) {
             startWave()
@@ -257,7 +275,7 @@ private class WaveSurface(
             return
         }
         animator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 920L
+            duration = 1_040L
             interpolator = android.view.animation.PathInterpolator(0.2f, 0.74f, 0.16f, 1f)
             addUpdateListener {
                 progress = it.animatedValue as Float
@@ -295,12 +313,14 @@ private class WaveSurface(
         super.onSizeChanged(w, h, oldw, oldh)
         viewWidth = w
         viewHeight = h
-        originX = w / 2f
-        originY = h / 2f
+        originX = requestedOrigin?.x?.coerceIn(0f, w.toFloat()) ?: (w / 2f)
+        originY = requestedOrigin?.y?.coerceIn(0f, h.toFloat()) ?: (h / 2f)
         maxRadiusPx = (hypot(max(originX, w - originX).toDouble(), max(originY, h - originY).toDouble()) + 28f * resources.displayMetrics.density).toFloat()
         updateRadius()
         shaderBefore = null
         shaderAfter = null
+        shaderFrostBefore = null
+        shaderFrostAfter = null
         shader = null
         shaderAttempted = false
     }
@@ -347,10 +367,22 @@ private class WaveSurface(
                 val a = BitmapShader(next, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).also {
                     it.setLocalMatrix(bitmapMatrix(next))
                 }
+                val frostBefore = frostedBefore ?: makeFrosted(before)?.also { frostedBefore = it }
+                val frostAfter = frostedAfter ?: makeFrosted(next)?.also { frostedAfter = it }
+                val fb = frostBefore?.let { bitmap ->
+                    BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).also { it.setLocalMatrix(bitmapMatrix(bitmap)) }
+                } ?: b
+                val fa = frostAfter?.let { bitmap ->
+                    BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).also { it.setLocalMatrix(bitmapMatrix(bitmap)) }
+                } ?: a
                 shaderBefore = b
                 shaderAfter = a
+                shaderFrostBefore = fb
+                shaderFrostAfter = fa
                 runtime.setInputShader("beforeImg", b)
                 runtime.setInputShader("afterImg", a)
+                runtime.setInputShader("frostBefore", fb)
+                runtime.setInputShader("frostAfter", fa)
                 runtime.setFloatUniform("resolution", viewWidth.toFloat(), viewHeight.toFloat())
                 runtime
             } catch (_: Throwable) {
@@ -361,10 +393,22 @@ private class WaveSurface(
                 val runtime = shader!!
                 val b = BitmapShader(before, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).also { it.setLocalMatrix(bitmapMatrix(before)) }
                 val a = BitmapShader(next, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).also { it.setLocalMatrix(bitmapMatrix(next)) }
+                val frostBefore = frostedBefore ?: makeFrosted(before)?.also { frostedBefore = it }
+                val frostAfter = frostedAfter ?: makeFrosted(next)?.also { frostedAfter = it }
+                val fb = frostBefore?.let { bitmap ->
+                    BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).also { it.setLocalMatrix(bitmapMatrix(bitmap)) }
+                } ?: b
+                val fa = frostAfter?.let { bitmap ->
+                    BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).also { it.setLocalMatrix(bitmapMatrix(bitmap)) }
+                } ?: a
                 shaderBefore = b
                 shaderAfter = a
+                shaderFrostBefore = fb
+                shaderFrostAfter = fa
                 runtime.setInputShader("beforeImg", b)
                 runtime.setInputShader("afterImg", a)
+                runtime.setInputShader("frostBefore", fb)
+                runtime.setInputShader("frostAfter", fa)
             } catch (_: Throwable) {
                 shader = null
             }
@@ -376,6 +420,45 @@ private class WaveSurface(
         return shader
     }
 
+    /** A progressive pyramid blur: the band blurs the page behind it like frosted liquid glass. */
+    private fun makeFrosted(source: Bitmap): Bitmap? {
+        return try {
+            val levels = ArrayList<Bitmap>()
+            var current = source
+            var w = source.width
+            var h = source.height
+            val minW = max(1, source.width / 16)
+            while (w / 2 >= minW && h / 2 >= 1) {
+                val nextW = max(1, w / 2)
+                val nextH = max(1, h / 2)
+                val next = Bitmap.createScaledBitmap(current, nextW, nextH, true)
+                levels.add(next)
+                current = next
+                w = nextW
+                h = nextH
+            }
+            var out = current
+            for (i in levels.lastIndex - 1 downTo 0) {
+                val target = levels[i]
+                val dst = Bitmap.createBitmap(target.width, target.height, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(dst)
+                canvas.drawBitmap(out, null, RectF(0f, 0f, dst.width.toFloat(), dst.height.toFloat()), bitmapPaint)
+                if (out !== source && out !== target) out.recycle()
+                out = dst
+            }
+            val result = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(result)
+            canvas.drawBitmap(out, null, RectF(0f, 0f, result.width.toFloat(), result.height.toFloat()), bitmapPaint)
+            if (out !== source) out.recycle()
+            for (level in levels) {
+                if (level !== out) level.recycle()
+            }
+            result
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     private fun bitmapMatrix(bitmap: Bitmap): Matrix = Matrix().apply {
         setScale(viewWidth.toFloat() / bitmap.width.toFloat(), viewHeight.toFloat() / bitmap.height.toFloat())
     }
@@ -385,70 +468,183 @@ private class WaveSurface(
         runtime.setFloatUniform("resolution", viewWidth.toFloat(), viewHeight.toFloat())
         runtime.setFloatUniform("radius", max(radiusPx, 0.1f))
         runtime.setFloatUniform("progress", progress.coerceIn(0f, 1f))
-        runtime.setFloatUniform("waveWidth", max(10f, max(viewWidth, viewHeight) * 0.008f))
+        runtime.setFloatUniform("waveWidth", max(160f, max(viewWidth, viewHeight) * 0.215f))
+        val density = resources.displayMetrics.density
+        if (requestedOrigin != null) {
+            runtime.setFloatUniform("underHalf", 70f * density, 32f * density)
+        } else {
+            runtime.setFloatUniform("underHalf", 0f, 0f)
+        }
     }
 
     private fun drawFallback(canvas: Canvas, next: Bitmap) {
         drawBitmapFull(canvas, before, bitmapPaint)
         val r = radiusPx.coerceAtLeast(0.1f)
-        val waveWidth = max(10f, max(viewWidth, viewHeight) * 0.008f)
         path.reset()
         path.addCircle(originX, originY, r, Path.Direction.CW)
         val save = canvas.save()
         canvas.clipPath(path)
         drawBitmapFull(canvas, next, bitmapPaint)
         canvas.restoreToCount(save)
-        outerGlowPaint.style = Paint.Style.STROKE
-        outerGlowPaint.strokeWidth = waveWidth * 1.35f
-        outerGlowPaint.color = AndroidColor.argb(24, 90, 169, 255)
-        canvas.drawCircle(originX, originY, r, outerGlowPaint)
-        val density = resources.displayMetrics.density
-        ringPaint.style = Paint.Style.STROKE
-        ringPaint.strokeWidth = 2f * density
-        ringPaint.color = AndroidColor.argb(190, 202, 228, 255)
-        canvas.drawCircle(originX, originY, r, ringPaint)
-        ringPaint.strokeWidth = 1.25f * density
-        ringPaint.color = AndroidColor.argb(78, 155, 201, 255)
-        canvas.drawCircle(originX, originY, r - waveWidth * 2.65f, ringPaint)
+
+        fun fade(a: Float, b: Float, v: Float): Float {
+            val t = ((v - a) / (b - a)).coerceIn(0f, 1f)
+            return t * t * (3f - 2f * t)
+        }
+        val env = fade(0f, 0.06f, progress) * (1f - fade(0.84f, 1f, progress))
+        if (env <= 0.001f) return
+        val wakeW = max(160f, max(viewWidth, viewHeight) * 0.215f)
+        val gradRadius = r + wakeW * 0.36f
+        val positions = ArrayList<Float>()
+        val colors = ArrayList<Int>()
+        fun addStop(q: Float, alpha: Float, red: Int, green: Int, blue: Int) {
+            val radiusAt = r - q * wakeW
+            if (radiusAt <= 0f || radiusAt >= gradRadius) return
+            val pos = radiusAt / gradRadius
+            val color = AndroidColor.argb((alpha.coerceIn(0f, 1f) * 255f).roundToInt(), red, green, blue)
+            if (positions.isNotEmpty() && pos <= positions.last()) {
+                colors[colors.lastIndex] = color
+            } else {
+                positions.add(pos)
+                colors.add(color)
+            }
+        }
+        addStop(1.25f, 0f, 11, 63, 184)
+        addStop(0.95f, 0.03f * env, 11, 63, 184)
+        addStop(0.70f, 0.09f * env, 14, 84, 224)
+        addStop(0.50f, 0.16f * env, 18, 100, 246)
+        addStop(0.36f, 0.26f * env, 10, 108, 255)
+        addStop(0.25f, 0.37f * env, 38, 128, 255)
+        addStop(0.16f, 0.39f * env, 60, 148, 255)
+        addStop(0.10f, 0.30f * env, 90, 169, 255)
+        addStop(0.04f, 0.18f * env, 160, 200, 255)
+        addStop(0.0f, 0.08f * env, 214, 233, 255)
+        addStop(-0.045f, 0.64f * env, 204, 230, 255)
+        addStop(-0.12f, 0.04f * env, 11, 63, 184)
+        addStop(-0.36f, 0f, 11, 63, 184)
+        if (positions.isEmpty() || positions.first() > 0.0001f) {
+            positions.add(0, 0f)
+            colors.add(0, AndroidColor.TRANSPARENT)
+        }
+        if (positions.last() < 0.9999f) {
+            positions.add(1f)
+            colors.add(AndroidColor.TRANSPARENT)
+        }
+        fallbackPaint.shader = RadialGradient(
+            originX,
+            originY,
+            gradRadius,
+            colors.toIntArray(),
+            positions.toFloatArray(),
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawCircle(originX, originY, gradRadius, fallbackPaint)
+
+        // A filled action button stays in front of the ring, never tinted or warped by it.
+        if (requestedOrigin != null) {
+            val density = resources.displayMetrics.density
+            val halfW = 70f * density
+            val halfH = 32f * density
+            path.reset()
+            path.addRoundRect(
+                RectF(originX - halfW, originY - halfH, originX + halfW, originY + halfH),
+                halfH,
+                halfH,
+                Path.Direction.CW,
+            )
+            val keepSave = canvas.save()
+            canvas.clipPath(path)
+            drawBitmapFull(canvas, next, bitmapPaint)
+            canvas.restoreToCount(keepSave)
+        }
     }
 
     companion object {
-        // A narrow refracting wavefront and a softer trailing ring reveal the new page like water.
-        private const val WAVE_SHADER = """
+        // A broad four-blue liquid wake opens from under the action button: a pale expanding crest,
+        // a soft trailing blue band, a light haze ahead, and frosted refraction near the front.
+private const val WAVE_SHADER = """
 uniform shader beforeImg;
 uniform shader afterImg;
+uniform shader frostBefore;
+uniform shader frostAfter;
 uniform float2 origin;
 uniform float2 resolution;
 uniform float radius;
 uniform float progress;
 uniform float waveWidth;
+uniform float2 underHalf;
 
 half4 main(float2 coord) {
     float2 d = coord - origin;
     float dist = length(d);
     float2 dir = d / max(dist, 0.001);
+    float2 tangent = float2(-dir.y, dir.x);
     float delta = dist - radius;
-    float frontQ = delta / max(waveWidth * 0.48, 1.0);
-    float front = exp(-frontQ * frontQ);
-    float trailQ = (delta + waveWidth * 2.65) / max(waveWidth * 0.62, 1.0);
-    float trail = exp(-trailQ * trailQ);
-    float bend = (front - trail * 0.28) * waveWidth * 0.78;
-    float2 samplePos = coord - dir * bend;
-    float2 dispersion = dir * (front * 1.25 + trail * 0.35);
-    half4 cR = afterImg.eval(samplePos + dispersion);
-    half4 cG = afterImg.eval(samplePos);
-    half4 cB = afterImg.eval(samplePos - dispersion);
-    half4 insideColor = half4(cR.r, cG.g, cB.b, cG.a);
-    half3 tint = half3(0.039, 0.361, 1.0);
-    float film = clamp(front * 0.12 + trail * 0.035, 0.0, 0.16);
-    insideColor.rgb = mix(insideColor.rgb, tint, half(film));
-    float rimAmount = clamp(front * 0.20 + trail * 0.07, 0.0, 0.25);
-    half4 oldColor = beforeImg.eval(coord);
-    float ahead = (1.0 - smoothstep(radius, radius + 54.0, dist)) * smoothstep(radius - 2.0, radius + 1.5, dist);
-    oldColor.rgb = mix(oldColor.rgb, tint, half(clamp(ahead * (front * 0.08 + trail * 0.025), 0.0, 0.08)));
+    float wakeW = max(waveWidth, 1.0);
+    float phase = progress * 4.2;
+    float uneven = 1.0 + 0.14 * sin(dir.x * 3.0 + dir.y * 5.0 + phase) + 0.07 * sin(dir.y * 7.0 - dir.x * 4.0 - phase * 0.7);
+    uneven = clamp(uneven, 0.72, 1.32);
+    float s = delta / (wakeW * uneven);
+    float lensQ = (s + 0.10) / 0.28;
+    float lens = exp(-lensQ * lensQ);
+    float bend = lens * wakeW * 0.032;
+    float spread = lens * wakeW * 0.018;
+    float2 basePos = coord - dir * bend;
     float inside = 1.0 - smoothstep(radius - 1.5, radius + 1.5, dist);
-    half4 color = mix(oldColor, insideColor, half(clamp(inside, 0.0, 1.0)));
-    color.rgb = mix(color.rgb, half3(0.68, 0.84, 1.0), half(rimAmount));
+    half4 sharp;
+    half4 frosted;
+    if (inside > 0.5) {
+        sharp = afterImg.eval(coord);
+        frosted = frostAfter.eval(basePos) * half(0.36) + frostAfter.eval(basePos + tangent * spread) * half(0.32) + frostAfter.eval(basePos - tangent * spread) * half(0.32);
+    } else {
+        sharp = beforeImg.eval(coord);
+        frosted = frostBefore.eval(basePos) * half(0.36) + frostBefore.eval(basePos + tangent * spread) * half(0.32) + frostBefore.eval(basePos - tangent * spread) * half(0.32);
+    }
+    float env = smoothstep(0.0, 0.06, progress) * (1.0 - smoothstep(0.84, 1.0, progress));
+    float q = clamp(-s, 0.0, 1.4);
+    float frostBand = smoothstep(-0.01, 0.065, q) * (1.0 - smoothstep(0.72, 1.06, q));
+    half4 base = mix(sharp, frosted, half(clamp(frostBand * env, 0.0, 1.0) * 0.95));
+    half4 color = half4(base.rgb, 1.0);
+
+    float keep = 0.0;
+    if (underHalf.x > 0.5) {
+        float fw = max(16.0, resolution.y * 0.006);
+        float rr = underHalf.y;
+        float qx = abs(d.x) - (underHalf.x - rr);
+        float qy = abs(d.y) - (underHalf.y - rr);
+        float sd = length(max(float2(qx, qy), float2(0.0, 0.0))) + min(max(qx, qy), 0.0) - rr;
+        keep = 1.0 - smoothstep(-fw, fw, sd);
+    }
+
+    half3 cDeep = half3(0.043, 0.247, 0.722);
+    half3 cBlue = half3(0.039, 0.424, 1.0);
+    half3 cLight = half3(0.353, 0.663, 1.0);
+    half3 cPale = half3(0.839, 0.914, 1.0);
+    half3 wakeCol = cDeep;
+    if (q < 0.14) {
+        wakeCol = mix(cPale, cLight, half(q / 0.14));
+    } else if (q < 0.36) {
+        wakeCol = mix(cLight, cBlue, half((q - 0.14) / 0.22));
+    } else {
+        wakeCol = mix(cBlue, cDeep, half(clamp((q - 0.36) / 0.60, 0.0, 1.0)));
+    }
+    float wakeA = smoothstep(0.0, 0.16, q) * (0.30 * exp(-max(q - 0.22, 0.0) * 2.5) + 0.085 * (1.0 - smoothstep(0.25, 1.0, q)));
+    color.rgb = mix(color.rgb, wakeCol, half(wakeA * env));
+
+    float ahead = max(delta, 0.0) / (wakeW * 0.24);
+    float hazeGate = smoothstep(-2.0, 4.0, delta);
+    float hazeA = 0.06 * exp(-ahead * ahead * 1.8) * hazeGate;
+    color.rgb = mix(color.rgb, cDeep, half(hazeA * env));
+
+    float lineW = max(10.0, resolution.y * 0.0075);
+    float crestQ = delta / lineW;
+    float crest = exp(-crestQ * crestQ);
+    color.rgb = mix(color.rgb, half3(0.80, 0.90, 1.0), half(clamp(crest * 0.68 * env, 0.0, 0.72)));
+
+    if (underHalf.x > 0.5) {
+        half4 keepColor = mix(beforeImg.eval(coord), afterImg.eval(coord), half(inside));
+        color.rgb = mix(color.rgb, keepColor.rgb, half(keep));
+    }
     return color;
 }
 """
