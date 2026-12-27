@@ -123,6 +123,7 @@ import com.andaxin.feature.modules.DormDetailScreen
 import com.andaxin.feature.modules.ExamDetailScreen
 import com.andaxin.feature.modules.ExamListScreen
 import com.andaxin.feature.modules.HolidayDetailScreen
+import com.andaxin.feature.modules.HolidayFormPage
 import com.andaxin.feature.modules.HolidayFormScreen
 import com.andaxin.feature.modules.HolidayListScreen
 import com.andaxin.feature.modules.LaborDetailScreen
@@ -401,9 +402,14 @@ private val SidebarWidth = 240.dp
 fun RootShell(
     initialSession: com.andaxin.core.store.Session = com.andaxin.core.store.Session(),
     localSweepDemo: Boolean = false,
+    localHolidayDemo: Boolean = false,
 ) {
     if (localSweepDemo && com.andaxin.BuildConfig.DEBUG) {
         DormTaskScreen(dateId = "local-sweep-demo", onBack = {}, localDemo = true)
+        return
+    }
+    if (localHolidayDemo && com.andaxin.BuildConfig.DEBUG) {
+        HolidayFormPage(onBack = {}, localDemo = true)
         return
     }
     val graph = LocalAppGraph.current

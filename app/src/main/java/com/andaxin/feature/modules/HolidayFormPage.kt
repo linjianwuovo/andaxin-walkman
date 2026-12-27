@@ -9,10 +9,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.andaxin.app.LocalAppGraph
-import com.andaxin.core.design.LiquidActionSuccessWaveDelayMs
 import com.andaxin.core.design.LiquidSweepOverlay
 import com.andaxin.core.design.LiquidSweepPill
 import com.andaxin.core.design.areSweepAnimationsEnabled
@@ -42,6 +44,8 @@ private val holidayFormatters = listOf(
     DateTimeFormatter.ISO_LOCAL_DATE_TIME,
 )
 
+private const val SWEEP_BEFORE_HOLD_MS = 620L
+
 private fun holidayDate(value:String):LocalDateTime? {
     val text = value.trim()
     if (text.isBlank() || text == "null") return null
@@ -57,7 +61,7 @@ private fun holidayField(o:JSONObject,key:String):String =
     o.optString(key).trim().takeUnless { it.isBlank() || it == "null" }.orEmpty()
 
 @Composable
-fun HolidayFormPage(onBack:()->Unit,holidayId:String="") {
+fun HolidayFormPage(onBack:()->Unit,holidayId:String="",localDemo:Boolean=false) {
     val graph = LocalAppGraph.current
     val api = graph.holidayApi
     val scope = rememberCoroutineScope()
@@ -71,6 +75,8 @@ fun HolidayFormPage(onBack:()->Unit,holidayId:String="") {
     var successMorph by remember { mutableStateOf(false) }
     var sweepBefore by remember { mutableStateOf<Bitmap?>(null) }
     var sweepAfter by remember { mutableStateOf<Bitmap?>(null) }
+    var sweepSettled by remember { mutableStateOf(false) }
+    var pillCenter by remember { mutableStateOf<Offset?>(null) }
     val context = LocalContext.current
     val rows = remember { mutableStateListOf<HolidayJourney>() }
 
@@ -84,7 +90,36 @@ fun HolidayFormPage(onBack:()->Unit,holidayId:String="") {
         }
     }
 
-    LaunchedEffect(holidayId) {
+    LaunchedEffect(holidayId, localDemo) {
+        if (localDemo) {
+            // 本地演示直接走同一张表单和同一颗提交按钮，不访问学校接口。
+            val record = JSONObject()
+                .put("disclaimer", "本地动画预览：仅用于演示，不会提交到学校。")
+                .put("registerStartDate", "2026-01-01 00:00")
+                .put("registerEndDate", "2026-12-31 23:59")
+                .put("leaveDestinationEnable", "1")
+                .put("leaveDestinationRequire", "0")
+            val demo = HolidayConfig(
+                holidayId = "local-holiday-demo",
+                registerId = "",
+                record = record,
+                options = listOf("0" to "离校", "1" to "留校"),
+                journeys = listOf(
+                    HolidayJourney(
+                        startDate = "2026-10-01 08:00",
+                        endDate = "2026-10-07 20:00",
+                        stroke = "0",
+                        reason = "国庆回家（本地演示）",
+                        destination = "家（本地演示）",
+                    ),
+                ),
+            )
+            config = demo
+            rows.clear()
+            rows.addAll(demo.journeys)
+            busy = false
+            return@LaunchedEffect
+        }
         if (!busy) {
             busy = true
             loadError = null
@@ -94,7 +129,10 @@ fun HolidayFormPage(onBack:()->Unit,holidayId:String="") {
     }
 
     BackHandler(enabled = submitting) { }
-    ScaffoldPage(title = "离返校登记", onBack = { if (!submitting) onBack() }) {
+    ScaffoldPage(
+        title = if (localDemo) "离返校登记 · 本地预览" else "离返校登记",
+        onBack = { if (!submitting) onBack() },
+    ) {
         if (busy && config == null) CircularProgressIndicator()
         loadError?.let {
             Text(it, color = MaterialTheme.colorScheme.error)
@@ -242,82 +280,89 @@ fun HolidayFormPage(onBack:()->Unit,holidayId:String="") {
                     onClick = { rows.add(HolidayJourney()); formError = null },
                 ) { Text("添加行程（${rows.size}/10）") }
             }
-            if (!done) {
-                LiquidSweepPill(
-                    label = "提交登记",
-                    pendingLabel = if (uploadingIndex != null) "附件上传中" else "提交中",
-                    successLabel = "提交成功",
-                    pending = submitting || uploadingIndex != null,
-                    success = successMorph,
-                    enabled = !busy && !submitting && uploadingIndex == null,
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = {
-                        val snapshot = rows.toList()
-                        val validation = validateHoliday(c, snapshot)
-                        formError = validation
-                        if (validation == null && !submitting && uploadingIndex == null) {
-                            submitting = true
-                            busy = true
-                            formError = null
-                            scope.launch {
-                                try {
+            LiquidSweepPill(
+                label = "提交登记",
+                pendingLabel = if (uploadingIndex != null) "附件上传中" else "提交中",
+                successLabel = "提交成功",
+                pending = submitting || uploadingIndex != null,
+                success = done || successMorph,
+                enabled = !busy && !submitting && uploadingIndex == null && !done,
+                settled = sweepSettled,
+                expanded = true,
+                modifier = Modifier.fillMaxWidth().onGloballyPositioned { coords ->
+                    val pos = coords.positionInWindow()
+                    pillCenter = Offset(pos.x + coords.size.width / 2f, pos.y + coords.size.height / 2f)
+                },
+                onClick = {
+                    val snapshot = rows.toList()
+                    val validation = validateHoliday(c, snapshot)
+                    formError = validation
+                    if (validation == null && !submitting && uploadingIndex == null) {
+                        submitting = true
+                        busy = true
+                        formError = null
+                        scope.launch {
+                            try {
+                                val result = if (localDemo) {
+                                    delay(900)
+                                    Result.success("已提交")
+                                } else {
                                     api.submit(c, snapshot)
-                                        .fold(
-                                            onSuccess = {
-                                                // 按钮先完成成功回弹和回落，再抓提交前画面；波内揭示已经提交的结果态。
-                                                successMorph = true
-                                                delay(LiquidActionSuccessWaveDelayMs)
-                                                val before = if (areSweepAnimationsEnabled()) captureWindowSnapshot(context) else null
-                                                if (before != null) {
-                                                    sweepBefore = before
-                                                    sweepAfter = null
-                                                    withFrameNanos { }
-                                                    withFrameNanos { }
-                                                }
-                                                done = true
-                                                holidayDataRevision.value = holidayDataRevision.value + 1
-                                                if (before != null) {
-                                                    withFrameNanos { }
-                                                    withFrameNanos { }
-                                                    val after = captureWindowSnapshot(context)
-                                                    sweepAfter = after
-                                                    if (after != null) {
-                                                        // onFinished 会清空 sweepBefore；超时兜底，避免异常情况下 Dialog 常驻。
-                                                        withTimeoutOrNull(1_800) { snapshotFlow { sweepBefore == null }.first { it } }
-                                                    }
-                                                    sweepBefore = null
-                                                    sweepAfter = null
-                                                }
-                                                successMorph = false
-                                            },
-                                            onFailure = { formError = it.message ?: "提交失败" },
-                                        )
-                                } catch (error: kotlinx.coroutines.CancellationException) {
-                                    throw error
-                                } catch (error: Exception) {
-                                    formError = error.message ?: "提交失败"
-                                } finally {
-                                    busy = false
-                                    submitting = false
-                                    successMorph = false
-                                    sweepBefore = null
-                                    sweepAfter = null
                                 }
+                                result.fold(
+                                    onSuccess = {
+                                        // 按钮先停在成功勾上，再抓提交前画面；波内折射揭示提交后的终态。
+                                        successMorph = true
+                                        delay(SWEEP_BEFORE_HOLD_MS)
+                                        val before = if (areSweepAnimationsEnabled()) captureWindowSnapshot(context) else null
+                                        if (before != null) {
+                                            sweepBefore = before
+                                            sweepAfter = null
+                                            withFrameNanos { }
+                                            withFrameNanos { }
+                                        }
+                                        done = true
+                                        sweepSettled = true
+                                        if (!localDemo) holidayDataRevision.value = holidayDataRevision.value + 1
+                                        if (before != null) {
+                                            withFrameNanos { }
+                                            withFrameNanos { }
+                                            val after = captureWindowSnapshot(context)
+                                            sweepAfter = after
+                                            if (after != null) {
+                                                // onFinished 会清空 sweepBefore；超时兜底，避免异常情况下 Dialog 常驻。
+                                                withTimeoutOrNull(8_000) { snapshotFlow { sweepBefore == null }.first { it } }
+                                            }
+                                            sweepBefore = null
+                                            sweepAfter = null
+                                        }
+                                        successMorph = false
+                                    },
+                                    onFailure = { formError = it.message ?: "提交失败" },
+                                )
+                            } catch (error: kotlinx.coroutines.CancellationException) {
+                                throw error
+                            } catch (error: Exception) {
+                                formError = error.message ?: "提交失败"
+                            } finally {
+                                busy = false
+                                submitting = false
+                                successMorph = false
+                                sweepSettled = false
+                                sweepBefore = null
+                                sweepAfter = null
                             }
                         }
-                    },
-                )
-            }
-            if (done) {
-                Text("提交成功")
-                TextButton(onClick = onBack) { Text("返回") }
-            }
+                    }
+                },
+            )
         }
         // 液蓝玻璃波覆盖全页：波外保留提交前画面，波内折射揭示提交结果。
         sweepBefore?.let { before ->
             LiquidSweepOverlay(
                 before = before,
                 after = sweepAfter,
+                origin = pillCenter,
                 onFinished = {
                     sweepBefore = null
                     sweepAfter = null

@@ -110,6 +110,7 @@ fun LiquidSweepPill(
     pendingLabel: String = label,
     successLabel: String = label,
     expanded: Boolean = false,
+    settled: Boolean = false,
     onClick: () -> Unit,
 ) {
     val phase = when {
@@ -161,32 +162,41 @@ fun LiquidSweepPill(
         animationSpec = if (reduced) snap() else spring(dampingRatio = 0.6f, stiffness = 256f),
         label = "liquidPress",
     )
-    val swellTarget = if (pressed || pulseActive) SWELL else 1f
+    val swellTarget = if (pressed || (pulseActive && !settled)) SWELL else 1f
     val scaleState = animateFloatAsState(
         targetValue = swellTarget,
-        animationSpec = if (reduced) snap() else spring(dampingRatio = 0.6f, stiffness = 256f),
+        animationSpec = if (reduced || settled) snap() else spring(dampingRatio = 0.6f, stiffness = 256f),
         label = "liquidSwell",
     )
     val growXState = animateFloatAsState(
-        targetValue = if (pulseActive) 1f else 0f,
-        animationSpec = if (reduced) snap() else spring(dampingRatio = 0.42f, stiffness = 289f),
+        targetValue = if (pulseActive && !settled) 1f else 0f,
+        animationSpec = if (reduced || settled) snap() else spring(dampingRatio = 0.42f, stiffness = 289f),
         label = "liquidGrowX",
     )
     val growYState = animateFloatAsState(
-        targetValue = if (pulseActive) 1f else 0f,
-        animationSpec = if (reduced) snap() else spring(dampingRatio = 0.34f, stiffness = 144f),
+        targetValue = if (pulseActive && !settled) 1f else 0f,
+        animationSpec = if (reduced || settled) snap() else spring(dampingRatio = 0.34f, stiffness = 144f),
         label = "liquidGrowY",
     )
     val heatState = animateFloatAsState(
-        targetValue = if ((pending && !success) || pulseActive || pressed) 1f else 0f,
-        animationSpec = if (reduced) snap() else tween(if (pressed && phase == 0) 120 else 200, easing = ActionEase),
+        targetValue = when {
+            settled -> 0f
+            (pending && !success) || pulseActive || pressed -> 1f
+            else -> 0f
+        },
+        animationSpec = if (reduced || settled) snap() else tween(if (pressed && phase == 0) 120 else 200, easing = ActionEase),
         label = "liquidHeat",
     )
 
-    LaunchedEffect(success) {
+    LaunchedEffect(success, settled) {
         val was = previousSuccess.value
         previousSuccess.value = success
-        if (success && !was) {
+        if (settled) {
+            // 全屏波纹需要抓一张已经落定的结果页：跳过青色停留，直接给蓝色终态。
+            pulseActive = false
+            checkProgress.snapTo(1f)
+            glow.snapTo(0f)
+        } else if (success && !was) {
             if (reduced) {
                 checkProgress.snapTo(1f)
             } else {

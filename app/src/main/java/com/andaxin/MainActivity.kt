@@ -44,6 +44,7 @@ class MainActivity : ComponentActivity() {
         /** 点通知要落到第几格（`Shelf` 的序号）。见 core/notify/MessageNotify。 */
         const val EXTRA_TAB = "andaxin.extra.TAB"
         const val EXTRA_LOCAL_SWEEP_DEMO = "andaxin.debug.LOCAL_SWEEP_DEMO"
+        const val EXTRA_LOCAL_HOLIDAY_DEMO = "andaxin.debug.LOCAL_HOLIDAY_DEMO"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -111,6 +112,7 @@ class MainActivity : ComponentActivity() {
                                 RootShell(
                                     initialSession ?: Session(),
                                     localSweepDemo = BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_LOCAL_SWEEP_DEMO, false),
+                                    localHolidayDemo = BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_LOCAL_HOLIDAY_DEMO, false),
                                 )
                             }
                         }

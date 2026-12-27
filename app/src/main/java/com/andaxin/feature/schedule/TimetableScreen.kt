@@ -51,6 +51,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -58,6 +59,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -456,27 +458,56 @@ private fun WeekDateStrip(
     val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val width = maxOf(maxWidth, 38.dp * DAYS.size * fontScale)
-        AppearanceSegmentedControl(
-            items = items,
-            selected = day,
-            onSelected = onPick,
-            modifier = Modifier.horizontalScroll(rememberScrollState()).width(width),
-            height = 58.dp * fontScale,
-        ) { value, picked ->
-            val dateColor = if (value == today) accent else if (picked) ink.strong else ink.body
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(1.dp),
-            ) {
-                Text(DAYS[value - 1].takeLast(1), color = ink.muted, fontSize = Type.tiny, lineHeight = Type.tinyLine)
-                Text(
-                    numbers[value - 1].toString(), color = dateColor, fontSize = Type.body,
-                    style = Type.tabular, fontWeight = if (picked) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 1,
-                )
-                Row(Modifier.height(5.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    repeat(counts.getOrDefault(value, 0).coerceAtMost(3)) {
-                        Box(Modifier.size(2.5.dp).background(dateColor.copy(alpha = 0.67f), Radius.pill))
+        val controlHeight = 58.dp * fontScale
+        val density = LocalDensity.current
+        // 选中的玻璃水滴在按下时会向四周鼓起（左右各 12dp、上下各 8dp），快速拖动时还会按速度
+        // 略微放大；而 horizontalScroll 的视口恰好等于轨道大小，会把鼓起的水滴切平。这里把滚动
+        // 视口向外扩出足够容纳水滴的余量，内容加同样的内边距、外层再负向偏移，静止时的轨道
+        // 位置、尺寸和对下方内容的占位都与原来一致。
+        val pressedWidth = 38.dp * fontScale + 20.dp
+        val pressedHeight = controlHeight + 12.dp
+        val bleedH = 12.dp + pressedWidth * 0.11f
+        val bleedV = 8.dp + pressedHeight * 0.085f
+        val bleedHPx = with(density) { bleedH.roundToPx() }
+        val bleedVPx = with(density) { bleedV.roundToPx() }
+        val heightPx = with(density) { controlHeight.roundToPx() }
+        val scroll = rememberScrollState()
+        Box(
+            Modifier
+                .layout { measurable, constraints ->
+                    val viewportWidth = constraints.maxWidth + bleedHPx * 2
+                    val viewportHeight = heightPx + bleedVPx * 2
+                    val placeable = measurable.measure(Constraints.fixed(viewportWidth, viewportHeight))
+                    layout(constraints.maxWidth, heightPx) {
+                        placeable.place(-bleedHPx, -bleedVPx)
+                    }
+                }
+                .horizontalScroll(scroll),
+        ) {
+            Box(Modifier.padding(horizontal = bleedH, vertical = bleedV)) {
+                AppearanceSegmentedControl(
+                    items = items,
+                    selected = day,
+                    onSelected = onPick,
+                    modifier = Modifier.width(width),
+                    height = controlHeight,
+                ) { value, picked ->
+                    val dateColor = if (value == today) accent else if (picked) ink.strong else ink.body
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(1.dp),
+                    ) {
+                        Text(DAYS[value - 1].takeLast(1), color = ink.muted, fontSize = Type.tiny, lineHeight = Type.tinyLine)
+                        Text(
+                            numbers[value - 1].toString(), color = dateColor, fontSize = Type.body,
+                            style = Type.tabular, fontWeight = if (picked) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                        )
+                        Row(Modifier.height(5.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            repeat(counts.getOrDefault(value, 0).coerceAtMost(3)) {
+                                Box(Modifier.size(2.5.dp).background(dateColor.copy(alpha = 0.67f), Radius.pill))
+                            }
+                        }
                     }
                 }
             }

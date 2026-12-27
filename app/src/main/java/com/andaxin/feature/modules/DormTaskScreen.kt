@@ -1,7 +1,6 @@
 package com.andaxin.feature.modules
 
 import com.andaxin.core.design.AppearanceButton
-import com.andaxin.core.design.LiquidActionSuccessWaveDelayMs
 import com.andaxin.core.design.LiquidSweepOverlay
 import com.andaxin.core.design.LiquidSweepPill
 import com.andaxin.core.design.areSweepAnimationsEnabled
@@ -112,6 +111,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  *
  * 不自动签、不代点：进屏只读到详情和当前位置，最后那一下留给人。
  */
+private const val SWEEP_BEFORE_HOLD_MS = 620L
+
 private class DormTaskDraft {
     val pending = mutableStateOf<File?>(null)
     val photo = mutableStateOf<File?>(null)
@@ -154,6 +155,7 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
     var fix by remember(dateId) { mutableStateOf<GpsFeed.Fix?>(null) }
     var locating by remember(dateId) { mutableStateOf(false) }
     var locWhy by remember(dateId) { mutableStateOf<String?>(null) }
+    var autoLocateTried by remember(dateId, localDemo) { mutableStateOf(false) }
 
     // 相机拍出来的原图；pending 是"已经建好文件、等相机写"，取消时删掉，别留一堆空文件
     var pending by draft.pending
@@ -166,6 +168,7 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
     // 成功只更新当前表单；全屏波纹独立于表单分支，不能被已签到态提前 return 掉。
     var sweepBefore by remember(dateId) { mutableStateOf<Bitmap?>(null) }
     var sweepAfter by remember(dateId) { mutableStateOf<Bitmap?>(null) }
+    var sweepSettled by remember(dateId) { mutableStateOf(false) }
     var pillCenter by remember(dateId) { mutableStateOf<Offset?>(null) }
     var note by remember(dateId) { mutableStateOf<String?>(null) }
     var noteBad by remember(dateId) { mutableStateOf(false) }
@@ -228,6 +231,23 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
         pending = null
     }
 
+    // 打开签到界面即读取位置：已授权直接取点，未授权先向系统申请一次定位权限。
+    LaunchedEffect(dateId, localDemo, loading, info?.signinMode, info?.signed) {
+        val d = info ?: return@LaunchedEffect
+        if (loading || autoLocateTried || d.signed || d.signinMode != "1") return@LaunchedEffect
+        autoLocateTried = true
+        if (graph.gps.available) {
+            locate()
+        } else {
+            askLocation.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                ),
+            )
+        }
+    }
+
     fun snap() {
         runCatching {
             val dir = File(context.cacheDir, "checkin").apply { mkdirs() }
@@ -254,7 +274,7 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
                 delay(900)
                 submitting = false
                 successMorph = true
-                delay(LiquidActionSuccessWaveDelayMs)
+                delay(SWEEP_BEFORE_HOLD_MS)
                 val before = if (areSweepAnimationsEnabled()) captureWindowSnapshot(context) else null
                 if (before != null) {
                     sweepBefore = before
@@ -263,6 +283,7 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
                     withFrameNanos { }
                 }
                 submitted = true
+                sweepSettled = true
                 note = "本地演示完成，未写入签到记录。"
                 noteBad = false
                 if (before != null) {
@@ -271,7 +292,7 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
                     val after = captureWindowSnapshot(context)
                     sweepAfter = after
                     if (after != null) {
-                        withTimeoutOrNull(1_800) { snapshotFlow { sweepBefore == null }.first { it } }
+                        withTimeoutOrNull(8_000) { snapshotFlow { sweepBefore == null }.first { it } }
                     }
                     sweepBefore = null
                     sweepAfter = null
@@ -279,6 +300,7 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
             } finally {
                 submitting = false
                 successMorph = false
+                sweepSettled = false
                 sweepBefore = null
                 sweepAfter = null
             }
@@ -322,7 +344,7 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
                     onSuccess = {
                         // 1) 胶囊先停在成功勾上，让用户看清提交已受理。
                         successMorph = true
-                        delay(LiquidActionSuccessWaveDelayMs)
+                        delay(SWEEP_BEFORE_HOLD_MS)
                         // 2) 抓当前页；无动画或截图失败也保留明确的成功反馈。
                         val before = if (areSweepAnimationsEnabled()) captureWindowSnapshot(context) else null
                         if (before != null) {
@@ -333,6 +355,7 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
                         }
                         // 3) 原页原位完成，不再替换成二级结果详情，也不清掉照片预览。
                         submitted = true
+                        sweepSettled = true
                         photo?.delete()
                         photo = null
                         note = "签到成功"
@@ -345,7 +368,7 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
                             sweepAfter = after
                             if (after != null) {
                                 // onFinished 会清空 sweepBefore；超时兜底，避免异常情况下 Dialog 常驻。
-                                withTimeoutOrNull(1_800) { snapshotFlow { sweepBefore == null }.first { it } }
+                                withTimeoutOrNull(8_000) { snapshotFlow { sweepBefore == null }.first { it } }
                             }
                             sweepBefore = null
                             sweepAfter = null
@@ -365,6 +388,7 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
             } finally {
                 sweepBefore = null
                 sweepAfter = null
+                sweepSettled = false
                 successMorph = false
                 submitting = false
             }
@@ -647,6 +671,7 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
             pendingLabel = if (localDemo) "签到中" else "正在提交",
             successLabel = if (localDemo) "签到成功" else "已签到",
             pending = submitting, success = submitted || successMorph, enabled = canSubmit,
+            settled = sweepSettled,
             expanded = true,
             modifier = Modifier.fillMaxWidth().onGloballyPositioned { coords ->
                 val pos = coords.positionInWindow()
@@ -661,7 +686,7 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
                     scope.launch {
                         successMorph = true
                         try {
-                            delay(LiquidActionSuccessWaveDelayMs)
+                            delay(SWEEP_BEFORE_HOLD_MS)
                             val before = if (areSweepAnimationsEnabled()) captureWindowSnapshot(context) else null
                             if (before == null) {
                                 note = "演示成功（本地模拟，未提交签到；当前无法播放全屏动画）"
@@ -675,16 +700,18 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
                             withFrameNanos { }
                             withFrameNanos { }
                             submitted = true
+                            sweepSettled = true
                             withFrameNanos { }
                             withFrameNanos { }
                             val after = captureWindowSnapshot(context)
                             sweepAfter = after
                             if (after != null) {
-                                withTimeoutOrNull(1_800) { snapshotFlow { sweepBefore == null }.first { it } }
+                                withTimeoutOrNull(8_000) { snapshotFlow { sweepBefore == null }.first { it } }
                             }
                         } finally {
                             sweepBefore = null
                             sweepAfter = null
+                            sweepSettled = false
                             submitted = false
                             successMorph = false
                         }
@@ -697,7 +724,7 @@ fun DormTaskScreen(dateId: String, onBack: () -> Unit, localDemo: Boolean = fals
         }
         Spacer(Modifier.height(Gap.sm))
         Text(
-            text = if (localDemo) "本地演示模式：不定位、不上传、不提交签到。" else "只在你按下这颗按钮时发送。照片会先传到学校文件服务，再提交这一场签到。",
+            text = if (localDemo) "本地演示模式：不上传、不提交签到。" else "只在你按下这颗按钮时发送。照片会先传到学校文件服务，再提交这一场签到。",
             fontSize = Type.micro,
             color = ink.faint,
             lineHeight = Type.microLine,
