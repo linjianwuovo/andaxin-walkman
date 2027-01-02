@@ -30,8 +30,13 @@ import io.github.neoruaa.glasmio.core.GlassAppearance
 import kotlin.math.roundToInt
 
 /** One presentation owner for the adaptive host and its measured top-tabs slot. */
-internal class AdaptiveSidebarCoordinator(initialExpanded: Boolean) {
+internal class AdaptiveSidebarCoordinator(
+    initialExpanded: Boolean,
+    private val splitSidebarProgress: () -> Float = { 0f },
+) {
     val motion = TabSidebarMotion(initialExpanded)
+    var splitSidebarTransitioning by mutableStateOf(false)
+        private set
     var tabHosts by mutableIntStateOf(0)
     var usesTabMorph by mutableStateOf(false)
     var requestedExpandedMorph by mutableStateOf(false)
@@ -43,9 +48,12 @@ internal class AdaptiveSidebarCoordinator(initialExpanded: Boolean) {
     var tabsColors by mutableStateOf<GlassColors?>(null)
     var tabsAppearance by mutableStateOf<GlassAppearance?>(null)
     val tabPresentation = object : GlasmioTabBarPresentation {
-        override val backgroundVisible = { !tabsExpanded && (!usesTabMorph || !motion.running) }
-        override val contentAlpha = { if (tabsExpanded) 0f else 1f }
-        override val interactive: Boolean get() = !tabsExpanded && (!usesTabMorph || !motion.running)
+        override val backgroundVisible = {
+            !tabsExpanded && (!usesTabMorph || !motion.running) && splitSidebarProgress() < 1f
+        }
+        override val contentAlpha = { if (tabsExpanded) 0f else 1f - splitSidebarProgress().coerceIn(0f, 1f) }
+        override val interactive: Boolean get() =
+            !tabsExpanded && !splitSidebarTransitioning && (!usesTabMorph || !motion.running)
         override val capturesPreview: Boolean get() = usesTabMorph && motion.running
         override val drawsContentInPlace: Boolean get() = !capturesPreview
         override fun onSurfaceBounds(windowBounds: Rect) {
@@ -67,6 +75,14 @@ internal class AdaptiveSidebarCoordinator(initialExpanded: Boolean) {
             tabsLayer = null
             tabsLayerSize = IntSize.Zero
         }
+    }
+
+    fun beginSplitSidebarTransition() {
+        splitSidebarTransitioning = true
+    }
+
+    fun settleSplitSidebarTransition() {
+        splitSidebarTransitioning = false
     }
 
     fun publishTabsBounds(windowBounds: Rect) {

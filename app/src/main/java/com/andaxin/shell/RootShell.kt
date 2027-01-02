@@ -504,6 +504,7 @@ fun RootShell(
         layout = navigationLayout,
         // 引导页/登录页不该有侧栏，音乐屏自带一层（MusicScreen.kt:1068），这里都让开。
         sidebarEnabled = sidebarEnabled,
+        sidebarPinned = wideLayout,
         // 库默认 320dp 在 2560 宽的板上占掉近两成，太宽（他 11-14 提的）。
         sidebarWidth = SidebarWidth,
         // A navigation mode switch owns no back-stack entry; details still return in one action.
@@ -566,9 +567,7 @@ fun RootShell(
             AppearanceStyle.Glass -> null
             AppearanceStyle.Auto -> error("Appearance style must be resolved at the app boundary")
         },
-        sidebarTransition = if (LocalAppearanceStyle.current == AppearanceStyle.Glass)
-            io.github.neoruaa.glasmio.scaffold.GlasmioSidebarTransition.Automatic
-        else io.github.neoruaa.glasmio.scaffold.GlasmioSidebarTransition.SplitView,
+        sidebarTransition = io.github.neoruaa.glasmio.scaffold.GlasmioSidebarTransition.SplitView,
         // 侧栏底下的那块背景不要「从内容左缘拉出来延伸」：那套延伸是为播放器
         // 那种整屏渐变压的，铺在这些屏上会变成一条被拉糊的彩色带。关掉它，
         // 侧栏玻璃就老实去高斯模糊它自己盖住的那块内容。

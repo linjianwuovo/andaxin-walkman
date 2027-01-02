@@ -142,9 +142,8 @@ class CaptureMessages(private val school: School, private val session: SessionSt
  * `news/getNewsList.do` 参数 `isActivity=0&type=<typeNum>&currentPage=1&pageSize=10`，
  * 回分页壳（`totalRecords:3430`），单条字段 `id / bt(标题) / image1..3 / urlList[] /
  * publishPerson / publishTime("2026-10-19 10:57:24") / content:null`。
- * 列表里 `content` 是 null —— 正文要另打 `news/getNewsDetail.do`，那条我只发了 `id` 一个参数、
- * 没验成，所以 detail 现在明确回失败。
- * 封面图是 `https://www.aiit.edu.cn/uploads/...jpg` 直链，能直接喂给 `Images`。
+ * 列表的 `content` 是 null，详情正文由 `news/getNewsDetail.do` 单独返回。
+ * 列表封面按 `image1..3` 与 `urlList` 取可用地址，正文图片从 `urlList` 或 HTML `<img>` 取出。
  */
 class CaptureNotices(private val school: School) : NoticeFeed {
 
@@ -181,7 +180,7 @@ class CaptureNotices(private val school: School) : NoticeFeed {
                     title = o.optString("bt"),
                     publishedAt = o.optString("publishTime").substringBeforeLast(':'),
                     source = o.optString("publishPerson").ifBlank { t.optString("type") },
-                    coverUrl = o.optString("image1").takeIf { it.startsWith("http") },
+                    coverUrl = noticeCoverUrl(noticeImageFields(o), o.opt("urlList")),
                     category = t.optString("type"),
                 )
                 out[item.id.ifBlank { item.title + "|" + item.publishedAt }] = item
@@ -241,28 +240,74 @@ class CaptureNotices(private val school: School) : NoticeFeed {
         school.post("${School.SCPS}/news/getNewsDetail.do", "id" to id).mapCatching { root ->
             val d = root.optJSONObject("data")
                 ?: throw Exception(if (root.optBoolean("flag", false)) "服务端回了数据但没有 data 这一层" else "服务端没给正文")
+            val html = d.optString("content").ifBlank { d.optString("contentExceptPic") }
             NoticeBody(
                 title = d.optString("bt").ifBlank { d.optString("title") },
                 publishedAt = listOf(
                     d.optString("publishTime").substringBeforeLast(':'),
                     d.optString("publishPerson"),
                 ).filter { it.isNotBlank() }.joinToString(" · "),
-                paragraphs = htmlParagraphs(d.optString("content").ifBlank { d.optString("contentExceptPic") }),
-                attachments = imagesOf(d),
+                paragraphs = htmlParagraphs(html),
+                attachments = noticeImageUrls(d.opt("urlList"), html),
             )
         }
-
-    /** 图片优先用服务端自己算好的 `urlList`，没有再退回从 HTML 里抠 `<img src>`。 */
-    private fun imagesOf(d: org.json.JSONObject): List<String> {
-        val arr = d.optJSONArray("urlList")
-        if (arr != null) {
-            val direct = (0 until arr.length()).map { arr.optString(it) }.filter { it.startsWith("http") }
-            if (direct.isNotEmpty()) return direct
-        }
-        return Regex("src=['\"]?([^'\"\\s>]+)").findAll(d.optString("content"))
-            .map { it.groupValues[1] }.filter { it.startsWith("http") }.toList()
-    }
 }
+
+/** 图片先用服务端 `urlList`，没有有效地址时从正文 `<img src>` 补齐。 */
+internal fun noticeImageUrls(urlList: Any?, html: String): List<String> {
+    val listed = when (urlList) {
+        is org.json.JSONArray -> (0 until urlList.length()).mapNotNull { urlList.opt(it) as? String }
+        is Iterable<*> -> urlList.mapNotNull { it as? String }
+        is String -> {
+            val value = urlList.trim()
+            if (value.startsWith('[') && value.endsWith(']')) {
+                val array = runCatching { org.json.JSONArray(value) }.getOrNull()
+                if (array != null) {
+                    (0 until array.length()).mapNotNull { array.opt(it) as? String }
+                } else value.split(',')
+            } else value.split(',')
+        }
+        else -> emptyList()
+    }.mapNotNull(::normalizeNoticeImageUrl).distinct()
+
+    val embedded = IMAGE_SOURCE.findAll(html)
+        .mapNotNull { match ->
+            val captureIndex = match.groupValues.drop(1).indexOfFirst(String::isNotBlank)
+            if (captureIndex < 0) null
+            else match.groupValues[captureIndex + 1].let { source ->
+                if (captureIndex == 2) source.removeSuffix("/") else source
+            }
+        }
+        .mapNotNull(::normalizeNoticeImageUrl)
+        .distinct()
+        .toList()
+    return (listed + embedded).distinct()
+}
+
+internal fun noticeCoverUrl(imageFields: Iterable<String>, urlList: Any?): String? =
+    imageFields.firstNotNullOfOrNull(::normalizeNoticeImageUrl)
+        ?: noticeImageUrls(urlList, "").firstOrNull()
+
+/** `optString` turns JSONObject.NULL into the literal "null", which used to mask urlList. */
+internal fun noticeImageFields(item: JSONObject): List<String> =
+    listOf("image1", "image2", "image3").mapNotNull { field ->
+        (item.opt(field) as? String)?.takeIf(String::isNotBlank)
+    }
+
+/** CMS image paths can be absolute, protocol-relative, or relative to its public uploads host. */
+internal fun normalizeNoticeImageUrl(value: String): String? {
+    val raw = value.trim().trim('"', '\'').replace("&amp;", "&")
+    if (raw.isBlank() || raw.equals("null", ignoreCase = true) || raw.equals("undefined", ignoreCase = true)) return null
+    return runCatching {
+        val parsed = java.net.URI(raw.replace(" ", "%20"))
+        val resolved = if (parsed.isAbsolute) parsed else java.net.URI(NOTICE_IMAGE_BASE).resolve(parsed)
+        if (resolved.scheme?.lowercase() !in setOf("http", "https") || resolved.host.isNullOrBlank()) null
+        else resolved.toASCIIString()
+    }.getOrNull()
+}
+
+private const val NOTICE_IMAGE_BASE = "https://www.aiit.edu.cn/"
+private val IMAGE_SOURCE = Regex("(?is)<img\\b[^>]*?\\bsrc\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))[^>]*>")
 
 /**
  * 把校方那段 HTML 切成自然段。

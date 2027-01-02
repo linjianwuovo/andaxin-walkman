@@ -8,10 +8,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.Text
 import com.andaxin.core.design.appearancePageBackground
 import androidx.compose.runtime.Composable
@@ -23,11 +25,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.andaxin.app.LocalAppGraph
 import com.andaxin.core.design.Gap
 import com.andaxin.core.design.LocalInk
+import com.andaxin.core.design.Radius
 import com.andaxin.core.design.Type
 import com.andaxin.core.net.RemoteImage
 import com.andaxin.data.NoticeBody
@@ -124,6 +128,17 @@ fun NoticeScreen(
                             sub = listOf(item.category, item.source).filter { it.isNotBlank() }
                                 .distinct().joinToString(" · "),
                             right = item.publishedAt.removePrefix("20").replace('-', '.'),
+                            leading = item.coverUrl?.let { cover ->
+                                {
+                                    RemoteImage(
+                                        url = cover,
+                                        contentDescription = "公告封面",
+                                        cacheDir = LocalAppGraph.current.context.cacheDir,
+                                        modifier = Modifier.size(width = 64.dp, height = 56.dp).clip(Radius.field),
+                                        targetSize = DpSize(64.dp, 56.dp),
+                                    )
+                                }
+                            },
                             onClick = { open(NOTICE_ROUTE + Uri.encode(item.id)) },
                         )
                         if (i != shown.lastIndex) {

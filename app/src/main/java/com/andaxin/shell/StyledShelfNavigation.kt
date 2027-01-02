@@ -36,6 +36,8 @@ import com.andaxin.core.settings.AppearanceStyle
 import io.github.neoruaa.glasmio.icons.SfSymbol
 import io.github.neoruaa.glasmio.ui.GlasmioSidebarRow
 import io.github.neoruaa.glasmio.scaffold.LocalGlasmioSidebarExpanded
+import io.github.neoruaa.glasmio.scaffold.LocalGlasmioSidebarProgress
+import io.github.neoruaa.glasmio.scaffold.LocalGlasmioSidebarTransitioning
 import io.github.neoruaa.glasmio.ui.GlasmioSidebarToggleIcon
 import io.github.neoruaa.glasmio.ui.GlasmioTabBar
 import io.github.neoruaa.glasmio.ui.GlasmioTabItem
@@ -79,18 +81,27 @@ internal fun <T> StyledShelfTabBar(
         return
     }
     // Native tab rows retain their native controls while sharing the exclusive navigation mode.
-    if (LocalGlasmioSidebarExpanded.current) return
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        AppearanceIconButton(onClick = onSidebarToggle, modifier = Modifier.semantics { contentDescription = sidebarToggleLabel }) { GlasmioSidebarToggleIcon() }
+    val sidebarExpanded = LocalGlasmioSidebarExpanded.current
+    val sidebarTransitioning = LocalGlasmioSidebarTransitioning.current
+    if (sidebarExpanded && !sidebarTransitioning) return
+    val sidebarProgress = LocalGlasmioSidebarProgress.current
+    Row(modifier.graphicsLayer { alpha = 1f - sidebarProgress().coerceIn(0f, 1f) },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        AppearanceIconButton(
+            onClick = { if (!sidebarTransitioning && sidebarProgress() <= 0f) onSidebarToggle() },
+            modifier = Modifier.semantics { contentDescription = sidebarToggleLabel },
+        ) { GlasmioSidebarToggleIcon() }
         val labels = items.map { it.label }
         val index = items.indexOfFirst { it.key == selectedKey }.coerceAtLeast(0)
         when (style) {
             AppearanceStyle.Xiaomi -> top.yukonga.miuix.kmp.basic.TabRow(
-                tabs = labels, selectedTabIndex = index, onTabSelected = { onSelected(items[it].key) },
+                tabs = labels, selectedTabIndex = index,
+                onTabSelected = { if (!sidebarTransitioning && sidebarProgress() <= 0f) onSelected(items[it].key) },
                 modifier = Modifier.weight(1f), minWidth = 48.dp, maxWidth = 100.dp,
             )
             AppearanceStyle.COUI -> io.github.suqi8.coui.kmp.basic.TabRow(
-                tabs = labels, selectedTabIndex = index, onTabSelected = { onSelected(items[it].key) },
+                tabs = labels, selectedTabIndex = index,
+                onTabSelected = { if (!sidebarTransitioning && sidebarProgress() <= 0f) onSelected(items[it].key) },
                 modifier = Modifier.weight(1f), minWidth = 48.dp, maxWidth = 100.dp,
             )
             else -> error("Appearance style must be resolved at the app boundary")

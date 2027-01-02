@@ -4,6 +4,8 @@ import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -19,9 +21,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import com.andaxin.core.design.LocalInk
 import com.andaxin.core.design.Type
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
@@ -122,12 +126,20 @@ fun RemoteImage(
         IntSize(targetSize.width.roundToPx().coerceAtLeast(1), targetSize.height.roundToPx().coerceAtLeast(1))
     } else null
     var bmp by remember(url, targetPixels) { mutableStateOf<ImageBitmap?>(null) }
-    var failed by remember(url, targetPixels) { mutableStateOf(false) }
+    var loading by remember(url, targetPixels) { mutableStateOf(!url.isNullOrBlank()) }
 
     LaunchedEffect(url, targetPixels) {
+        bmp = null
+        loading = !url.isNullOrBlank()
         if (url.isNullOrBlank()) return@LaunchedEffect
-        bmp = Images.load(cacheDir, url, targetPixels)
-        failed = bmp == null
+        bmp = try {
+            Images.load(cacheDir, url, targetPixels)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+        loading = false
     }
 
     val shown = bmp
@@ -142,12 +154,13 @@ fun RemoteImage(
                 modifier
             },
         )
-    } else {
-        Box(modifier, contentAlignment = Alignment.Center) {
+    } else if (!url.isNullOrBlank()) {
+        val placeholderModifier = if (adaptAspect) modifier.fillMaxWidth().heightIn(min = 160.dp) else modifier
+        Box(placeholderModifier, contentAlignment = Alignment.Center) {
             Text(
-                text = "",
+                text = if (loading) "图片加载中…" else "图片加载失败",
                 fontSize = Type.micro,
-                color = LocalInk.current.ghost,
+                color = LocalInk.current.faint,
             )
         }
     }

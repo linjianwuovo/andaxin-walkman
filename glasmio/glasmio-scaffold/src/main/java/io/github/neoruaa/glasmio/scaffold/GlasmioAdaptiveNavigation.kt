@@ -2,7 +2,10 @@ package io.github.neoruaa.glasmio.scaffold
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FloatAnimationSpec
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
@@ -45,6 +48,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
+import androidx.compose.ui.graphics.TransformOrigin
 import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.core.LocalGlassAppearance
 import io.github.neoruaa.glasmio.glass.render.backdrops.layerBackdrop
@@ -119,23 +123,41 @@ internal fun sidebarOccupiedWidth(expandedWidth: Int, compactWidth: Int = 0, pro
     val compact = compactWidth.coerceIn(0, expanded)
     return (compact + (expanded - compact) * progress.coerceIn(0f, 1f)).roundToInt()
 }
+internal fun splitContentScaleX(paneWidth: Int, viewportWidth: Int, progress: Float): Float {
+    val fraction = if (viewportWidth <= 0) return 1f else (paneWidth.toFloat() / viewportWidth).coerceIn(0f, 1f)
+    return 1f - progress.coerceIn(0f, 1f) * fraction
+}
+
+internal fun splitContentTranslationX(paneWidth: Int, progress: Float, directionSign: Float): Float =
+    paneWidth.coerceAtLeast(0) * progress.coerceIn(0f, 1f) * directionSign
+
+internal fun useNativeSplitLayerTransition(requested: Boolean, compactSidebarMode: Boolean): Boolean =
+    requested && !compactSidebarMode
+
 internal class CompactSidebarConsumedInsets(
     expandedWidth: Int,
     compactWidth: Int,
     enabled: Boolean,
+    splitView: Boolean = false,
     private val progress: () -> Float,
 ) : WindowInsets {
     private var expandedWidth by mutableIntStateOf(expandedWidth)
     private var compactWidth by mutableIntStateOf(compactWidth)
     private var enabled by mutableStateOf(enabled)
+    private var splitView by mutableStateOf(splitView)
 
-    fun update(expandedWidth: Int, compactWidth: Int, enabled: Boolean) {
+    fun update(expandedWidth: Int, compactWidth: Int, enabled: Boolean, splitView: Boolean = this.splitView) {
         this.expandedWidth = expandedWidth
         this.compactWidth = compactWidth
         this.enabled = enabled
+        this.splitView = splitView
     }
 
-    private fun occupied() = if (enabled) sidebarOccupiedWidth(expandedWidth, compactWidth, progress()) else 0
+    private fun occupied() = when {
+        !enabled -> 0
+        splitView -> 0
+        else -> sidebarOccupiedWidth(expandedWidth, compactWidth, progress())
+    }
 
     override fun getLeft(density: Density, layoutDirection: LayoutDirection) = if (layoutDirection == LayoutDirection.Ltr) occupied() else 0
     override fun getRight(density: Density, layoutDirection: LayoutDirection) = if (layoutDirection == LayoutDirection.Rtl) occupied() else 0
@@ -146,12 +168,28 @@ internal class CompactSidebarConsumedInsets(
 enum class GlasmioNavigationLayout { BottomBar, TopTabs }
 enum class GlasmioSidebarTransition { Automatic, SplitView }
 
-/** MeiloX's orientation policy; hosts can explicitly select TopTabs for regular-width portrait. */
+internal const val GlasmioRegularWidthBreakpointDp = 600
+
+/** Regular-width policy using available window width, including portrait foldables and split windows. */
+internal fun isGlasmioRegularWidth(widthDp: Int): Boolean = widthDp >= GlasmioRegularWidthBreakpointDp
+
+internal fun glasmioNavigationLayout(widthDp: Int): GlasmioNavigationLayout =
+    if (isGlasmioRegularWidth(widthDp)) GlasmioNavigationLayout.TopTabs
+    else GlasmioNavigationLayout.BottomBar
+
+internal fun adaptiveSidebarIsOpen(
+    layout: GlasmioNavigationLayout,
+    sidebarEnabled: Boolean,
+    sidebarExpanded: Boolean,
+    sidebarPinned: Boolean,
+): Boolean = layout == GlasmioNavigationLayout.TopTabs && sidebarEnabled &&
+    (sidebarPinned || sidebarExpanded)
+
+/** Regular-width windows can use the side column in portrait or landscape. */
 @Composable
 fun glasmioNavigationLayout(): GlasmioNavigationLayout {
     val window = LocalConfiguration.current
-    return if (window.screenWidthDp > window.screenHeightDp)
-        GlasmioNavigationLayout.TopTabs else GlasmioNavigationLayout.BottomBar
+    return glasmioNavigationLayout(window.screenWidthDp)
 }
 
 @Stable
@@ -172,6 +210,14 @@ val LocalGlasmioNavigationLayout = staticCompositionLocalOf { GlasmioNavigationL
 val LocalGlasmioTabBarBounds = staticCompositionLocalOf<State<Rect?>> { mutableStateOf(null) }
 val LocalGlasmioSidebarInsets = staticCompositionLocalOf<WindowInsets> { WindowInsets(0, 0, 0, 0) }
 val LocalGlasmioSidebarExpanded = compositionLocalOf { false }
+val LocalGlasmioSidebarTransitioning = compositionLocalOf { false }
+val LocalGlasmioSidebarProgress = staticCompositionLocalOf<() -> Float> { { 0f } }
+
+internal const val NativeSplitSidebarDurationMillis = 180
+private val NativeSplitSidebarAnimation: AnimationSpec<Float> = tween(
+    durationMillis = NativeSplitSidebarDurationMillis,
+    easing = FastOutSlowInEasing,
+)
 
 /** Foreground-only safe area. Page backgrounds deliberately remain outside this modifier. */
 @Composable
@@ -221,6 +267,8 @@ fun GlasmioAdaptiveNavigationScaffold(
     modifier: Modifier = Modifier,
     layout: GlasmioNavigationLayout = glasmioNavigationLayout(),
     sidebarEnabled: Boolean = true,
+    /** Keeps the regular-width navigation column visible without an expansion animation. */
+    sidebarPinned: Boolean = false,
     sidebarWidth: Dp = Dp.Unspecified,
     sidebarTransition: GlasmioSidebarTransition = GlasmioSidebarTransition.Automatic,
     extendContentUnderSidebar: Boolean = false,
@@ -235,21 +283,39 @@ fun GlasmioAdaptiveNavigationScaffold(
 ) {
     val hasCompactSidebar = compactSidebar != null || continuousSidebar != null
     val compactSidebarMode = layout == GlasmioNavigationLayout.TopTabs && sidebarEnabled && hasCompactSidebar
-    val open = layout == GlasmioNavigationLayout.TopTabs && sidebarEnabled && state.sidebarExpanded
-    val coordinator = remember(state) { AdaptiveSidebarCoordinator(open) }
-    val native = coordinator.motion
-    coordinator.requestedExpandedMorph = !compactSidebarMode && open && sidebarTransition == GlasmioSidebarTransition.Automatic
-    val morphAvailable = !compactSidebarMode && layout == GlasmioNavigationLayout.TopTabs &&
-        sidebarTransition == GlasmioSidebarTransition.Automatic && coordinator.tabHosts > 0
-    val usesTabMorph = coordinator.usesTabMorph
+    val pinned = layout == GlasmioNavigationLayout.TopTabs && sidebarEnabled && sidebarPinned
+    val open = adaptiveSidebarIsOpen(layout, sidebarEnabled, state.sidebarExpanded, pinned)
     val progress = remember { Animatable(if (open) 1f else 0f) }
+    val coordinator = remember(state) { AdaptiveSidebarCoordinator(open) { progress.value.coerceIn(0f, 1f) } }
+    val native = coordinator.motion
+    coordinator.requestedExpandedMorph = !compactSidebarMode && open &&
+        (sidebarTransition == GlasmioSidebarTransition.Automatic || pinned)
+    val morphAvailable = !compactSidebarMode && layout == GlasmioNavigationLayout.TopTabs &&
+        !pinned && sidebarTransition == GlasmioSidebarTransition.Automatic && coordinator.tabHosts > 0
+    val usesTabMorph = coordinator.usesTabMorph
     val compactVelocity = remember(hasCompactSidebar) { SidebarAnimationVelocity() }
-    val sidebarProgress = remember(progress) { { progress.value.coerceIn(0f, 1f) } }
-    LaunchedEffect(open, layout, sidebarEnabled, morphAvailable, compactSidebarMode) {
+    var splitSidebarPresented by remember { mutableStateOf(open) }
+    val sidebarProgress = remember(progress, pinned) {
+        { if (pinned) 1f else progress.value.coerceIn(0f, 1f) }
+    }
+    val usesNativeSplitTransition = useNativeSplitLayerTransition(
+        requested = sidebarTransition == GlasmioSidebarTransition.SplitView,
+        compactSidebarMode = compactSidebarMode,
+    )
+    LaunchedEffect(open, layout, sidebarEnabled, morphAvailable, compactSidebarMode, usesNativeSplitTransition, pinned) {
+        if (usesNativeSplitTransition) {
+            coordinator.beginSplitSidebarTransition()
+        } else coordinator.settleSplitSidebarTransition()
         synchronizeSidebarPresentation(
             coordinator, progress, morphAvailable, open,
             layout == GlasmioNavigationLayout.TopTabs && sidebarEnabled,
             velocity = if (hasCompactSidebar) compactVelocity else null,
+            pinned = pinned,
+            splitView = usesNativeSplitTransition,
+            onSplitViewSettled = {
+                coordinator.settleSplitSidebarTransition()
+                splitSidebarPresented = it
+            },
         )
     }
     val density = LocalDensity.current
@@ -304,10 +370,18 @@ fun GlasmioAdaptiveNavigationScaffold(
     val insetsEnabled = layout == GlasmioNavigationLayout.TopTabs && sidebarEnabled && !initialOverlay
     // Zero compact width restores top-tabs/sidebar switching with a valid first-frame safe area.
     val consumed = remember(progress, coordinator) {
-        CompactSidebarConsumedInsets(initialPaneWidth, initialCompactWidth, insetsEnabled) {
-            if (coordinator.usesTabMorph) native.contentInsetProgress else progress.value
+        CompactSidebarConsumedInsets(
+            initialPaneWidth,
+            initialCompactWidth,
+            insetsEnabled,
+            splitView = usesNativeSplitTransition,
+        ) {
+            if (coordinator.usesTabMorph) native.contentInsetProgress
+            else progress.value
         }
-    }.also { it.update(initialPaneWidth, initialCompactWidth, insetsEnabled) }
+    }.also {
+        it.update(initialPaneWidth, initialCompactWidth, insetsEnabled, usesNativeSplitTransition)
+    }
     val contentBoundsInWindow = {
         val origin = coordinator.hostOrigin
         Rect(origin.x + consumed.getLeft(density, direction), origin.y,
@@ -345,13 +419,24 @@ fun GlasmioAdaptiveNavigationScaffold(
         LocalGlasmioNavigationLayout provides layout,
         LocalGlasmioTabBarBounds provides visibleTabBounds,
         LocalGlasmioSidebarInsets provides consumed,
-        LocalGlasmioSidebarExpanded provides (if (usesTabMorph) native.expanded else open),
+        LocalGlasmioSidebarExpanded provides (if (usesTabMorph) native.expanded
+            else if (usesNativeSplitTransition) splitSidebarPresented else open),
+        LocalGlasmioSidebarTransitioning provides (coordinator.splitSidebarTransitioning || usesTabMorph && native.running),
+        LocalGlasmioSidebarProgress provides sidebarProgress,
         LocalAdaptiveSidebarCoordinator provides coordinator,
     ) {
         Layout(modifier = modifier.clipToBounds().testTag("GlasmioAdaptiveNavigation")
             .onSizeChanged { viewport = it }
             .onGloballyPositioned { coordinator.hostOrigin = it.positionInWindow() }, content = {
             Box(Modifier.fillMaxSize()
+                .graphicsLayer {
+                    if (usesNativeSplitTransition && !initialOverlay) {
+                        val p = sidebarProgress()
+                        scaleX = splitContentScaleX(panePixels, viewport.width, p)
+                        translationX = splitContentTranslationX(panePixels, p, if (direction == LayoutDirection.Ltr) 1f else -1f)
+                        transformOrigin = if (direction == LayoutDirection.Ltr) TransformOrigin(0f, .5f) else TransformOrigin(1f, .5f)
+                    }
+                }
                 .then(if (contentBackdrop == null) Modifier.layerBackdrop(backdrop, reuseContent = true)
                     .trackBackdropPosition(backdrop) else Modifier)
                 .background(colors.groupedBackground)) {
@@ -362,8 +447,14 @@ fun GlasmioAdaptiveNavigationScaffold(
                 .then(if (open) Modifier.clickable(interactionSource = null, indication = null) {
                     state.sidebarExpanded = false
                 } else Modifier.clearAndSetSemantics {}))
-            val blocked = usesTabMorph && (native.running || native.expanded != open)
+            val blocked = coordinator.splitSidebarTransitioning || usesTabMorph && (native.running || native.expanded != open)
             Box(Modifier.fillMaxSize().testTag("GlasmioSidebar")
+                .graphicsLayer {
+                    if (usesNativeSplitTransition) {
+                        val distance = (1f - sidebarProgress()).coerceIn(0f, 1f) * panePixels
+                        translationX = if (direction == LayoutDirection.Ltr) -distance else distance
+                    }
+                }
                 .then(if (compactSidebarMode) Modifier.clipToBounds() else Modifier)
                 .pointerInput(blocked) {
                     if (blocked) awaitPointerEventScope {
@@ -424,22 +515,28 @@ fun GlasmioAdaptiveNavigationScaffold(
                 layout == GlasmioNavigationLayout.TopTabs && sidebarEnabled && !overlay)
             // The regular-width morph uses fixed slots here; its body observes real insets itself.
             // Avoid subscribing this parent measurement to an otherwise unused spring track.
-            val p = if (overlay || compactSidebarMode || !usesTabMorph) {
-                if (usesTabMorph) native.contentInsetProgress else progress.value.coerceIn(0f, 1f)
+            val p = if (pinned) 1f else if (overlay || compactSidebarMode || !usesTabMorph) {
+                when {
+                    usesTabMorph -> native.contentInsetProgress
+                    usesNativeSplitTransition -> if (splitSidebarPresented) 1f else 0f
+                    else -> progress.value.coerceIn(0f, 1f)
+                }
             } else 0f
             val body = measurables[0].measure(Constraints.fixed(width, height))
-            val scrim = measurables[1].measure(Constraints.fixed(if (overlay && p > 0f) width else 0, height))
+            val scrim = measurables[1].measure(Constraints.fixed(if (overlay) width else 0, height))
             val primaryWidth = if (compactSidebarMode) sidebarOccupiedWidth(paneWidth, compactWidth, p) else paneWidth
             val primary = measurables[2].measure(Constraints.fixed(primaryWidth, height))
             val morph = measurables[3].measure(Constraints.fixed(width, height))
             val foreground = measurables[4].measure(Constraints.fixed(width, height))
             layout(width, height) {
                 body.placeRelative(0, 0)
-                if (overlay && p > 0f) scrim.placeRelative(0, 0)
+                if (overlay) scrim.placeRelative(0, 0)
                 if (compactSidebarMode) {
                     primary.placeRelative(0, 0)
                 } else if (usesTabMorph) {
                     if (native.expanded || native.running) primary.placeRelative(0, 0)
+                } else if (usesNativeSplitTransition) {
+                    if (splitSidebarPresented || coordinator.splitSidebarTransitioning) primary.placeRelative(0, 0)
                 } else if (p > 0f) primary.placeRelative(((p - 1f) * paneWidth).roundToInt(), 0)
                 morph.place(0, 0)
                 foreground.place(0, 0)
@@ -456,12 +553,21 @@ internal suspend fun synchronizeSidebarPresentation(
     open: Boolean,
     enabled: Boolean,
     velocity: SidebarAnimationVelocity? = null,
+    pinned: Boolean = false,
+    splitView: Boolean = false,
+    onSplitViewSettled: (Boolean) -> Unit = {},
 ) {
     val native = coordinator.motion
     if (!enabled) {
         velocity?.value = 0f
         progress.snapTo(0f)
         native.snapTo(false)
+        coordinator.usesTabMorph = false
+        if (splitView) onSplitViewSettled(false)
+    } else if (pinned) {
+        velocity?.value = 0f
+        progress.snapTo(if (open) 1f else 0f)
+        native.snapTo(open)
         coordinator.usesTabMorph = false
     } else if (morphAvailable) {
         if (!coordinator.usesTabMorph) {
@@ -477,12 +583,14 @@ internal suspend fun synchronizeSidebarPresentation(
             coordinator.usesTabMorph = false
         }
         if (velocity == null) {
-            progress.animateTo(if (open) 1f else 0f, IosSidebarSpring)
+            progress.animateTo(if (open) 1f else 0f, if (splitView) NativeSplitSidebarAnimation else IosSidebarSpring)
+            if (splitView) onSplitViewSettled(open)
         } else {
             progress.animateTo(if (open) 1f else 0f, IosSidebarSpring, initialVelocity = velocity.value) {
                 velocity.value = this.velocity
             }
             velocity.value = 0f
+            if (splitView) onSplitViewSettled(open)
         }
     }
 }

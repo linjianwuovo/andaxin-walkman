@@ -114,10 +114,40 @@ class SidebarPresentationTest {
     }
 
     @Test fun splitViewWithoutMorphRetainsItsNormalTabPresentation() {
-        val owner = coordinator(open = true, morph = false)
+        val owner = coordinator(open = false, morph = false)
         assertFalse(owner.tabsExpanded)
         assertTrue(owner.tabPresentation.backgroundVisible())
         assertEquals(1f, owner.tabPresentation.contentAlpha(), 0f)
+        assertTrue(owner.tabPresentation.interactive)
+    }
+
+    @Test fun splitViewFadesTabsWithPaneProgressAndRestoresThemAfterDismissal() {
+        var progress = 0f
+        val owner = AdaptiveSidebarCoordinator(false) { progress }
+        assertTrue(owner.tabPresentation.backgroundVisible())
+        assertTrue(owner.tabPresentation.interactive)
+        assertEquals(1f, owner.tabPresentation.contentAlpha(), 0f)
+
+        owner.beginSplitSidebarTransition()
+        progress = .5f
+        assertEquals(.5f, owner.tabPresentation.contentAlpha(), 0f)
+        assertTrue(owner.tabPresentation.backgroundVisible())
+        assertFalse(owner.tabPresentation.interactive)
+
+        progress = 1f
+        assertEquals(0f, owner.tabPresentation.contentAlpha(), 0f)
+        assertFalse(owner.tabPresentation.backgroundVisible())
+        assertFalse(owner.tabPresentation.interactive)
+        owner.settleSplitSidebarTransition()
+
+        owner.beginSplitSidebarTransition()
+        progress = .5f
+        assertEquals(.5f, owner.tabPresentation.contentAlpha(), 0f)
+        assertFalse(owner.tabPresentation.interactive)
+        progress = 0f
+        owner.settleSplitSidebarTransition()
+        assertEquals(1f, owner.tabPresentation.contentAlpha(), 0f)
+        assertTrue(owner.tabPresentation.backgroundVisible())
         assertTrue(owner.tabPresentation.interactive)
     }
 

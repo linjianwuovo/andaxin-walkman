@@ -121,6 +121,10 @@ class HeaderMotionTest {
         assertEquals(0f, IosSidebarSpring.getValueFromNanos(500_000_000L, quarter, 0f, velocity), 0f)
     }
 
+    @Test fun nativeSplitSidebarUsesTheShortAndroidLayoutTransition() {
+        assertEquals(180, NativeSplitSidebarDurationMillis)
+    }
+
     @Test fun navigationProjectionAndChildOwnershipFollowNativeRules() {
         val child = IosSwipeBackArbitrator(10f)
         assertEquals(0, child.observe(4f, 0f, false))
